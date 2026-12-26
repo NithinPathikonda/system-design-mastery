@@ -1,0 +1,52 @@
+# AI/ML Machine Coding: RAG Pipeline (Chunking, Hybrid Search, Citations)
+**Difficulty**: `SDE-III Bar Raiser` | **Language**: `Python 3.15` (standard library only)
+
+---
+
+## 1. Functional Requirements (FR)
+- Ingest documents with overlapping word-based chunking, tenant scoping, and document versioning/re-indexing (`ingest_document`, `delete_document`).
+- Retrieve relevant passages using **hybrid search**: BM25 lexical scoring + cosine vector similarity merged via **Reciprocal Rank Fusion (RRF)**.
+- Enforce tenant isolation at index-lookup time **and** verify returned document IDs against a live `ACLAuthorizer` before building the prompt (failing closed on ACL errors/timeouts).
+- Generate grounded answers via an `LLMGenerator` with verified citations (`[doc_id#chunk_idx]`), rejecting hallucinated citation IDs.
+- Support idempotent queries (`idempotency_key`), safe handling of external timeouts/declines, and explicit reconciliation for ambiguous LLM timeouts.
+
+---
+
+## 2. Non-Functional Requirements (NFR) & SDE-III Bar
+- **Zero locks during external calls**: `Embedder`, `ACLAuthorizer`, `LLMGenerator`, and audit listeners all execute strictly outside pipeline locks.
+- **No cross-tenant or revoked-ACL leaks**: tenant filter runs inside retrieval and live ACL verification fails closed if the ACL service errors or times out.
+- **External call resilience**: every external call handles timeout, decline, retry, and two concurrent requests at once; `UNKNOWN` LLM outcomes are tracked and resolvable via `unknown_generations()` and `reconcile_generation()`.
+- **Hallucinated citation guard**: citations referencing documents outside the authorized retrieved context are rejected (`InvalidCitationError`).
+
+---
+
+## 3. Recommended Design Patterns
+- **Pipeline / Facade**: `RAGPipeline` orchestrates chunking, indexing, hybrid retrieval, ACL verification, generation, and citation checks.
+- **Strategy / Protocol**: pluggable `Chunker`, `Embedder`, `ACLAuthorizer`, and `LLMGenerator`.
+- **Idempotency & Reconciliation State Machine**: `IN_PROGRESS` -> `COMPLETED` / `UNKNOWN` -> reconciled.
+
+---
+
+## 4. What the Self-Check Must Prove
+- Overlapping chunking, hybrid BM25 + vector RRF outperforming single-signal lookup (exact code + semantic phrasing), and clean document deletion.
+- Strict tenant isolation, live ACL revocation blocking stale indexed documents, and fail-closed behavior when ACL times out.
+- Hallucinated citations rejected (`InvalidCitationError`).
+- External call checks: embedder timeout/decline, LLM decline, LLM timeout -> `UNKNOWN` -> `reconcile_generation()`, idempotent retry without double LLM call, and two concurrent identical requests at once (only 1 LLM call).
+- Fault-isolated audit listener running outside locks.
+
+---
+
+## 5. Interviewer Follow-ups
+1. Why run a live ACL check after hybrid retrieval even if you already filter by tenant/group inside the index?
+2. Why combine BM25 with vector search using Reciprocal Rank Fusion (`1 / (k + rank)`) instead of adding raw BM25 and cosine scores?
+3. How do you handle an LLM timeout when the request may have billed tokens or triggered a downstream side effect?
+4. What changes when moving from an in-memory index to 500M chunks across shards?
+
+---
+
+## 6. Solution
+Try it yourself first, then compare with [solution.py](./solution.py).
+
+```bash
+python3 ai_ml/lld/09_rag_pipeline/solution.py
+```
