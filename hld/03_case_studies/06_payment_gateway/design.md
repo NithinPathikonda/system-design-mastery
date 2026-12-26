@@ -1,66 +1,91 @@
-# System Design Architecture: Design Payment Gateway & Ledger (Stripe-lite)
+# System Design: Payment Gateway (Stripe / Razorpay style)
 
 ## 1. Requirements & Scope
-- **Functional Requirements**: Core user workflows and contracts.
-- **Non-Functional Requirements**: High availability, P99 latency goals, consistency trade-offs.
+- **Functional**: merchants create payments; we call banks or card networks; refunds; webhooks; a ledger and daily settlement.
+- **Non-functional**: never charge twice; never lose a recorded payment; every money movement can be audited; 99.99% availability; correctness is preferred over speed.
+- **Out of scope**: fraud scoring ([see fraud detection](../../../ai_ml/hld/05_fraud_detection/design.md)), currency conversion.
 
 ---
 
 ## 2. Scale & Back-of-the-Envelope Estimation
-- **SCALE_REQ**: 100% financial correctness, zero duplicate charges, ACID guarantees
-- **QPS**: 10,000 transactions/sec peak
-- **AVAILABILITY**: 99.999% availability with zero tolerance for lost transaction records
+| Item | Calculation | Result |
+| :--- | :--- | :--- |
+| Payments | *50M/day* ÷ 86,400 | ~580/s average |
+| Peak | *sale events* | *10,000/s* |
+| Ledger rows | 50M × *4 entries* × *200 B* | ~40 GB/day, ~15 TB/year |
+| Requests in flight at peak | 10,000/s × *1 s provider call* | ~10,000 |
+
+**Reading the numbers**: peak needs sharding (by merchant). Time is spent waiting for providers, so calls must be asynchronous and bounded.
 
 ---
 
 ## 3. API Contracts & Data Schema
-### API Endpoints
-- `POST /api/v1/charges -> Headers: { Idempotency-Key: uuid } -> Body: { amount: int, currency: 'USD', source_token: '...' }`
-- `POST /api/v1/refunds -> { charge_id: string, amount: int }`
+- `POST /v1/payments` `{amount_minor, currency, payment_method_token}` + `Idempotency-Key`
+- `GET /v1/payments/{id}`; `POST /v1/payments/{id}/refunds`
+- Outgoing webhooks: `payment.succeeded`, `payment.failed`, signed
 
-### Data Schema
 ```sql
-Table: idempotency_keys
-- key: VARCHAR(128) PRIMARY KEY
-- status: ENUM ('IN_PROGRESS', 'SUCCESS', 'FAILED')
-- response_payload: JSON
-- created_at: TIMESTAMP
-
-Table: ledger_entries (Double-Entry Bookkeeping)
-- entry_id: UUID PK
-- transaction_id: UUID INDEX
-- account_id: UUID INDEX
-- entry_type: ENUM ('DEBIT', 'CREDIT')
-- amount: BIGINT (Stored in cents/paise to avoid float errors)
-- created_at: TIMESTAMP
+idempotency(merchant_id, idem_key, request_hash, payment_id, response, PRIMARY KEY (merchant_id, idem_key))
+payments(payment_id PK, merchant_id, amount_minor BIGINT, currency, status, version, provider_ref)
+ledger_entries(entry_id PK, txn_id, account_id, amount_minor BIGINT, currency, created_at)  -- append only
+outbox(event_id PK, payload, published_at)
 ```
+Money is an integer in the smallest unit, with its currency. Never a float.
 
 ---
 
 ## 4. High-Level System Architecture
 ```mermaid
 graph TD
-    Client[Merchant Checkout] -->|Idempotency-Key| API[Payment Gateway API]
-    API --> Lock[Redis Idempotency Lock]
-    API --> Saga[Saga Transaction Orchestrator]
-    Saga --> Bank[Card Processing Network / Visa]
-    Saga --> Ledger[(Double-Entry Ledger DB)]
-    Saga --> EventQueue[Kafka Reconciliation Queue]
+    M[Merchant] --> API[Payment API]
+    API --> DB[(Payments, idempotency, outbox)]
+    API --> Vault[Card vault: tokens]
+    API --> O[Payment orchestrator]
+    O --> P[Provider adapters] --> Bank[Banks and card networks]
+    Bank -.->|callback| O
+    O --> Ledger[(Ledger)]
+    DB --> Relay[Outbox relay] --> WH[Webhook sender] --> M
+    Recon[Reconciliation job] --> Ledger
+    Recon --> Bank
 ```
 
 ---
 
 ## 5. SDE-III Deep Dives & Bottlenecks
-### **Idempotency Key Architecture**: Every payment request requires a client-generated UUID `Idempotency-Key`. The gateway acquires a lock in Redis/PostgreSQL for that key. If a retry arrives with same key while original is processing, return HTTP 409 Conflict. If already completed, return cached response immediately without re-charging.
+### Idempotency
+Insert `(merchant_id, key)` under a unique constraint in the same transaction that creates the payment. A duplicate insert fails, so the second request reads the first one's state: still processing → `409`; finished → the saved response; same key with different body → reject. Put the guarantee in the database. A cache lock alone can expire or be lost.
 
-### **Double-Entry Bookkeeping**: Never update a user's balance with `balance = balance + X`. Every financial movement must be recorded as matching DEBIT and CREDIT lines. Sum of all debits must equal sum of credits at all times.
+### The unknown outcome
+The provider call times out: did the charge happen? **Unknown.** Mark the payment `PENDING`, then ask the provider for its status using our reference, or wait for its callback. Retry only with an idempotency key the provider supports. Never start a fresh charge, and never tell the merchant it failed on a guess.
 
-### **Saga Pattern with Compensating Transactions**: When orchestrating multi-party transactions (User Bank -> Payment Gateway -> Merchant Bank), use an Orchestrated Saga. If Merchant Bank fails, trigger automatic compensating refund transactions backwards.
+`CREATED → PROCESSING → SUCCEEDED | FAILED`, with `PENDING` while unknown. Every transition checks the current `version`, so a late callback cannot overwrite a final state. Refunds are separate records.
+
+### Double-entry ledger
+Every transaction writes entries that sum to zero per currency. A card payment of ₹100 with a ₹2 fee: card receivable +10000, merchant payable −9800, fee income −200 (paise). Entries are never changed; a mistake is corrected with new entries. Balances are derived, with stored snapshots for speed.
+
+### Coordinating steps
+Banks do not join our transactions, so there is no 2PC with them. Use a saga: authorise → capture → record → notify, with a compensating action (void or refund) where one exists. Publish events through the outbox.
+
+### Reconciliation
+Compare our records with each provider's report every day. Differences (charged but recorded as failed, or the reverse) go to a queue and are fixed with new ledger entries. This is the safety net when everything else fails.
+
+### Security
+Card numbers go from the browser to a certified vault and come back as a token, keeping most systems outside PCI scope. Encrypt in transit and at rest, limit who can issue refunds, and keep an audit log. Sign webhooks with a timestamp; merchants must ignore repeats.
+
+### Failure modes
+| Failure | Response |
+| :--- | :--- |
+| Provider down | Circuit breaker; route to another provider only for payments not yet sent |
+| Crash after provider success | Status query and reconciliation recover it |
+| Webhook endpoint down | Retry with growing delays, then let the merchant query |
+| Database primary lost | Synchronous replica takes over; block the old primary |
+| Retry storm from a merchant | Rate limit; idempotency makes repeats cheap |
 
 ---
 
 ## 6. Interview Checklist
-- [ ] Explained tradeoffs between SQL vs NoSQL for this specific data access pattern
-- [ ] Addressed single points of failure (SPOF) with redundancy
-- [ ] Solved caching stampede / hot partition challenges
-- [ ] Defined metric observability and disaster recovery plan
+- [ ] Idempotency enforced by a unique constraint
+- [ ] Timeout treated as unknown, not failed
+- [ ] Double-entry, append-only ledger with integer amounts
+- [ ] Reconciliation with providers
+- [ ] Card data kept out of our systems
