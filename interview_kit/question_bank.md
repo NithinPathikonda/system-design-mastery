@@ -15,7 +15,8 @@ Compose when behaviour varies independently. Inherit only for a true "is a" wher
 The default is created once, when the function is defined, so calls share it. Use `None` and create inside, or `field(default_factory=list)` in a dataclass.
 
 **4. What does a frozen dataclass give you?**
-Assigning a field raises, and with default equality it can be hashed. It is shallow: a list inside it can still change.
+Assigning a field raises. With default `eq=True` it also gets a `__hash__` built from its fields, so hashing works only if those fields are hashable: a `list` field makes `hash()` raise `TypeError`. Freezing is shallow, so that list can still change.
+*Follow-up:* fix? Use a `tuple`, or leave the field out with `field(hash=False)`.
 
 **5. Explain Liskov substitution with an example.**
 Code that works with the parent must work with any child. A `ReadOnlyList` that raises on `append` breaks callers that expect a list.
