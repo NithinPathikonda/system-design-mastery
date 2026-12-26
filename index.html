@@ -818,6 +818,7 @@
           <button class="chip-btn" data-filter="hld_blocks">HLD Blocks & Fundamentals (<span id="count-hld_blocks">0</span>)</button>
           <button class="chip-btn" data-filter="hld_ai">AI/ML HLD (<span id="count-hld_ai">0</span>)</button>
           <button class="chip-btn" data-filter="lld_ai">AI/ML LLD (<span id="count-lld_ai">0</span>)</button>
+          <button class="chip-btn" data-filter="kit">Interview Kit (<span id="count-kit">0</span>)</button>
         </div>
       </div>
       
@@ -890,6 +891,11 @@
     // SDE-III CURATED CURRICULUM DATA
     // ----------------------------------------------------
     const TOPICS_DATA = [
+      {"id": "kit_when_to_use_what", "category": "kit", "categoryLabel": "Interview Kit", "difficulty": "Hard", "title": "When to Use What", "description": "Decision tables with use cases", "tags": ["Decision tables with use cases"], "rubric": ["Picks by requirement", "Names the cost", "Gives a real use case"]},
+      {"id": "kit_question_bank", "category": "kit", "categoryLabel": "Interview Kit", "difficulty": "Hard", "title": "Question Bank", "description": "40 questions with model answers", "tags": ["40 questions with model answers"], "rubric": ["Answers out loud", "Names the trade-off", "Handles follow-ups"]},
+      {"id": "kit_mock_interviews", "category": "kit", "categoryLabel": "Interview Kit", "difficulty": "Hard", "title": "Mock Interviews", "description": "Timed scripts and a scoring sheet", "tags": ["Timed scripts and a scoring sheet"], "rubric": ["Keeps to time", "Scores honestly", "Retries weak topics"]},
+      {"id": "kit_lld_interview_guide", "category": "kit", "categoryLabel": "Interview Kit", "difficulty": "Hard", "title": "LLD Interview Guide", "description": "Time plan, class diagram, testing", "tags": ["Time plan, class diagram, testing"], "rubric": ["Clarifies first", "Working main flow", "Tests edge cases"]},
+      {"id": "kit_one_page_cheatsheets", "category": "kit", "categoryLabel": "Interview Kit", "difficulty": "Hard", "title": "One-Page Cheat Sheets", "description": "Last-day revision", "tags": ["Last-day revision"], "rubric": ["Estimates quickly", "Knows the six steps", "States assumptions"]},
       // 1. LLD MACHINE CODING (PYTHON)
       {
         id: "mc_parking_lot",
@@ -1811,6 +1817,7 @@
       document.getElementById("count-hld_cs").innerText = TOPICS_DATA.filter(t => t.category === "hld_cs").length;
       document.getElementById("count-hld_blocks").innerText = TOPICS_DATA.filter(t => t.category === "hld_blocks").length;
       document.getElementById("count-hld_ai").innerText = TOPICS_DATA.filter(t => t.category === "hld_ai").length;
+      document.getElementById("count-kit").innerText = TOPICS_DATA.filter(t => t.category === "kit").length;
       document.getElementById("count-lld_ai").innerText = TOPICS_DATA.filter(t => t.category === "lld_ai").length;
     }
 

@@ -44,7 +44,9 @@
 ## 📅 Start Here
 👉 **[Study plan with dates, starting Monday 28 December 2026](./STUDY_PLAN.md)**
 
-What is being added next: [milestones](./MILESTONES.md)
+**Interview kit:** [when to use what](./interview_kit/when_to_use_what.md) · [question bank](./interview_kit/question_bank.md) · [mock interviews](./interview_kit/mock_interviews.md) · [LLD guide](./interview_kit/lld_interview_guide.md) · [cheat sheets](./interview_kit/one_page_cheatsheets.md)
+
+Short of time? [P0-only path](./STUDY_PLAN.md#short-path-p0-only). Progress on content: [milestones](./MILESTONES.md)
 
 ---
 
@@ -201,6 +203,8 @@ HLD and LLD specifically for AI and ML systems. 👉 **[Open the AI/ML track](./
 
 - **HLD**: [Fundamentals](./ai_ml/hld/00_fundamentals/README.md), [RAG Platform](./ai_ml/hld/01_rag_platform/design.md), [LLM Inference Serving](./ai_ml/hld/02_llm_inference_serving/design.md), [Feed Recommendations](./ai_ml/hld/03_recommendation_system/design.md), [Agent Platform](./ai_ml/hld/04_agent_platform/design.md), [Fraud Detection](./ai_ml/hld/05_fraud_detection/design.md), [Training Platform](./ai_ml/hld/06_training_platform/design.md)
 - **LLD**: [Vector Index](./ai_ml/lld/01_vector_index/README.md), [Dynamic Batcher](./ai_ml/lld/02_inference_batcher/README.md), [LLM Gateway](./ai_ml/lld/03_llm_gateway/README.md), [Feature Store](./ai_ml/lld/04_feature_store/README.md), [Agent Executor](./ai_ml/lld/05_agent_executor/README.md), [Model Registry](./ai_ml/lld/06_model_registry/README.md), [Pipeline DAG Runner](./ai_ml/lld/07_ml_pipeline_dag/README.md), [Eval Harness](./ai_ml/lld/08_llm_eval_harness/README.md)
+- **More HLD**: [chat assistant](./ai_ml/hld/07_chat_assistant/README.md), [semantic search](./ai_ml/hld/08_semantic_search/README.md), [ads click prediction](./ai_ml/hld/09_ads_click_prediction/README.md), [content moderation](./ai_ml/hld/10_content_moderation/README.md), [coding assistant](./ai_ml/hld/11_coding_assistant/README.md), [image generation](./ai_ml/hld/12_image_generation/README.md)
+- **More LLD**: [rag pipeline](./ai_ml/lld/09_rag_pipeline/README.md), [semantic cache](./ai_ml/lld/10_semantic_cache/README.md), [conversation memory](./ai_ml/lld/11_conversation_memory/README.md), [token rate limiter](./ai_ml/lld/12_token_rate_limiter/README.md), [continuous batching scheduler](./ai_ml/lld/13_continuous_batching_scheduler/README.md), [drift detector](./ai_ml/lld/14_drift_detector/README.md), [experiment assignment](./ai_ml/lld/15_experiment_assignment/README.md), [prompt registry](./ai_ml/lld/16_prompt_registry/README.md)
 
 ---
 

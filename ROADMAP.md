@@ -115,6 +115,12 @@ This roadmap builds your knowledge from **first principles** up to Staff-level t
 
 ---
 
+## 🗓️ After week 16, and the short path
+
+The [study plan](./STUDY_PLAN.md) continues to week 24 with the newer topics, and has a [P0-only path](./STUDY_PLAN.md#short-path-p0-only) if your interview is close. Revise with the [interview kit](./interview_kit/when_to_use_what.md).
+
+---
+
 ## 📊 Daily Study Routine (1.5 – 2 Hours / Day)
 
 | Time | Activity | Output |
