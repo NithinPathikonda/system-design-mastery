@@ -1,10 +1,10 @@
 # System Design: Design Distributed Web Crawler
 
 ## 1. Scale & Back-of-the-Envelope
-- **Traffic / Volume**: 1 Billion web pages/month, 400 pages/second continuous throughput.
+- **Traffic / Volume**: 1 Billion web pages/month, about 385 pages/second on average.
 
 ## 2. SDE-III Deep-Dive & Architecture Focus
-Distributed URL Frontier with Politeness & Priority queues. Duplicate URL & content detection via Bloom Filters and MinHash. DNS caching & robot.txt compliance.
+Distributed URL Frontier with Politeness & Priority queues. Duplicate URL & content detection via Bloom filters and SimHash. DNS caching & robot.txt compliance.
 
 ## 3. 45-Minute Interview Progression
 Follow `templates/hld_framework.md`:

@@ -1,5 +1,5 @@
 # Machine Coding: In-Memory Pub-Sub Messaging Broker
-**Difficulty**: `SDE-III Bar Raiser` | **Language**: `Python 3.10+`
+**Difficulty**: `SDE-III Bar Raiser` | **Language**: `Python 3.15`
 
 ---
 

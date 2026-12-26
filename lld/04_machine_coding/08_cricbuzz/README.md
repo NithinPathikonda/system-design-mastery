@@ -1,5 +1,5 @@
 # Machine Coding: Cricbuzz / Live Score Tracker
-**Difficulty**: `Hard` | **Language**: `Python 3.10+`
+**Difficulty**: `Hard` | **Language**: `Python 3.15`
 
 ---
 

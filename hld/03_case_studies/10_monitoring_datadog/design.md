@@ -1,43 +1,90 @@
-# System Design Architecture: Design Distributed Metrics Monitoring (Datadog / Prometheus)
+# System Design: Metrics and Monitoring (Datadog / Prometheus style)
 
 ## 1. Requirements & Scope
-- **Scale**: Ingest 10 Million metric data points per second across 100,000 servers.
-- **Latency**: Real-time query dashboard latency < 500ms for p95.
-- **Data Durability**: High availability, long-term retention via downsampling.
+- **Functional**: collect metrics from servers; query and graph them; alert on rules; keep long-term history at lower detail.
+- **Non-functional**: dashboard queries P95 < 500 ms for recent data; alerts fire within *1 minute*; monitoring keeps working when the monitored system fails.
+- **Out of scope**: logs and traces ([see observability](../../01_fundamentals/16_observability_and_slo/README.md)).
 
 ---
 
 ## 2. Scale & Back-of-the-Envelope Estimation
-- **Ingestion Volume**: 10M metrics/sec * 16 bytes (metric_id 8B, timestamp 4B, value 4B) ≈ 160 MB/sec ingestion write bandwidth.
-- **Storage Daily**: 160 MB/s * 86,400s ≈ 13.8 TB/day raw uncompressed metrics.
-- **Compression**: Time-series delta-of-delta and Gorilla/XOR compression reduces size by ~10x to ~1.4 TB/day.
+| Item | Calculation | Result |
+| :--- | :--- | :--- |
+| Ingestion | *100,000 servers × 100 points/s* | 10M points/s |
+| Raw size | 10M × 16 B (8 B time + 8 B value) | 160 MB/s, ~14 TB/day |
+| Compressed | 10M × *~1.4 B per point* | ~1.2 TB/day |
+| Active series | 100,000 × *1,000* | 100M series |
+
+**Reading the numbers**: 1.4 bytes per point is about what [Facebook's Gorilla paper](https://doi.org/10.14778/2824032.2824078) reported (1.37) for its data; yours may differ. The **number of series** (cardinality) is often a harder limit than bytes, because each needs index memory.
 
 ---
 
-## 3. High-Level System Architecture
-```mermaid
-graph TD
-    Agent[Host Monitoring Daemon / StatsD] --> Gateway[Metrics Ingestion Gateway]
-    Gateway --> Kafka[Kafka Metrics Topic]
-    Kafka --> IngestionEngine[Ingestion & Compaction Workers]
-    IngestionEngine --> TSDB[(Distributed TSDB - ClickHouse / VictoriaMetrics)]
-    IngestionEngine --> Cache[(Hot Memory Cache - Redis)]
-    AlertEngine[Alert Rule Evaluator] --> Cache
-    AlertEngine --> PagerDuty[Alert Dispatcher (Slack / PagerDuty)]
-    Dashboard[Grafana / UI Dashboard] --> QueryService[Distributed Query Engine]
-    QueryService --> TSDB
+## 3. API Contracts & Data Schema
+- `POST /v1/metrics` (batched, compressed)
+- `GET /v1/query?expr=...&start=...&end=...&step=...`
+- `POST /v1/alert-rules` `{expr, for, severity, route}`
+
+```text
+series: metric name + labels {service="checkout", region="ap-south-1"} -> series_id
+chunk:  series_id, start_time, compressed (timestamp, value) pairs
+index:  label=value -> series ids
 ```
 
 ---
 
-## 4. SDE-III Deep Dives & Bottlenecks
-### Gorilla Time-Series Compression Algorithm
-- Facebook's Gorilla paper algorithm:
-  - **Timestamps**: Most points arrive at regular intervals (e.g. every 10s). Store the *delta-of-deltas* using variable bit lengths (often 1 bit if interval is identical).
-  - **Float Values**: XOR the current float with the previous float. Most floats share identical leading and trailing zero bits. Achieves 1.37 bytes per metric point.
+## 4. High-Level System Architecture
+```mermaid
+graph TD
+    Ag[Agents] --> GW[Ingest gateway: auth, limits]
+    GW --> Q[Durable log]
+    Q --> Ing[Ingesters: memory + write-ahead log]
+    Ing --> Obj[(Compressed blocks in object storage)]
+    Obj --> Down[Downsampler]
+    Down --> Obj
+    Qe[Query service] --> Ing
+    Qe --> Obj
+    Al[Alert evaluator] --> Qe
+    Al --> Route[Alert routing] --> Pager[Chat and paging]
+```
 
-### Rollups & Downsampling Lifecycle
-- Raw 1-second resolution retained for 7 days.
-- Rollup to 1-minute averages/max/p99 retained for 30 days.
-- Rollup to 1-hour resolution retained for 1 year.
-- Performed asynchronously via LSM-tree style compaction passes in ClickHouse.
+---
+
+## 5. SDE-III Deep Dives & Bottlenecks
+### Push or pull
+| Pull (server scrapes targets) | Push (agents send) |
+| :--- | :--- |
+| Easy to see that a target is down | Works for short jobs and behind firewalls |
+| Needs service discovery | Needs protection from floods |
+
+### Storing time series
+Times arrive at regular steps, so store the *difference of differences*; neighbouring values are similar, so XOR them. Recent data stays in memory with a write-ahead log, then goes to immutable blocks. Find series through an inverted index of labels, then read only the needed time range.
+
+### Cardinality
+`user_id` or a request id as a label creates millions of series. Set limits per tenant and per metric, reject or drop with a counted warning, and send that detail to logs or traces instead.
+
+### Downsampling
+Keep *raw 15 days, 1-minute for 90 days, 1-hour for 2 years*. For each window keep `count, sum, min, max`; an average alone cannot be combined correctly, and percentiles need histograms.
+
+### Alerting
+Evaluate rules on a schedule. Require the condition `for` some minutes to avoid flapping. Group related alerts, silence during maintenance, and suppress symptoms of a known outage. Partition rules across evaluators, with a lease so one owner sends.
+
+### Who monitors the monitor
+Run it apart from the systems it watches, and send a constant "I am alive" alert to an outside service that pages if it **stops**.
+
+### Failure modes
+| Failure | Response |
+| :--- | :--- |
+| Ingester crashes | Replay the log and write-ahead log; keep replicas |
+| Ingest spike | The log buffers; agents back off and keep a small local buffer |
+| Huge query | Limit time range and series; precompute common ones |
+| Object storage slow | Recent data still served from memory |
+| Late points | Accept within a window; mark or drop older ones |
+
+---
+
+## 6. Interview Checklist
+- [ ] Cardinality explained and limited
+- [ ] Compression and tiered retention
+- [ ] Downsampling keeps the right aggregates
+- [ ] Alert flapping and grouping
+- [ ] Monitoring is monitored

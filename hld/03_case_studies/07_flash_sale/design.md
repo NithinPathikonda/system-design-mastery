@@ -1,33 +1,35 @@
-# System Design Architecture: Design Flash Sale Inventory System (Amazon / Flipkart)
+# System Design: Flash Sale (limited stock, huge demand)
 
 ## 1. Requirements & Scope
-- **Functional Requirements**: Core user workflows and contracts.
-- **Non-Functional Requirements**: High availability, P99 latency goals, consistency trade-offs.
+- **Functional**: sell a limited quantity from a fixed start time; one unit per user; hold the item while the user pays; release it if payment fails.
+- **Non-functional**: **never oversell**; the rest of the shop keeps working; fair enough admission; a clear answer within a few seconds.
+- **Out of scope**: the payment system itself, recommendations.
 
 ---
 
 ## 2. Scale & Back-of-the-Envelope Estimation
-- **VOLUME**: 10,000 limited units of PlayStation 5, 1 Million users clicking 'BUY' in first 3 seconds
-- **QPS**: 500,000 requests/sec peak ingress
-- **GUARANTEE**: Zero overselling (never sell 10,001 items), low checkout latency
+| Item | Calculation | Result |
+| :--- | :--- | :--- |
+| Stock | *given* | 10,000 units |
+| Demand | *1M users* in *3 s* | ~330,000 requests/s; plan for *500,000* |
+| Winners | 10,000 of 1M | 1% succeed, 99% must be refused cheaply |
+| Orders to process | 10,000 over *1 minute* | ~170/s |
+
+**Reading the numbers**: almost all traffic is "sold out". Reject it as early and cheaply as possible, so only about the number of real buyers reaches the database.
 
 ---
 
 ## 3. API Contracts & Data Schema
-### API Endpoints
-- `POST /api/v1/flash-sale/join-queue -> { user_id, item_id } -> { queue_token: string }`
-- `POST /api/v1/order/claim -> { queue_token, item_id } -> { reservation_id: string, ttl: 600 }`
+- `GET /v1/sales/{id}` (cached at the edge)
+- `POST /v1/sales/{id}/claim` + admission token → `202 {reservation_id}` (being confirmed) or `409 sold_out`
+- `GET /v1/reservations/{id}` → `pending`, `held` with `expires_at`, or `sold_out`
+- `POST /v1/reservations/{id}/pay`
 
-### Data Schema
 ```sql
-Redis Key: item:{item_id}:inventory = 10000
-
-Table: reservations (PostgreSQL / DynamoDB)
-- reservation_id: UUID PK
-- user_id: UUID
-- item_id: UUID
-- status: ENUM ('RESERVED', 'PURCHASED', 'EXPIRED')
-- expires_at: TIMESTAMP (10 minutes TTL)
+sale_stock(sale_id PK, remaining INT CHECK (remaining >= 0))
+reservations(reservation_id PK, sale_id, user_id, status, expires_at)
+CREATE UNIQUE INDEX one_live_reservation ON reservations (sale_id, user_id)
+    WHERE status IN ('HELD', 'PAID');   -- an expired hold does not block a new try
 ```
 
 ---
@@ -35,27 +37,66 @@ Table: reservations (PostgreSQL / DynamoDB)
 ## 4. High-Level System Architecture
 ```mermaid
 graph TD
-    Users[500k Concurrent Users] --> CDN[CDN Waiting Room / Rate Limiter]
-    CDN --> FlashAPI[Flash Sale API Cluster]
-    FlashAPI --> RedisCluster[(Redis Cluster - Lua Inventory Script)]
-    RedisCluster -->|Claim Successful| Kafka[Order Queue]
-    Kafka --> OrderWorker[Order Creation Workers]
-    OrderWorker --> OrderDB[(Orders Database)]
+    U[Users] --> CDN[CDN: static page and countdown]
+    U --> WR[Waiting room: issues tokens]
+    WR --> API[Claim service]
+    API --> R[(Redis: stock and buyers)]
+    API --> Q[Reservation events] --> W[Order workers] --> DB[(Orders and stock)]
+    W --> Pay[Payment]
+    Sweep[Expiry job] --> DB
+    Sweep --> R
 ```
 
 ---
 
 ## 5. SDE-III Deep Dives & Bottlenecks
-### **Redis Atomic Decrement with Lua Script**: Never do `SELECT stock FROM db` followed by `UPDATE stock SET stock = stock - 1`. Under 500k QPS, this causes dirty reads and race conditions. Run an atomic Redis Lua script: if stock > 0, decrement and return success; else return sold out instantly.
+### Shed load in layers
+1. Static page and countdown from the CDN.
+2. Bot checks and per-user rate limits.
+3. A waiting room admits users in batches with a signed, short-lived token.
+4. Once stock is gone, the edge answers "sold out".
 
-### **Virtual Waiting Room / Queue**: Front the flash sale with Cloudflare Waiting Room or custom Redis token bucket. Only allow 10,000 users per minute into checkout flow to protect relational databases.
+### Atomic claim
+```lua
+-- KEYS[1]=sale:{42}:stock  KEYS[2]=sale:{42}:buyers  ARGV[1]=user_id
+if redis.call('SISMEMBER', KEYS[2], ARGV[1]) == 1 then return -1 end   -- already has one
+if tonumber(redis.call('GET', KEYS[1]) or '0') <= 0 then return 0 end  -- sold out
+redis.call('DECR', KEYS[1])
+redis.call('SADD', KEYS[2], ARGV[1])
+return 1
+```
+Checking and decrementing in two separate calls would let two users take the last unit.
 
-### **Asynchronous Order Settlement**: Successful inventory claims push order creation tasks into Kafka. Consumers create pending orders with 10-minute payment expiration timers.
+In Redis Cluster a script's keys must be in the same hash slot, or it fails with `CROSSSLOT`. The shared **hash tag** `{42}` guarantees that.
+
+### Redis is the gate, the database is the truth
+Redis copies to replicas asynchronously, so a failover can forget recent claims and admit extra users. The database prevents overselling:
+```sql
+UPDATE sale_stock SET remaining = remaining - 1 WHERE sale_id = :s AND remaining > 0;
+```
+Run it in the same transaction that inserts the reservation. Zero rows changed means sold out.
+
+Because a worker does this later, the claim call must not promise a hold. It returns `202`, and the client can pay only after the status is `held`. Otherwise a user could try to pay before the row exists, or be told "yes" and then "no" after a failover.
+
+If even the admitted rate is too high for one row, split stock into several rows (for example 10 buckets of 1,000) and check the others when one is empty. In Redis Cluster, give each bucket its own hash tag so buckets spread across shards.
+
+### Reservations and payment
+A claim holds the unit for *10 minutes*. Move from `HELD` to `PAID` or `EXPIRED` with a conditional update, so only one wins. An expired hold returns the unit in the database first, then in Redis, and removes the user from the buyer set. A payment that arrives after expiry is refunded.
+
+### Failure modes
+| Failure | Response |
+| :--- | :--- |
+| Publish to the queue fails after the claim | Retry; if it still fails, undo the claim. A reconciliation job compares Redis, reservations and stock |
+| Redis down | Stop admitting. Do not send 500,000/s to the database |
+| Workers slow | Queue grows; show "processing" and poll |
+| Payment provider down | Extend holds or end them clearly |
+| User clicks many times | Unique `(sale_id, user_id)` and the buyer set |
 
 ---
 
 ## 6. Interview Checklist
-- [ ] Explained tradeoffs between SQL vs NoSQL for this specific data access pattern
-- [ ] Addressed single points of failure (SPOF) with redundancy
-- [ ] Solved caching stampede / hot partition challenges
-- [ ] Defined metric observability and disaster recovery plan
+- [ ] Most traffic rejected before the database
+- [ ] Claim is atomic
+- [ ] Database constraint stops overselling even if Redis is wrong
+- [ ] Expiry and late payment handled
+- [ ] Sale traffic isolated from the rest of the shop

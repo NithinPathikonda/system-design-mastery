@@ -1,58 +1,94 @@
-# System Design Architecture: Design Distributed Append-Only Log (Kafka-lite)
+# System Design: Distributed Log (Kafka style)
 
 ## 1. Requirements & Scope
-- **Functional Requirements**: Core user workflows and contracts.
-- **Non-Functional Requirements**: High availability, P99 latency goals, consistency trade-offs.
+- **Functional**: producers append records to topics; many consumer groups read at their own pace and can re-read; records are kept for a set time.
+- **Non-functional**: high throughput; low-millisecond latency; no loss of committed records while at least one in-sync replica survives; order within a partition; horizontal growth.
+- **Out of scope**: per-message priority, delayed delivery, querying by content.
 
 ---
 
 ## 2. Scale & Back-of-the-Envelope Estimation
-- **THROUGHPUT**: Millions of events/sec per cluster, multi-gigabyte/sec write & read throughput
-- **LATENCY**: Sub-millisecond produce latency with batching
-- **DURABILITY**: Zero data loss with In-Sync Replicas (ISR) and distributed commit log
+| Item | Calculation | Result |
+| :--- | :--- | :--- |
+| Input | *1M records/s × 1 KB* | 1 GB/s |
+| Written with 3 copies | 1 GB/s × 3 | 3 GB/s across the cluster |
+| 7 days kept | 1 GB/s × 604,800 s × 3 | ~1.8 PB |
+| Brokers, by disk | 1.8 PB ÷ *20 TB usable* | ~90 |
+| Partitions, by rate | 1 GB/s ÷ *10 MB/s per partition* | at least 100, *use 300* for growth |
+
+**Reading the numbers**: retention, not throughput, sets the broker count here. Shorter retention or tiered storage (old segments in object storage) changes the answer a lot.
 
 ---
 
 ## 3. API Contracts & Data Schema
-### API Endpoints
-- `Produce(topic, partition, key, value, acks=-1)`
-- `Fetch(topic, partition, offset, max_bytes)`
-- `OffsetCommit(group_id, topic, partition, offset)`
+- `Produce(topic, partition, records, acks)` → base offset
+- `Fetch(topic, partition, offset, max_bytes)` → records
+- `CommitOffset(group, topic, partition, offset)`
 
-### Data Schema
-```sql
-Log Segment on Disk:
-- {topic}-{partition}/0000000000.log (Binary records appended)
-- {topic}-{partition}/0000000000.index (Sparse index: Offset -> Physical Byte Position)
-- {topic}-{partition}/0000000000.timeindex (Timestamp -> Offset)
+```text
+topic-orders/partition-7/
+  00000000000000000000.log    records
+  00000000000000000000.index  sparse offset -> byte position
+  00000000000000512000.log    next segment
+record: offset, timestamp, key, value, headers
 ```
 
 ---
 
 ## 4. High-Level System Architecture
 ```mermaid
-graph TD
-    Producer[Event Producers] -->|Batch Produce| Leader[Partition Leader Broker]
-    Leader -->|Sequential Append| PageCache[OS Page Cache]
-    Leader -->|Replication Fetch| Follower1[Follower Broker 1]
-    Leader -->|Replication Fetch| Follower2[Follower Broker 2]
-
-    Consumer[Consumer Group] -->|Zero-Copy Fetch| Leader
+graph LR
+    P[Producers] --> L[Partition leader, broker 1]
+    L --> F1[Follower, broker 2]
+    L --> F2[Follower, broker 3]
+    Ctl[Controller quorum: KRaft] -.-> L
+    Ctl -.-> F1
+    L --> G1[Consumer group A]
+    L --> G2[Consumer group B]
 ```
+Cluster metadata and leader changes are handled by a Raft-based controller quorum (KRaft). ZooKeeper was removed in Kafka 4.0.
 
 ---
 
 ## 5. SDE-III Deep Dives & Bottlenecks
-### **Sequential Disk I/O & Page Cache**: Kafka relies on OS page cache and linear disk appending. Sequential disk writes are as fast as RAM (hundreds of MB/s) compared to random disk seeks.
+### Why it is fast
+Records are only appended, so disk writes are sequential. Recent data is served from the operating system's page cache. Records travel in compressed batches. Without TLS the broker can send file data to the network with `sendfile`, avoiding copies through the application.
 
-### **Zero-Copy Read via `sendfile()`**: Traditional servers read from disk to OS cache, copy to user-space buffer, then write to socket buffer. Kafka issues Linux `sendfile()` system call, streaming bytes directly from OS Page Cache to NIC (Network Card) with zero CPU buffer copies.
+To find offset N: pick the segment by file name, search the sparse index for the nearest earlier position, then scan forward. Deleting old data means deleting whole segments.
 
-### **Partitioning & In-Sync Replicas (ISR)**: Producers write to Partition Leader. Followers fetch log entries. When Leader crashes, Controller promotes an in-sync follower without losing uncommitted transactions.
+### Replication and what "committed" means
+Followers fetch from the leader. The **in-sync replicas (ISR)** are those keeping up. A record is committed when all ISR have it; consumers only see committed records (up to the *high watermark*).
+| Setting | Meaning |
+| :--- | :--- |
+| `acks=0` / `acks=1` | Do not wait / wait for the leader only; data can be lost |
+| `acks=all` | Wait for all in-sync replicas |
+| `min.insync.replicas=2` | With `acks=all`, refuse writes if fewer than 2 are in sync |
+
+With 3 copies and the minimum at 2, one broker can fail and writes continue. **Unclean leader election** (choosing an out-of-sync replica) restores availability but loses data; keep it off when data matters.
+
+### Duplicates and transactions
+A producer retry can write twice. The **idempotent producer** adds a producer id and sequence number so the broker drops repeats. **Transactions** write to several partitions and commit offsets together, giving exactly-once processing *within Kafka*. Effects in other systems still need idempotent writes.
+
+### Consumer groups
+Each partition has one owner per group. When members change, partitions are reassigned; cooperative rebalancing moves only what must move. Slow processing can make a consumer look dead, so keep the work per poll small.
+
+### Retention and compaction
+Delete by time or size, or **compact**: keep at least the latest record per key, which suits "current state" topics. A record with a null value marks a deletion.
+
+### Failure modes
+| Failure | Response |
+| :--- | :--- |
+| Leader broker dies | Controller elects an in-sync follower; clients refresh metadata |
+| Follower falls behind | Removed from ISR; rejoins after catching up |
+| Hot partition | Better key, or split that key if order allows |
+| Consumer lag near retention | Alert early; add consumers or speed them up |
+| Disk filling | Shorten retention, move old data to tiered storage, add brokers |
 
 ---
 
 ## 6. Interview Checklist
-- [ ] Explained tradeoffs between SQL vs NoSQL for this specific data access pattern
-- [ ] Addressed single points of failure (SPOF) with redundancy
-- [ ] Solved caching stampede / hot partition challenges
-- [ ] Defined metric observability and disaster recovery plan
+- [ ] Order guaranteed per partition only
+- [ ] acks, ISR and min.insync.replicas explained together
+- [ ] Offsets and replay explained
+- [ ] Delivery guarantee stated honestly
+- [ ] Partition count justified

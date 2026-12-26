@@ -1,0 +1,163 @@
+# 🎯 Milestones: Complete LLD, HLD and AI/ML Coverage
+
+**Goal**: cover every topic that commonly comes up in LLD, HLD and AI/ML design interviews, with real use cases and answers checked for accuracy.
+**Time**: 2 days. **Rule**: correct beats fast. If time runs out, P2 topics move to later; checks are never skipped.
+
+No repo can promise that every possible question is covered. The aim is that you know every core idea well enough to reason through a question you have not seen.
+
+---
+
+## 1. What the audit found
+
+| Area | State | Action |
+|---|---|---|
+| Machine coding 01–15, AI/ML track | Good | Keep, extend |
+| HLD fundamentals 01–04 | Outlines under 90 words, with the same 3 questions copied into each | Rewrite |
+| HLD building blocks 01–05 | Outlines under 70 words, with the same failure list copied into each | Rewrite |
+| HLD case studies 01–10 | Most have placeholder requirements and thin deep dives | Rewrite |
+| SOLID, patterns, concurrency pages | Code is good, pages are under 100 words | Expand |
+| Common topics missing | Consensus, sagas, resilience, security, observability, news feed, typeahead and more | Add |
+
+**Wrong or misleading statements to fix first**
+1. Kafka: says failover does not lose *uncommitted* data. The guarantee covers *committed* data.
+2. Kafka: says sequential disk writes are as fast as RAM. They are much faster than random writes, not equal to RAM.
+3. Flash sale: calls the stock race "dirty reads". It is a lost update. The README also says 1,000 items while the design says 10,000.
+4. Google Docs: promises under 50 ms sync worldwide. Long-distance network travel alone can exceed that.
+5. OOP guide: `Money.amount` is a `float`. Money needs integers in the smallest unit, or `Decimal`.
+6. Isolation levels: the table shows the SQL standard only. PostgreSQL and MySQL behave differently at Repeatable Read.
+7. HTTP/2: lists server push as a feature without saying Chrome has turned it off.
+
+---
+
+## 2. Milestones
+
+Priority: **P0** = asked very often, **P1** = common, **P2** = nice to have.
+
+### Day 1
+
+#### M0: Corrections and checker (Claude)
+- [x] Fix the 7 statements above
+- [x] `tools/check.py`: runs every Python file and finds broken links, missing sections and copied text
+
+#### M1: Foundations (in parallel)
+| Claude: HLD fundamentals | Antigravity: LLD patterns |
+|---|---|
+| [x] P0 Rewrite 01 CAP, 02 Sharding, 03 Caching, 04 Replication | [x] P0 Expand the 8 pattern pages, 5 SOLID pages and 3 concurrency pages |
+| [x] P0 Expand 05 Networking, 06 Databases, 07 Load balancing | [x] P0 `09_singleton`, `10_command`, `11_template_method` |
+| [x] P0 `08_estimation`, `09_api_design`, `10_sql_vs_nosql` | [x] P0 `12_proxy`, `13_composite` |
+| [x] P0 `11_distributed_transactions` (2PC, saga, outbox) | [x] P1 `14_iterator`, `15_mediator`, `16_repository_unit_of_work` |
+| [x] P0 `12_resilience` (timeout, retry, circuit breaker, backpressure) | [x] P1 Concurrency `04_read_write_lock`, `05_asyncio_vs_threads`, `06_classic_problems` |
+
+#### M2: Building blocks and machine coding (in parallel)
+| Claude: HLD | Antigravity: `lld/04_machine_coding/` |
+|---|---|
+| [x] P0 Rewrite building blocks 01–05 | [ ] P0 `16_tic_tac_toe`, `17_kv_store_transactions`, `18_file_system` |
+| [x] P0 Blocks `06_api_gateway`, `07_search_index`, `08_object_storage_and_cdn` | [ ] P0 `19_meeting_scheduler`, `20_food_delivery`, `21_ride_matching` |
+| [x] P1 Fundamentals `13_consensus_and_clocks`, `14_event_driven_and_cqrs`, `15_stream_and_batch` | [ ] P1 `22_digital_wallet`, `23_shopping_cart_coupons` |
+| [x] P1 Fundamentals `16_observability_and_slo`, `17_security`, `18_probabilistic_structures`, `19_multi_region_and_deploys` | [ ] P1 `24_connection_pool`, `25_atm` |
+
+**Gate 1**: Claude reviews M1 and M2 from Antigravity; Antigravity reviews Claude's pages. Day 2 starts when all confirmed mistakes are fixed.
+
+### Day 2
+
+#### M3: HLD case studies (in parallel)
+| Claude: rewrite existing | Antigravity: add new in `hld/03_case_studies/` |
+|---|---|
+| [x] P0 01 TinyURL, 02 Uber, 03 WhatsApp | [ ] P0 `11_news_feed`, `12_typeahead`, `13_notification_system` |
+| [x] P0 04 YouTube, 05 Kafka, 06 Payments | [ ] P0 `14_key_value_store`, `15_file_storage_dropbox` |
+| [x] P0 07 Flash Sale, 08 Google Docs | [ ] P1 `16_job_scheduler`, `17_proximity_service`, `18_ad_click_aggregation` |
+| [x] P0 09 Web Crawler, 10 Monitoring | [ ] P2 `19_leaderboard`, `20_stock_exchange` |
+
+#### M4: AI/ML (in parallel)
+| Claude: `ai_ml/hld/` | Antigravity: `ai_ml/lld/` |
+|---|---|
+| [ ] P0 `00_fundamentals/llm_basics.md`, `embeddings_and_search.md` | [ ] P0 `09_rag_pipeline` (chunking, hybrid search, citations) |
+| [ ] P0 `00_fundamentals/evaluation.md`, `llm_security.md` | [ ] P0 `10_semantic_cache`, `11_conversation_memory` |
+| [ ] P1 `00_fundamentals/fine_tuning.md`, `mlops_and_monitoring.md` | [ ] P0 `12_token_rate_limiter` |
+| [ ] P0 `07_chat_assistant`, `08_semantic_search` | [ ] P1 `13_continuous_batching_scheduler` |
+| [ ] P0 `09_ads_click_prediction`, `10_content_moderation` | [ ] P1 `14_drift_detector`, `15_experiment_assignment` |
+| [ ] P1 `11_coding_assistant`, `12_image_generation` | [ ] P2 `16_prompt_registry` |
+
+**Gate 2**: cross-review of M3 and M4, same rules as Gate 1.
+
+#### M5: Interview kit and final check (Claude)
+- [ ] `interview_kit/when_to_use_what.md`: decision tables with real use cases
+- [ ] `interview_kit/question_bank.md`: questions with model answers and likely follow-ups
+- [ ] `interview_kit/mock_interviews.md`: timed scripts and a scoring sheet for LLD, HLD and AI/ML
+- [ ] `interview_kit/lld_interview_guide.md`: a 60 to 90 minute approach, class diagrams, testing
+- [ ] `interview_kit/one_page_cheatsheets.md`: revision for the last day
+- [ ] Update the tracker, README, roadmap and study plan, with a short P0-only path
+- [ ] Every check passes on the whole repo, then merge to `main` after the owner agrees
+
+---
+
+## 3. Quality standard (both tools)
+
+**Every concept page** has these sections:
+1. **In one minute**: plain-English explanation.
+2. **How it works**: mechanics, with a diagram or small example.
+3. **Use cases**: at least 3 concrete ones, each with the reason it fits.
+4. **When not to use it**: and what to use instead.
+5. **Trade-offs**: a table.
+6. **What goes wrong**: failures specific to this topic, with fixes.
+7. **Interview questions**: at least 5, specific to this topic, with short model answers.
+
+**Every HLD case study** follows [the RAG design](./ai_ml/hld/01_rag_platform/design.md): specific requirements, estimates with arithmetic, API and schema, a Mermaid diagram, at least 4 deep dives and a failure table.
+
+**Every LLD solution** follows [BookMyShow](./lld/04_machine_coding/07_bookmyshow/solution.py): standard library only, typed, domain errors, checks in `__main__`, passing 3 runs in a row. Each needs a README with requirements, patterns, edge cases and follow-up questions.
+
+**Accuracy rules**
+- Use **Python 3.15** and test code on it.
+- Do not invent numbers, benchmarks, quotes or claims about how a company works.
+- Mark assumptions in *italics* and show the arithmetic.
+- If behaviour depends on a product or version, name it.
+- If you cannot confirm a claim, remove it or label it as uncertain.
+- No copied sections: each page's questions and failures must be its own.
+- Never weaken a check to make it pass.
+
+**Review rules**
+- The reviewer tries to break the work: edge cases, concurrency, wrong arithmetic, wrong definitions.
+- A code bug counts only with a failing example. Its fix adds a check for that case.
+- A disputed fact is settled by official documentation or the original paper, not by either tool's opinion.
+
+---
+
+## 4. Working rules
+1. Only edit folders assigned to you. Claude alone edits shared files: root files, `index.html`, `ai_ml/README.md` and this file.
+2. Antigravity uses one branch per milestone, `antigravity/m1` to `antigravity/m4`, started from the latest `claude/dreamy-pascal-fyqc2i`.
+3. One commit per topic. No merging to `main`.
+4. Finish all P0 items in a milestone before P1, and P1 before P2.
+
+## 5. Prompt for Antigravity
+Paste this and change the milestone number each time.
+
+```text
+Repo: https://github.com/NithinPathikonda/system-design-mastery
+Milestone: M1
+
+1. Run: git fetch origin
+   Then: git checkout -b antigravity/m1 origin/claude/dreamy-pascal-fyqc2i
+   (use the matching number for later milestones)
+2. Read MILESTONES.md fully. Sections 3 and 4 are strict rules.
+3. Do only the Antigravity column of this milestone, P0 first, then P1, then P2.
+   Work on one topic at a time, with one commit per topic.
+4. Before each commit:
+   - Code: run it 3 times. Then write 3 extra edge cases that try to break it,
+     and add the useful ones to its checks. Think about concurrency, repeated
+     calls, errors thrown by callbacks, empty input and time limits.
+   - Pages: check every definition, number and formula again. Remove anything
+     you cannot confirm.
+5. Do not edit shared files or Claude's folders. Do not merge to main.
+6. Push the branch, then report what is done, what is not done, the real test
+   output, and every claim you are unsure about.
+```
+
+To have Antigravity review Claude's work at a gate:
+
+```text
+Read MILESTONES.md in the latest origin/claude/dreamy-pascal-fyqc2i.
+Review the Claude column of milestones M1 and M2 (or M3 and M4).
+Look for wrong facts, wrong arithmetic, missing trade-offs and copied text.
+For each problem give the file, the exact sentence, why it is wrong, the
+correction, and an official source. Do not edit files. Do not report style.
+```

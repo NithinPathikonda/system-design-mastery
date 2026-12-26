@@ -1,10 +1,10 @@
 # System Design: Design Distributed Append-Only Log (Kafka-lite)
 
 ## 1. Scale & Back-of-the-Envelope
-- **Traffic / Volume**: Millions of events/sec, sub-millisecond produce latency, multi-tenant consumers.
+- **Traffic / Volume**: Millions of events/sec, low-millisecond produce latency, multi-tenant consumers.
 
 ## 2. SDE-III Deep-Dive & Architecture Focus
-Log segment index files. Zero-copy read using OS page cache. Controller broker & consensus (ZooKeeper / KRaft). Consumer group rebalance protocol.
+Log segment index files. Zero-copy read using OS page cache. Controller quorum (KRaft; ZooKeeper was removed in Kafka 4.0). Consumer group rebalance protocol.
 
 ## 3. 45-Minute Interview Progression
 Follow `templates/hld_framework.md`:

@@ -1,5 +1,5 @@
 # Machine Coding: In-Memory LRU & LFU Cache
-**Difficulty**: `Hard` | **Language**: `Python 3.10+`
+**Difficulty**: `Hard` | **Language**: `Python 3.15`
 
 ---
 

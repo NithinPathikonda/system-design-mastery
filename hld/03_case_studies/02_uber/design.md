@@ -1,41 +1,34 @@
-# System Design Architecture: Design Ride-Sharing Platform (Uber / Lyft)
+# System Design: Ride Sharing (Uber / Lyft)
 
 ## 1. Requirements & Scope
-- **Functional Requirements**: Core user workflows and contracts.
-- **Non-Functional Requirements**: High availability, P99 latency goals, consistency trade-offs.
+- **Functional**: drivers share their location; riders see nearby cars, request a ride and get matched; trip status updates live; fare at the end.
+- **Non-functional**: match offered within a few seconds; a driver is never assigned to two trips; location data may be a few seconds old; 99.99% for matching.
+- **Out of scope**: maps and routing engine (treat ETA as a service), payments ([see the payment design](../06_payment_gateway/design.md)).
 
 ---
 
 ## 2. Scale & Back-of-the-Envelope Estimation
-- **DAU**: 50 Million daily active riders, 5 Million active drivers
-- **WRITES**: 5 Million drivers emit GPS coordinates every 4 seconds = 1.25 Million writes/sec location ingestion
-- **READS**: Riders querying nearby drivers every 5 seconds = ~200,000 queries/sec
-- **STORAGE**: Driver location ping = 64 bytes. 1.25M * 64B = 80 MB/s ingestion bandwidth
-- **CACHE**: Active driver locations kept entirely in RAM (Redis / Custom In-Memory Geospatial Ring)
+| Item | Calculation | Result |
+| :--- | :--- | :--- |
+| Location updates | *1M active drivers* ÷ *4 s* | 250,000 writes/s |
+| Live location memory | 1M × *100 B* | ~100 MB (a few times more with index overhead) |
+| Trips | *20M/day* ÷ 86,400, peak ×5 | ~230/s avg, ~1,200/s peak |
+| Trip records | 20M × *1 KB* | ~20 GB/day, ~7 TB/year |
+
+**Reading the numbers**: the hard part is the **write rate of locations**, not their size. Current location belongs in memory and can be lost, because the next update arrives in seconds. Trips are modest in volume but must never be lost.
 
 ---
 
 ## 3. API Contracts & Data Schema
-### API Endpoints
-- `POST /api/v1/driver/location -> { driver_id: string, lat: float, lon: float, status: 'AVAILABLE'|'BUSY' }`
-- `POST /api/v1/ride/request -> { rider_id: string, pickup_lat: float, pickup_lon: float, drop_lat: float, drop_lon: float } -> { ride_id: string, status: 'MATCHING' }`
-- `GET /api/v1/drivers/nearby?lat=...&lon=...&radius=3km -> { drivers: [...] }`
+- Driver app → WebSocket: `{lat, lon, heading, status, sent_at}`
+- `POST /v1/rides` `{pickup, dropoff}` + `Idempotency-Key` → `202 {ride_id}`
+- Server → rider and driver: `ride.offered`, `ride.accepted`, `ride.status_changed`
+- `POST /v1/rides/{id}/accept` (driver)
 
-### Data Schema
 ```sql
-Table: driver_locations (In-Memory / Redis Geospatial)
-- driver_id: UUID PK
-- h3_index: VARCHAR(15) INDEX (Uber H3 Hexagonal Cell)
-- lat: DOUBLE, lon: DOUBLE
-- updated_at: TIMESTAMP
-
-Table: trips
-- trip_id: UUID PK
-- rider_id: UUID FK
-- driver_id: UUID FK
-- status: ENUM ('REQUESTED', 'ACCEPTED', 'IN_TRANSIT', 'COMPLETED', 'CANCELLED')
-- pickup_location: POINT, drop_location: POINT
-- fare_amount: DECIMAL(10, 2)
+trips(trip_id PK, rider_id, driver_id, status, version, pickup, dropoff, fare_minor, currency, created_at)
+driver_state(driver_id PK, status, current_trip_id, offer_expires_at)   -- guard against double booking
+-- in memory: cell_id -> set of driver_ids;  driver_id -> (lat, lon, updated_at)
 ```
 
 ---
@@ -43,29 +36,72 @@ Table: trips
 ## 4. High-Level System Architecture
 ```mermaid
 graph TD
-    Driver[Driver App] -->|WebSocket GPS Ping| Gateway[Location Gateway]
-    Gateway --> Kafka[Kafka Location Queue]
-    Kafka --> GeoService[Geospatial Service (H3 Ring)]
-    GeoService --> GeoRedis[(In-Memory Geospatial Cache)]
-
-    Rider[Rider App] -->|HTTP Request Ride| DispatchService[Dispatch & Matching Engine]
-    DispatchService --> GeoRedis
-    DispatchService --> TripDB[(Trips Database)]
+    D[Driver app] -->|WebSocket| GW[Connection gateway]
+    GW --> Loc[Location service]
+    Loc --> Geo[(In-memory geo index, per city)]
+    Loc --> Log[Event log] --> Hist[(Location history)]
+    R[Rider app] --> API[Ride API]
+    API --> Trips[(Trip database)]
+    API --> M[Matching service]
+    M --> Geo
+    M --> ETA[ETA service]
+    M --> State[(Driver state)]
+    M -->|offer| GW
 ```
 
 ---
 
 ## 5. SDE-III Deep Dives & Bottlenecks
-### **Geospatial Indexing Choice**: Uber H3 (Hexagonal Hierarchical Spatial Index) vs Google S2 vs QuadTree. Hexagons have equal distance to all 6 adjacent neighbors (unlike squares in S2/QuadTree), making radius searches smooth.
+### Finding nearby drivers
+An ordinary index on latitude and longitude searches one dimension at a time. Instead map each point to a **cell** and look up cells.
+| Index | Note |
+| :--- | :--- |
+| Geohash | String prefixes; close points can have different prefixes at cell edges |
+| Quadtree | Splits busy areas more; the tree changes as drivers move |
+| H3 | Hexagons; neighbours are at a similar distance from the centre |
 
-### **Decoupled Location Ingestion**: Ingesting 1.25M writes/s directly into DB will crash it. Use Kafka partitioned by `h3_cell_id` with memory-mapped buffer workers updating in-memory Geospatial Cache.
+With H3, resolution 8 cells average about 0.74 km². Search the pickup cell and then growing rings of neighbours until there are enough candidates. Never search one cell only: the closest car may be just across the edge. Redis `GEOSEARCH` is a simpler alternative that returns points within a radius.
 
-### **Driver-Rider Matching Lock**: When dispatching a trip to the nearest driver, use a short-lived Redis lock on `driver_id` with a 15-second acceptance window to avoid race condition of offering same driver to multiple riders.
+A driver update moves the id between cell sets only when the cell changes. Expire drivers whose last update is old.
+
+### Matching without double booking
+Straight-line distance misleads (rivers, one-way streets), so take the nearest ~20 candidates and rank by estimated arrival time. Then **claim** the driver atomically:
+```sql
+-- claim: 1 row means we got them
+UPDATE driver_state SET status='OFFERED', current_trip_id=:trip, offer_expires_at=:deadline
+WHERE driver_id=:d AND status='AVAILABLE';
+-- accept
+UPDATE driver_state SET status='ON_TRIP', offer_expires_at=NULL
+WHERE driver_id=:d AND status='OFFERED' AND current_trip_id=:trip;
+-- decline or timeout
+UPDATE driver_state SET status='AVAILABLE', current_trip_id=NULL, offer_expires_at=NULL
+WHERE driver_id=:d AND status='OFFERED' AND current_trip_id=:trip;
+```
+Accept and release both require `status='OFFERED'`, so when a driver accepts just as the timer fires, only one of the two changes a row. Without that check, the timeout could free a driver who has already accepted. A sweeper releases offers past `offer_expires_at`, which covers a crash after the claim. Offering to several drivers at once is faster but needs one winner and a clear "too late" message to the others.
+
+### Trip as a state machine
+`REQUESTED → OFFERED → ACCEPTED → ARRIVED → IN_PROGRESS → COMPLETED`, with `CANCELLED` allowed from defined states. Each change checks the current `version`, so a late or repeated message cannot move a trip backwards.
+
+### Sharding by place
+A ride is local, so partition by city or region. Trips near a border need the neighbouring cells, possibly on another shard; query both.
+
+### Surge pricing
+Per cell and per minute, compare open requests with available drivers, smooth the result, and limit how fast the price changes. Store the multiplier shown to the rider with the request, so the price does not change after they accept.
+
+### Failure modes
+| Failure | Response |
+| :--- | :--- |
+| Geo index node lost | Rebuild within seconds from new driver updates |
+| Driver loses network | Keep the trip; the app re-sends state on reconnect |
+| Matching service restarts | Trip state is in the database; a sweeper re-queues stuck requests |
+| ETA service slow | Rank by straight-line distance for now |
+| Rider taps twice | Idempotency key returns the same ride |
 
 ---
 
 ## 6. Interview Checklist
-- [ ] Explained tradeoffs between SQL vs NoSQL for this specific data access pattern
-- [ ] Addressed single points of failure (SPOF) with redundancy
-- [ ] Solved caching stampede / hot partition challenges
-- [ ] Defined metric observability and disaster recovery plan
+- [ ] Location write rate identified as the main load
+- [ ] Neighbouring cells searched, not just one
+- [ ] Atomic driver claim prevents double booking
+- [ ] Trip state protected against late messages
+- [ ] Partitioned by geography, including the border case

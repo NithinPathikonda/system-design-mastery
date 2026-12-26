@@ -1,35 +1,35 @@
-# System Design Architecture: Design Collaborative Document Editor (Google Docs)
+# System Design: Collaborative Editor (Google Docs style)
 
 ## 1. Requirements & Scope
-- **Functional Requirements**: Core user workflows and contracts.
-- **Non-Functional Requirements**: High availability, P99 latency goals, consistency trade-offs.
+- **Functional**: several people edit one document at the same time; see each other's cursors; history and restore; comments; sharing permissions; offline editing.
+- **Non-functional**: your own typing appears instantly; others see it in *< 200 ms* in the same region; everyone ends with the **same** document; no confirmed edit is lost.
+- **Out of scope**: rich layout engine, export formats.
 
 ---
 
 ## 2. Scale & Back-of-the-Envelope Estimation
-- **SCALE**: 50 active concurrent editors on the same document, typing 10 keystrokes/sec each
-- **LATENCY**: Real-time sync latency < 50ms across global participants
-- **OFFLINE**: Support offline editing with seamless reconciliation on reconnect
+| Item | Calculation | Result |
+| :--- | :--- | :--- |
+| Busy document | *50 editors × 2 batched operations/s* | 100 ops/s in, up to ~5,000 messages/s out |
+| Whole service | *1M active editors × 2 ops/s* | 2M ops/s |
+| Operation log | 2M ops/s × *100 B* | ~200 MB/s at that peak |
+| Open connections | 1M ÷ *100,000 per server* | ~10+ gateway servers |
+
+**Reading the numbers**: one document is small work, so give each document to a single owner. The total is large, so spread documents over many owners.
 
 ---
 
 ## 3. API Contracts & Data Schema
-### API Endpoints
-- `WebSocket ws://docs.domain.com/session/{doc_id} -> Stream binary operations`
-- `Operation Contract: { op_id: string, author_id: string, revision: int, type: 'INSERT'|'DELETE', position: int, char: string }`
+- `GET /v1/documents/{id}` → latest snapshot and its version
+- WebSocket: `join {doc_id, since_version}`, `op {base_version, client_op_id, changes}`, `ack {version}`, `cursor {position}`
 
-### Data Schema
 ```sql
-Document Snapshot Store:
-- doc_id: UUID PK
-- base_snapshot: TEXT
-- revision_number: BIGINT
-
-Operation Log:
-- doc_id: UUID (Partition Key)
-- revision: BIGINT (Clustering Key)
-- operation: JSON
-- timestamp: TIMESTAMP
+documents(doc_id PK, owner_id, latest_version, snapshot_key)
+ops(doc_id, version, user_id, client_op_id, changes, created_at,
+    PRIMARY KEY (doc_id, version),
+    UNIQUE (doc_id, user_id, client_op_id))   -- a resent edit is applied once
+permissions(doc_id, principal_id, role)
+snapshots(doc_id, version, object_key)
 ```
 
 ---
@@ -37,27 +37,58 @@ Operation Log:
 ## 4. High-Level System Architecture
 ```mermaid
 graph TD
-    UserA[Alice (WebSocket)] --> DocServer[Collaboration Gateway]
-    UserB[Bob (WebSocket)] --> DocServer
-    DocServer --> OT_Engine[OT Transform Engine & Sequencer]
-    OT_Engine --> MemoryBuffer[In-Memory Doc Revision State]
-    MemoryBuffer --> OpLog[(Operation Log - Redis/Cassandra)]
-    MemoryBuffer --> SnapshotStore[(Doc Snapshots - S3 / PostgreSQL)]
+    A[Editor A] -->|WebSocket| GW[Gateways]
+    B[Editor B] -->|WebSocket| GW
+    GW --> S[Document server: one owner per document]
+    S --> Log[(Operation log)]
+    S --> Snap[Snapshot worker] --> Obj[(Snapshots)]
+    S -.->|cursors, not stored| GW
+    GW --> Auth[(Permissions)]
 ```
 
 ---
 
 ## 5. SDE-III Deep Dives & Bottlenecks
-### **Operational Transformation (OT) vs CRDT**: Google Docs historically uses Operational Transformation (server is central sequencer). CRDTs (Conflict-free Replicated Data Types, e.g. Yjs / Automerge) are peer-to-peer and require no central lock, but have higher memory overhead.
+### Why edits conflict
+Text is `abc`. Alice inserts `X` at position 1 while Bob deletes position 2 (`c`). Applied naively in different orders, copies differ or the wrong letter disappears.
 
-### **Transform Function**: If Alice inserts 'X' at pos 3 while Bob inserts 'Y' at pos 2, server transforms Alice's operation from pos 3 to pos 4 (`T(opA, opB) -> opA'`) so characters don't overwrite each other.
+### OT or CRDT
+| | Operational transformation (OT) | CRDT |
+| :--- | :--- | :--- |
+| Idea | Adjust an operation against ones it did not see | Give characters lasting ids so order never conflicts |
+| Server | Usually a central one orders operations | Not required, though often used |
+| Cost | Transform rules are hard to get right | Extra metadata and deleted-item markers |
+| Fits | Online editor with a server | Offline-first and peer-to-peer (Yjs, Automerge) |
 
-### **Snapshot Compaction**: Storing millions of individual character operations causes slow document opening. Periodically compact past operations into full document snapshots every 500 revisions.
+With OT and one server: the client sends `(base_version, op)`. The server transforms the op against everything after `base_version`, gives it the next version, stores it, and broadcasts. The client transforms incoming ops against its own unconfirmed ones. Each client keeps at most one batch in flight and buffers the rest.
+
+### One owner per document
+Route by `doc_id`. The owner holds the current state in memory and writes each operation to the log **before** acknowledging. If it dies, a new owner loads the last snapshot and replays the log. The primary key `(doc_id, version)` rejects a stale owner trying to write the same version.
+
+The unique key on `client_op_id` handles a resend: suppose version 500 was saved and put in a snapshot, but the owner died before acknowledging. The new owner does not replay it, so without this key the client's resend would insert the same edit again as 501. Return the original version instead. If you prune old operations, keep their ids for at least as long as a client may resend.
+
+### Snapshots and history
+Store a snapshot every *N* operations, so opening does not replay everything. Keep operations for history and undo; undo means a new operation that reverses *your* change without removing others'.
+
+### Offline
+The client queues operations. On reconnect it sends them with the old base version; the server transforms them. A very long gap can produce surprising results, so show the user what changed.
+
+### Permissions
+Check on join and on every operation. When access is removed, disconnect that user's sessions.
+
+### Failure modes
+| Failure | Response |
+| :--- | :--- |
+| Owner crashes | Re-assign, replay from log; clients resend unconfirmed ops (same `client_op_id`) |
+| Client reconnects | Ask for operations after its last version |
+| Very popular document | Separate read-only viewers from editors and batch updates to viewers |
+| Copies differ | Compare checksums at a version; reload the snapshot |
 
 ---
 
 ## 6. Interview Checklist
-- [ ] Explained tradeoffs between SQL vs NoSQL for this specific data access pattern
-- [ ] Addressed single points of failure (SPOF) with redundancy
-- [ ] Solved caching stampede / hot partition challenges
-- [ ] Defined metric observability and disaster recovery plan
+- [ ] Gave a concrete conflict example
+- [ ] Compared OT and CRDT fairly
+- [ ] Operation stored before acknowledgement
+- [ ] Snapshots and replay
+- [ ] Cursors treated as temporary data

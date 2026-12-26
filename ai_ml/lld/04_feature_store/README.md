@@ -1,5 +1,5 @@
 # AI/ML Machine Coding: Feature Store with Point-in-Time Joins
-**Difficulty**: `SDE-III Bar Raiser` | **Language**: `Python 3.10+` (standard library only)
+**Difficulty**: `SDE-III Bar Raiser` | **Language**: `Python 3.15` (standard library only)
 
 ---
 

@@ -1,5 +1,5 @@
 # Machine Coding: Splitwise / Expense Sharing System
-**Difficulty**: `Hard` | **Language**: `Python 3.10+`
+**Difficulty**: `Hard` | **Language**: `Python 3.15`
 
 ---
 

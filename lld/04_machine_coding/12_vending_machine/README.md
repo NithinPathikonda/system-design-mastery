@@ -1,5 +1,5 @@
 # Machine Coding: Vending Machine System
-**Difficulty**: `Medium` | **Language**: `Python 3.10+`
+**Difficulty**: `Medium` | **Language**: `Python 3.15`
 
 ---
 

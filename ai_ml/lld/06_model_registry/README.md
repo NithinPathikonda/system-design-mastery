@@ -1,5 +1,5 @@
 # AI/ML Machine Coding: Model Registry & Canary Router
-**Difficulty**: `Hard` | **Language**: `Python 3.10+` (standard library only)
+**Difficulty**: `Hard` | **Language**: `Python 3.15` (standard library only)
 
 ---
 

@@ -4,7 +4,7 @@
 - **Traffic / Volume**: Multiple active editors per document, real-time character sync.
 
 ## 2. SDE-III Deep-Dive & Architecture Focus
-Operational Transformation (OT) vs Conflict-free Replicated Data Types (CRDT). Vector clocks for causal ordering. Offline edit buffer & server reconciliation.
+Operational Transformation (OT) vs Conflict-free Replicated Data Types (CRDT). One server per document assigns version numbers. Offline edit buffer & server reconciliation.
 
 ## 3. 45-Minute Interview Progression
 Follow `templates/hld_framework.md`:

@@ -1,6 +1,6 @@
 # Object-Oriented Programming (OOP) Foundations in Python
 
-> **For Engineers with 1–3 Years of Experience**: Master the first-principles of OOP in modern Python 3.10+ so you write production-grade, extensible code instead of simple scripting.
+> **For Engineers with 1–3 Years of Experience**: Master the first-principles of OOP in modern Python 3.15 so you write production-grade, extensible code instead of simple scripting.
 
 ---
 
@@ -40,7 +40,7 @@ from dataclasses import dataclass
 # Value Object (Immutable)
 @dataclass(frozen=True)
 class Money:
-    amount: float
+    amount_minor: int  # paise or cents. Never float: 0.1 + 0.2 != 0.3
     currency: str
 
 # Protocol (Interface via structural typing)

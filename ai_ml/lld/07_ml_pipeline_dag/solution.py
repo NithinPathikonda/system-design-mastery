@@ -80,7 +80,7 @@ class StepSpec:
     fn: StepFn
     deps: Tuple[str, ...] = ()
     code_version: str = "v1"
-    params: Mapping[str, Any] = MappingProxyType({})
+    params: Mapping[str, Any] = field(default_factory=lambda: MappingProxyType({}))
     retry: RetryPolicy = RetryPolicy()
 
 

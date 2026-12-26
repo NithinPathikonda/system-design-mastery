@@ -1,5 +1,5 @@
 # Machine Coding: Task Scheduler / Cron Engine
-**Difficulty**: `SDE-III Bar Raiser` | **Language**: `Python 3.10+`
+**Difficulty**: `SDE-III Bar Raiser` | **Language**: `Python 3.15`
 
 ---
 
