@@ -30,6 +30,8 @@
 conversations(conversation_id PK, user_id, title, created_at)
 messages(conversation_id, seq, role, content, model_version, token_count, status,
          PRIMARY KEY (conversation_id, seq))
+generations(generation_id PK, conversation_id, client_msg_id, user_seq, assistant_seq,
+            status, UNIQUE (conversation_id, client_msg_id))   -- one per user turn
 ```
 
 ---
@@ -60,7 +62,7 @@ Keep the system instructions and the latest turns, then add a running summary of
 Run generation independently of the connection. Append tokens to a short-lived buffer keyed by generation id; a client that reconnects resumes from its last position. Save the final message with a status of `complete`, `stopped` or `failed`. Stop frees GPU work at once.
 
 ### Retries without duplicate answers
-`client_msg_id` is unique per conversation. A resend attaches to the existing generation instead of starting another.
+`generations` is unique on `(conversation_id, client_msg_id)`. The user message and the generation are inserted in one transaction, so a resend finds the existing `generation_id` and attaches to it instead of starting another.
 
 ### Capacity and fairness
 Batch requests continuously. Give each user a token budget and a limit on concurrent generations. Under overload: queue briefly, shorten maximum output, route to a smaller model, then refuse clearly.

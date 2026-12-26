@@ -24,9 +24,12 @@
 - `GET /v1/jobs/{id}` or SSE progress; `DELETE /v1/jobs/{id}`
 
 ```sql
-jobs(job_id PK, user_id, idem_key, status, attempts, priority, created_at, UNIQUE (user_id, idem_key))
-images(image_id PK, job_id, object_key, safety_result)
-usage(job_id PK, user_id, credits)        -- one charge per job
+jobs(job_id PK, user_id, idem_key, status, lease_epoch, lease_until, attempts, priority,
+     created_at, UNIQUE (user_id, idem_key))
+images(job_id, image_index, object_key, safety_result, PRIMARY KEY (job_id, image_index))
+credits(user_id PK, available, CHECK (available >= 0))
+usage(job_id PK, user_id, credits, state)  -- RESERVED, then CHARGED or REFUNDED
+outbox(event_id PK, job_id, published_at)
 ```
 
 ---
@@ -35,8 +38,8 @@ usage(job_id PK, user_id, credits)        -- one charge per job
 ```mermaid
 graph TD
     U[User] --> API[Job API: quota and prompt check]
-    API --> DB[(Jobs)]
-    API --> Q[Priority queues]
+    API --> DB[(Jobs, credits, outbox)]
+    DB --> Rel[Outbox relay] --> Q[Priority queues]
     Q --> W[GPU workers]
     W --> Chk[Image safety check]
     Chk --> S[(Object storage)]
@@ -53,8 +56,11 @@ Separate queues by tier, with a share reserved for free users so they are not st
 ### Using GPUs well
 Keep models loaded, since loading takes long. Batch jobs with the same model and size. Fewer generation steps or a distilled model trade some quality for speed. Scale on queue wait time, and remember new GPU machines take minutes to be ready.
 
+### Creating a job
+In **one transaction**: take the credits (`UPDATE credits SET available = available - :cost WHERE user_id = :u AND available >= :cost`), insert the job, a `RESERVED` usage row and an outbox row. A hundred parallel requests cannot spend the same credits, and a crash cannot leave a job that is never queued: the relay publishes the outbox row later. The relay may publish twice, so workers must accept duplicates.
+
 ### Exactly one charge
-A worker takes a job with a lease and renews it. If it dies, the job returns to the queue; after a few tries it fails. Write the result and the usage row in one transaction keyed by `job_id`, so a second worker finishing late changes nothing.
+A worker claims a job by increasing `lease_epoch` and renews the lease. If it dies, a sweeper queues the job again; after a few tries it fails. Completion is one transaction guarded by `WHERE job_id = :id AND status = 'RUNNING' AND lease_epoch = :epoch`, which writes the images and marks the usage `CHARGED`. A late worker has an old epoch and changes nothing. Failure or cancel marks it `REFUNDED` and returns the credits, only if it was still `RESERVED`. Exactly-once applies to the charge, not to GPU work, which may be repeated.
 
 ### Safety
 Check the prompt before spending GPU time and the image before anyone sees it. Add provenance information (for example C2PA) or a watermark, and offer reporting and takedown.
