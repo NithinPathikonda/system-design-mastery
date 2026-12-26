@@ -22,5 +22,5 @@
 - Graph signals: shared devices and addresses
 - Fail open or fail closed, by amount
 
-## Status
-📝 Brief only. `design.md` is assigned to Antigravity; see [WORK_SPLIT.md](../../WORK_SPLIT.md).
+## Solution
+Compare your design with [design.md](./design.md). Related LLD: [Feature Store](../../lld/04_feature_store/README.md), [Model Registry & Canary](../../lld/06_model_registry/README.md).
