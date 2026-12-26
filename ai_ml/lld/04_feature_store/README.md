@@ -32,10 +32,14 @@
 ---
 
 ## 5. Interviewer Follow-ups
-1. Why are both `event_time` and `available_time` needed?
-2. How would you do this join on 10B rows?
-3. The online write succeeds and the offline write fails. Now what?
-4. How do you backfill a new feature honestly?
+1. **Why are both `event_time` and `available_time` needed?**
+   `event_time` picks the latest value before the label. `available_time` checks that you already knew it. An event from Monday that arrived on Wednesday must not be used for a prediction made on Tuesday.
+2. **How would you do this join on 10B rows?**
+   Partition both sides by entity, sort by time inside each partition, and join in one pass. Limit how far back you look, and read only the needed dates and columns.
+3. **The online write succeeds and the offline write fails. Now what?**
+   Do not write to both directly. Write the event to one durable log first and let both stores read from it, with writes that are safe to repeat. A regular comparison finds differences. The online store must ignore an event older than the one it has.
+4. **How do you backfill a new feature honestly?**
+   Compute it from raw history with the same code, as of each past moment. Set `available_time` to when it would really have been known, including the pipeline's delay. Never fill the past with today's values.
 
 ---
 

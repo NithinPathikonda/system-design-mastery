@@ -17,9 +17,9 @@
 ---
 
 ## 3. Recommended Design Patterns
-- Strategy Pattern for pluggable policies
-- Factory Pattern for object instantiation
-- Thread-safe repository / state handling
+- Heap ordered by due time, with a condition variable instead of polling
+- Strategy: a `Schedule` decides the next run (once, interval, cron)
+- A job is rescheduled after it finishes, so it never overlaps itself
 
 ---
 
@@ -30,3 +30,15 @@
 ```bash
 python3 lld/04_machine_coding/09_task_scheduler/solution.py
 ```
+
+---
+
+## 5. Follow-Up Interview Questions
+1. **How does a sleeping worker notice an earlier task?**
+   It waits on a condition with a timeout equal to the time until the earliest task. Adding a task notifies it, and it looks at the top of the heap again.
+2. **The process was down for an hour. What happens to missed runs?**
+   In memory, everything is lost. With stored schedules you choose a policy per job: skip missed runs, run once, or run all. If a job is only late, this code skips to the next future run instead of running a burst.
+3. **How would you run this on several machines?**
+   Store jobs in a database. Workers claim due jobs with a lease, renew it while running, and carry a fencing token so a slow worker cannot finish a job that was given to someone else. Make jobs idempotent.
+4. **What is difficult about cron and local time?**
+   When clocks change, 02:30 can happen twice or not at all. Run in UTC, as here, or store the time zone and define what happens in both cases.

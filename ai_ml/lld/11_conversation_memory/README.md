@@ -38,10 +38,14 @@
 ---
 
 ## 5. Interviewer Follow-ups
-1. Why keep the pinned system prompt and running summary *before* recent turns in the context window?
-2. What happens if a new user message arrives while a background summarization job is still running?
-3. How do you detect and recover if a rolling summary starts losing critical facts over 50+ turns?
-4. When does episodic vector memory (retrieving old turns by embedding) outperform a rolling summary?
+1. **Why keep the pinned system prompt and running summary *before* recent turns in the context window?**
+   Serving systems can reuse work for a prompt start that did not change. The system prompt never changes and the summary changes only when history is compacted, so new turns at the end keep the start reusable.
+2. **What happens if a new user message arrives while a background summarization job is still running?**
+   It gets a higher sequence number. The job removes only turns up to the number it started with, so the new message stays.
+3. **How do you detect and recover if a rolling summary starts losing critical facts over 50+ turns?**
+   Ask test questions about old facts and compare with the full history. Keep important facts in a structured store, and rebuild the summary from the original turns instead of summarising a summary.
+4. **When does episodic vector memory (retrieving old turns by embedding) outperform a rolling summary?**
+   When the user asks for one exact detail from long ago, or from another conversation. A summary is better for the general thread. Many systems use both.
 
 ---
 

@@ -34,10 +34,14 @@
 ---
 
 ## 5. Interviewer Follow-ups
-1. How do you check that the LLM judge can be trusted?
-2. The judge prefers the first answer it sees. What do you do?
-3. With 50 cases, how small a change can you detect?
-4. How do you stop test cases leaking into prompts?
+1. **How do you check that the LLM judge can be trusted?**
+   Have people label a sample and measure how often the judge agrees, beyond chance (for example Cohen's kappa). Repeat it when the judge model or its prompt changes.
+2. **The judge prefers the first answer it sees. What do you do?**
+   Ask twice with the order swapped, and count a win only if both agree. Or randomise the order so the bias averages out.
+3. **With 50 cases, how small a change can you detect?**
+   Not a small one. At an 80% pass rate, 50 cases give a standard error of about 5.7 points, so roughly ±11 points at 95% for one system. Comparing two systems on the same cases helps, but a change of a few points still needs far more cases.
+4. **How do you stop test cases leaking into prompts?**
+   Keep a private test set, never use its cases as prompt examples, and scan prompts for exact and near copies. Add new real cases regularly.
 
 ---
 

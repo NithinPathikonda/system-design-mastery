@@ -32,10 +32,14 @@
 ---
 
 ## 5. Interviewer Follow-ups
-1. How do you choose `max_wait` from a latency target?
-2. Bisecting re-runs good inputs. When is that not acceptable?
-3. Input lengths vary widely. How do you reduce padding waste?
-4. Why does an LLM need continuous batching instead?
+1. **How do you choose `max_wait` from a latency target?**
+   Take the latency target, subtract the model time for a full batch and other overhead, and use only part of what is left. Then measure p99. With little traffic, most requests pay the full wait, so keep it small.
+2. **Bisecting re-runs good inputs. When is that not acceptable?**
+   When running an input twice has side effects or costs too much, for example when the GPU is already overloaded. Then validate inputs before batching and fail the batch.
+3. **Input lengths vary widely. How do you reduce padding waste?**
+   Group requests of similar length, and limit a batch by total tokens and not only by number of requests.
+4. **Why does an LLM need continuous batching instead?**
+   Each answer has a different length. A fixed batch waits for the longest one. Continuous batching removes finished requests and adds new ones after every step.
 
 ---
 

@@ -38,10 +38,14 @@
 ---
 
 ## 5. Interviewer Follow-ups
-1. Why must you reserve `input + max_output` tokens *before* calling the LLM instead of deducting actual tokens *after*?
-2. How do you implement RPM + TPM + concurrency atomically across a distributed Redis Cluster without hitting `CROSSSLOT` errors?
-3. What should happen if actual tokens returned by the LLM exceed the reserved estimate (e.g., tokenizer mismatch)?
-4. Why release the concurrency slot on a timeout while keeping reserved TPM tokens held until reconciliation?
+1. **Why must you reserve `input + max_output` tokens *before* calling the LLM instead of deducting actual tokens *after*?**
+   Output length is unknown before the call. If you deduct afterwards, many parallel calls pass the check together and exceed the limit.
+2. **How do you implement RPM + TPM + concurrency atomically across a distributed Redis Cluster without hitting `CROSSSLOT` errors?**
+   Put the tenant in a hash tag, such as `{tenant1}:rpm` and `{tenant1}:tpm`. Redis Cluster then stores those keys in the same slot, and one Lua script can check and update all three. A very large tenant is limited to one node.
+3. **What should happen if actual tokens returned by the LLM exceed the reserved estimate (e.g., tokenizer mismatch)?**
+   Charge the real amount, even if the balance goes below zero. The next call then waits until it refills. Track the difference, because a steady gap means your token estimate is wrong.
+4. **Why release the concurrency slot on a timeout while keeping reserved TPM tokens held until reconciliation?**
+   The caller has stopped waiting, so its slot can serve someone else. The provider may still be generating and charging, so the tokens must stay reserved. The provider may briefly see more parallel calls than your limit.
 
 ---
 

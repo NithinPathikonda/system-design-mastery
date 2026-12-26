@@ -12,14 +12,14 @@
 
 ## 2. Non-Functional Requirements (NFR) & SDE-III Bar
 - Validation: Percentage split must equal 100%, exact amounts must equal total.
-- Debt simplification graph algorithm to minimize number of transactions.
+- Debt simplification with a greedy algorithm: at most `n - 1` payments for `n` people.
 
 ---
 
 ## 3. Recommended Design Patterns
-- Strategy Pattern for pluggable policies
-- Factory Pattern for object instantiation
-- Thread-safe repository / state handling
+- Strategy: `EqualSplit`, `ExactSplit` and `PercentSplit` turn a total into shares
+- Heaps: the greedy simplification always matches the largest debtor and creditor
+- Client-supplied `expense_id` makes retries safe
 
 ---
 
@@ -30,3 +30,15 @@
 ```bash
 python3 lld/04_machine_coding/02_splitwise/solution.py
 ```
+
+---
+
+## 5. Follow-Up Interview Questions
+1. **Does the greedy algorithm give the fewest payments?**
+   Not always. It never needs more than `n - 1` payments for `n` people, but finding the true minimum is NP-hard: it needs groups of people whose balances add up to zero.
+2. **Split 100.00 between 3 people. Who pays the extra cent?**
+   Work in integer cents, round each share down, and give the leftover cents out by a fixed rule (here the largest remainder, then the name). The shares then always add up to the total.
+3. **How would you support editing or deleting an expense?**
+   Do not edit balances directly. Keep every expense as a record, add a reversing entry, then add the corrected one. Balances can always be rebuilt from the records, and there is a history to show.
+4. **How do you handle several currencies?**
+   Keep a separate balance per currency and never add them together. Convert only when people settle, and store the rate that was used.

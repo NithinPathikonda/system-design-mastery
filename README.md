@@ -95,11 +95,22 @@ open index.html
 - [Chain of Responsibility](./lld/02_design_patterns/06_chain_of_responsibility/README.md)
 - [Builder Pattern](./lld/02_design_patterns/07_builder/README.md)
 - [Adapter & Facade Pattern](./lld/02_design_patterns/08_adapter_facade/README.md)
+- [Singleton](./lld/02_design_patterns/09_singleton/README.md)
+- [Command](./lld/02_design_patterns/10_command/README.md)
+- [Template Method](./lld/02_design_patterns/11_template_method/README.md)
+- [Proxy](./lld/02_design_patterns/12_proxy/README.md)
+- [Composite](./lld/02_design_patterns/13_composite/README.md)
+- [Iterator](./lld/02_design_patterns/14_iterator/README.md)
+- [Mediator](./lld/02_design_patterns/15_mediator/README.md)
+- [Repository & Unit of Work](./lld/02_design_patterns/16_repository_unit_of_work/README.md)
 
 ### 3. Concurrency & Multithreading
 - [Locks, Deadlocks & Thread-Safety](./lld/03_concurrency/01_locks_and_deadlocks/README.md)
 - [Producer-Consumer with Condition Variables](./lld/03_concurrency/02_producer_consumer/README.md)
 - [Custom Thread Pool & Worker Queues](./lld/03_concurrency/03_thread_pool/README.md)
+- [Read-Write Lock](./lld/03_concurrency/04_read_write_lock/README.md)
+- [asyncio vs Threads vs Processes](./lld/03_concurrency/05_asyncio_vs_threads/README.md)
+- [Classic Concurrency Problems](./lld/03_concurrency/06_classic_problems/README.md)
 
 ### 4. 15 Curated SDE-III Machine Coding Problems
 

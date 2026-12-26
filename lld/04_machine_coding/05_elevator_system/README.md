@@ -12,14 +12,14 @@
 
 ## 2. Non-Functional Requirements (NFR) & SDE-III Bar
 - Efficient dispatch algorithm (LOOK / SCAN) to minimize wait times.
-- State Pattern for elevator states (IDLE, UP, DOWN, MAINTENANCE).
+- Clear car states (IDLE, UP, DOWN) and a maintenance mode that hands calls to other cars.
 
 ---
 
 ## 3. Recommended Design Patterns
-- Strategy Pattern for pluggable policies
-- Factory Pattern for object instantiation
-- Thread-safe repository / state handling
+- Strategy: `Dispatcher` picks a car from read-only snapshots
+- State machine: IDLE, UP, DOWN, plus an out-of-service flag
+- LOOK: keep the direction while there is work ahead, then turn
 
 ---
 
@@ -30,3 +30,15 @@
 ```bash
 python3 lld/04_machine_coding/05_elevator_system/solution.py
 ```
+
+---
+
+## 5. Follow-Up Interview Questions
+1. **What is the difference between SCAN and LOOK?**
+   SCAN always travels to the last floor before turning. LOOK turns as soon as no request is left ahead, so it wastes less travel.
+2. **Why must a hall call carry a direction?**
+   So a car going up does not stop for someone who wants to go down. That person would ride the wrong way and the car would stop twice. The exception is the car's last stop, where it turns around.
+3. **Could a request wait forever?**
+   Not with LOOK once a car owns it: the car finishes one direction, turns, and passes every pending floor. A rule that always serves the nearest call first can starve far floors.
+4. **A car breaks down with calls assigned to it. What happens?**
+   `set_in_service(car, False)` moves its hall calls to other cars and refuses new buttons. For a real fault passengers cannot be delivered, so you would also raise an alarm and need a separate stuck state.

@@ -35,10 +35,14 @@
 ---
 
 ## 5. Interviewer Follow-ups
-1. How do you resume a run after a crash?
-2. Which tool calls can run in parallel?
-3. How do you limit damage from prompt injection in tool output?
-4. How do you test an agent whose model is not deterministic?
+1. **How do you resume a run after a crash?**
+   Save every step and its result. On restart, reuse the finished results and continue. A side-effecting call that was in progress has an unknown result: check it, or repeat it with the same idempotency key.
+2. **Which tool calls can run in parallel?**
+   Reads that do not depend on each other. Not calls that need another call's result, and not two writes to the same thing.
+3. **How do you limit damage from prompt injection in tool output?**
+   Treat tool output as data, not instructions. Give the agent few permissions, check the user's rights in code, require approval for risky actions, and avoid combining private data, untrusted text and a way to send data out.
+4. **How do you test an agent whose model is not deterministic?**
+   Test the loop with a scripted fake model. Test the real model by running each task several times, checking the final state and not the exact words, and requiring a minimum success rate.
 
 ---
 

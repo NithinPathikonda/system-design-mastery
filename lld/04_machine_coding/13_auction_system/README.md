@@ -17,9 +17,9 @@
 ---
 
 ## 3. Recommended Design Patterns
-- Strategy Pattern for pluggable policies
-- Factory Pattern for object instantiation
-- Thread-safe repository / state handling
+- One lock per auction: checking and accepting a bid is one step
+- Observer: bidders are told outside the lock
+- Rules object for increments and extensions
 
 ---
 
@@ -30,3 +30,15 @@
 ```bash
 python3 lld/04_machine_coding/13_auction_system/solution.py
 ```
+
+---
+
+## 5. Follow-Up Interview Questions
+1. **Two equal bids arrive together. Who wins?**
+   The one that takes the lock first. The second is then below the minimum and is rejected. In a distributed system, one owner per auction must decide the order; do not compare clocks from two machines.
+2. **Why check the time inside `place_bid` when a timer closes auctions?**
+   The timer can be late. Checking on every bid means a late bid is refused even if the auction has not been closed yet.
+3. **How would you add automatic (proxy) bidding?**
+   Store each bidder's maximum. When a bid arrives, compare the two highest maximums and set the price to the second one plus the increment, but not above the winner's maximum. Do it under the same lock.
+4. **The winner does not pay. What then?**
+   Closing and payment are separate steps. Give the winner a deadline, then offer the item to the next bidder or list it again. Keep all bids so this decision is possible.

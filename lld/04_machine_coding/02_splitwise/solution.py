@@ -1,215 +1,221 @@
 """
-Splitwise / Expense Sharing App - SDE-III Machine Coding Solution
-Features:
-- EQUAL, EXACT, and PERCENTAGE split strategies.
-- Real-time balance sheet (who owes whom).
-- Graph-based Debt Simplification Algorithm (Min Cash Flow) to minimize transactions.
-- Thread-safe balance updates and robust domain validation.
+Splitwise / Expense Sharing - SDE-III Machine Coding Solution
+
+Strategy: each split rule turns a total into exact shares that always add up to it.
+Balances: stored per pair of people, so everyone can see who owes whom.
+Simplify: a greedy pass over net balances needs at most n - 1 payments for n people.
+          Finding the true minimum is NP-hard, so greedy is the usual choice.
+Money is in integer minor units (cents, paise): no rounding drift.
 """
 
 from __future__ import annotations
+from collections import defaultdict
 from dataclasses import dataclass
 from decimal import Decimal
-from enum import Enum, auto
+import heapq
 import threading
-from typing import Dict, List, Optional, Protocol, Tuple
+from typing import Callable, Mapping, Protocol, Sequence
 
 
-# ==============================================================================
-# 1. DOMAIN MODELS
-# ==============================================================================
-
-@dataclass(frozen=True)
-class User:
-    user_id: str
-    name: str
-    email: str
+class SplitError(Exception):
+    """Base error for expense sharing."""
 
 
-class SplitType(Enum):
-    EQUAL = auto()
-    EXACT = auto()
-    PERCENT = auto()
+class UnknownUserError(SplitError):
+    pass
 
 
-@dataclass
-class Split:
-    user: User
-    amount: Decimal = Decimal("0.00")
-    percent: Decimal = Decimal("0.00")
+class InvalidSplitError(SplitError):
+    pass
 
 
-# ==============================================================================
-# 2. STRATEGY PATTERN FOR SPLIT COMPUTATION
-# ==============================================================================
+class DuplicateError(SplitError):
+    pass
+
+
+class OverpaymentError(SplitError):
+    pass
+
+
+def _share_out(total: int, weights: Mapping[str, Decimal]) -> dict[str, int]:
+    """Largest remainder method: round down, then give leftover units to the biggest fractions."""
+    whole = sum(weights.values(), Decimal(0))
+    exact = {user: total * weight / whole for user, weight in weights.items()}
+    shares = {user: int(amount) for user, amount in exact.items()}
+    left = total - sum(shares.values())
+    for user in sorted(exact, key=lambda u: (shares[u] - exact[u], u))[:left]:
+        shares[user] += 1
+    return shares
+
 
 class SplitStrategy(Protocol):
-    def validate_and_compute(self, total_amount: Decimal, splits: List[Split]) -> None:
-        ...
+    def shares(self, total: int) -> Mapping[str, int]: ...
 
 
-class EqualSplitStrategy:
-    def validate_and_compute(self, total_amount: Decimal, splits: List[Split]) -> None:
-        if not splits:
-            raise ValueError("Splits list cannot be empty.")
-        num_users = len(splits)
-        base_split = (total_amount / Decimal(num_users)).quantize(Decimal("0.01"))
-        remainder = total_amount - (base_split * Decimal(num_users))
+class EqualSplit:
+    def __init__(self, users: Sequence[str]) -> None:
+        if not users or len(set(users)) != len(users):
+            raise InvalidSplitError("users must be present and unique")
+        self._users = tuple(users)
 
-        for i, s in enumerate(splits):
-            s.amount = base_split
-            if i == 0:
-                s.amount += remainder  # Adjust rounding pennies to first user
+    def shares(self, total: int) -> Mapping[str, int]:
+        return _share_out(total, {user: Decimal(1) for user in self._users})
 
 
-class ExactSplitStrategy:
-    def validate_and_compute(self, total_amount: Decimal, splits: List[Split]) -> None:
-        total_split = sum((s.amount for s in splits), Decimal("0.00"))
-        if total_split != total_amount:
-            raise ValueError(f"Split sum ({total_split}) != total amount ({total_amount})")
+class ExactSplit:
+    def __init__(self, amounts: Mapping[str, int]) -> None:
+        if not amounts or any(amount < 0 for amount in amounts.values()):
+            raise InvalidSplitError("amounts must be present and not negative")
+        self._amounts = dict(amounts)
+
+    def shares(self, total: int) -> Mapping[str, int]:
+        if sum(self._amounts.values()) != total:
+            raise InvalidSplitError(f"amounts add up to {sum(self._amounts.values())}, not {total}")
+        return self._amounts
 
 
-class PercentSplitStrategy:
-    def validate_and_compute(self, total_amount: Decimal, splits: List[Split]) -> None:
-        total_pct = sum((s.percent for s in splits), Decimal("0.00"))
-        if total_pct != Decimal("100.00"):
-            raise ValueError(f"Total percentage ({total_pct}%) must equal 100.00%")
+class PercentSplit:
+    def __init__(self, percents: Mapping[str, Decimal]) -> None:
+        if any(p < 0 for p in percents.values()) or sum(percents.values(), Decimal(0)) != 100:
+            raise InvalidSplitError("percentages must not be negative and must add up to 100")
+        self._percents = dict(percents)
 
-        allocated = Decimal("0.00")
-        for i, s in enumerate(splits):
-            s.amount = ((s.percent * total_amount) / Decimal("100.00")).quantize(Decimal("0.01"))
-            allocated += s.amount
-
-        # Distribute rounding discrepancy
-        discrepancy = total_amount - allocated
-        if splits:
-            splits[0].amount += discrepancy
+    def shares(self, total: int) -> Mapping[str, int]:
+        return _share_out(total, self._percents)
 
 
-# ==============================================================================
-# 3. EXPENSE & EXPENSE SERVICE
-# ==============================================================================
+@dataclass(frozen=True)
+class Payment:
+    payer: str
+    receiver: str
+    amount: int
 
-class ExpenseManager:
+
+class ExpenseBook:
     def __init__(self) -> None:
-        self.users: Dict[str, User] = {}
-        # balances[u1][u2] = balance (positive means u2 owes u1, negative means u1 owes u2)
-        self.balances: Dict[str, Dict[str, Decimal]] = {}
+        self._users: set[str] = set()
+        self._owes: defaultdict[tuple[str, str], int] = defaultdict(int)  # (debtor, creditor) -> amount
+        self._expenses: set[str] = set()
         self._lock = threading.Lock()
 
-    def add_user(self, user: User) -> None:
+    def add_user(self, user: str) -> None:
         with self._lock:
-            self.users[user.user_id] = user
-            self.balances[user.user_id] = {}
+            if user in self._users:
+                raise DuplicateError(f"user {user}")
+            self._users.add(user)
 
-    def add_expense(
-        self,
-        paid_by: User,
-        total_amount: Decimal,
-        splits: List[Split],
-        strategy: SplitStrategy,
-    ) -> None:
-        strategy.validate_and_compute(total_amount, splits)
-
+    def add_expense(self, expense_id: str, paid_by: str, total: int, split: SplitStrategy) -> None:
+        """`expense_id` comes from the client, so a retried request cannot be counted twice."""
+        if total <= 0:
+            raise InvalidSplitError("the total must be positive")
+        shares = dict(split.shares(total))
+        if sum(shares.values()) != total:
+            raise InvalidSplitError("the split does not add up to the total")
         with self._lock:
-            for split in splits:
-                if split.user.user_id == paid_by.user_id:
-                    continue  # Payer doesn't owe themselves
+            unknown = ({paid_by} | shares.keys()) - self._users
+            if unknown:
+                raise UnknownUserError(f"{sorted(unknown)}")
+            if expense_id in self._expenses:
+                raise DuplicateError(f"expense {expense_id}")
+            self._expenses.add(expense_id)  # everything is checked: nothing below can fail
+            for user, share in shares.items():
+                self._add_debt(user, paid_by, share)
 
-                owed = split.amount
-                u1 = paid_by.user_id
-                u2 = split.user.user_id
-
-                # u2 owes u1: balance from u1's perspective increases
-                self.balances[u1][u2] = self.balances[u1].get(u2, Decimal("0.00")) + owed
-                # from u2's perspective, it decreases
-                self.balances[u2][u1] = self.balances[u2].get(u1, Decimal("0.00")) - owed
-
-    def show_balances(self) -> None:
+    def settle(self, payer: str, receiver: str, amount: int) -> None:
         with self._lock:
-            print("\n--- Current Balances ---")
-            has_balances = False
-            for u1, debts in self.balances.items():
-                for u2, amt in debts.items():
-                    if amt > Decimal("0.00"):
-                        has_balances = True
-                        print(f"{self.users[u2].name} owes {self.users[u1].name}: ${amt:.2f}")
-            if not has_balances:
-                print("All balances are settled!")
+            owed = self._owes.get((payer, receiver), 0)
+            if not 0 < amount <= owed:
+                raise OverpaymentError(f"{payer} owes {receiver} {owed}, not {amount}")
+            self._add_debt(receiver, payer, amount)
 
-    def simplify_debts(self) -> List[Tuple[str, str, Decimal]]:
-        """SDE-III Debt Minimization using Min-Cash-Flow Greedy Algorithm."""
+    def debts(self) -> list[Payment]:
         with self._lock:
-            # 1. Compute net balance for each user
-            net_balances: Dict[str, Decimal] = {u_id: Decimal("0.00") for u_id in self.users}
-            for u1, debts in self.balances.items():
-                for u2, amt in debts.items():
-                    net_balances[u1] += amt
+            return [Payment(d, c, amount) for (d, c), amount in sorted(self._owes.items())]
 
-            debtors: List[Tuple[str, Decimal]] = []
-            creditors: List[Tuple[str, Decimal]] = []
+    def simplify(self) -> list[Payment]:
+        """A suggestion only: it changes no balance."""
+        net: defaultdict[str, int] = defaultdict(int)
+        for debt in self.debts():
+            net[debt.payer] -= debt.amount
+            net[debt.receiver] += debt.amount
+        debtors = [(amount, user) for user, amount in net.items() if amount < 0]
+        creditors = [(-amount, user) for user, amount in net.items() if amount > 0]
+        heapq.heapify(debtors)
+        heapq.heapify(creditors)
+        payments = []
+        while debtors:  # match the largest debtor with the largest creditor
+            owed, debtor = heapq.heappop(debtors)
+            due, creditor = heapq.heappop(creditors)
+            amount = min(-owed, -due)
+            payments.append(Payment(debtor, creditor, amount))
+            if owed + amount:
+                heapq.heappush(debtors, (owed + amount, debtor))
+            if due + amount:
+                heapq.heappush(creditors, (due + amount, creditor))
+        return payments
 
-            for u_id, net in net_balances.items():
-                if net < Decimal("0.00"):
-                    debtors.append((u_id, -net))
-                elif net > Decimal("0.00"):
-                    creditors.append((u_id, net))
-
-            simplified_transactions: List[Tuple[str, str, Decimal]] = []
-
-            i, j = 0, 0
-            while i < len(debtors) and j < len(creditors):
-                deb_id, deb_amt = debtors[i]
-                cred_id, cred_amt = creditors[j]
-
-                settled = min(deb_amt, cred_amt)
-                simplified_transactions.append((deb_id, cred_id, settled))
-
-                deb_amt -= settled
-                cred_amt -= settled
-
-                if deb_amt == Decimal("0.00"):
-                    i += 1
-                else:
-                    debtors[i] = (deb_id, deb_amt)
-
-                if cred_amt == Decimal("0.00"):
-                    j += 1
-                else:
-                    creditors[j] = (cred_id, cred_amt)
-
-            print("\n--- Simplified Debt Settlements ---")
-            for debtor, creditor, amount in simplified_transactions:
-                print(f"{self.users[debtor].name} pays {self.users[creditor].name}: ${amount:.2f}")
-
-            return simplified_transactions
+    def _add_debt(self, debtor: str, creditor: str, amount: int) -> None:
+        """Keeps at most one direction per pair: opposite debts cancel out."""
+        if debtor == creditor or amount == 0:
+            return
+        balance = self._owes.pop((debtor, creditor), 0) - self._owes.pop((creditor, debtor), 0) + amount
+        if balance > 0:
+            self._owes[debtor, creditor] = balance
+        elif balance < 0:
+            self._owes[creditor, debtor] = -balance
 
 
 if __name__ == "__main__":
-    mgr = ExpenseManager()
-    u1 = User("u1", "Alice", "alice@test.com")
-    u2 = User("u2", "Bob", "bob@test.com")
-    u3 = User("u3", "Charlie", "charlie@test.com")
+    def rejects(error: type[Exception], action: Callable[[], object]) -> None:
+        try:
+            action()
+        except error:
+            return
+        raise AssertionError(f"expected {error.__name__}")
 
-    mgr.add_user(u1)
-    mgr.add_user(u2)
-    mgr.add_user(u3)
+    print("=== Shares always add up to the total ===")
+    assert EqualSplit(["a", "b", "c"]).shares(10_000) == {"a": 3334, "b": 3333, "c": 3333}
+    thirds = PercentSplit({"a": Decimal("33.33"), "b": Decimal("33.33"), "c": Decimal("33.34")})
+    for total in range(1, 500):
+        assert sum(thirds.shares(total).values()) == total
+        assert sum(EqualSplit(list("abcdefg")).shares(total).values()) == total
+    rejects(InvalidSplitError, lambda: PercentSplit({"a": Decimal(50), "b": Decimal(49)}))
+    rejects(InvalidSplitError, lambda: ExactSplit({"a": 5, "b": 4}).shares(10))
+    rejects(InvalidSplitError, lambda: ExactSplit({"a": 15, "b": -5}))
 
-    # 1. Equal Split: Alice pays $300 for Alice, Bob, Charlie ($100 each)
-    mgr.add_expense(
-        paid_by=u1,
-        total_amount=Decimal("300.00"),
-        splits=[Split(u1), Split(u2), Split(u3)],
-        strategy=EqualSplitStrategy(),
-    )
+    print("=== Opposite debts cancel; a retry is not counted twice ===")
+    book = ExpenseBook()
+    for name in ("ann", "bob", "cat"):
+        book.add_user(name)
+    book.add_expense("e1", "ann", 30_000, EqualSplit(["ann", "bob", "cat"]))
+    book.add_expense("e2", "bob", 4_000, ExactSplit({"ann": 4_000}))
+    assert book.debts() == [Payment("bob", "ann", 6_000), Payment("cat", "ann", 10_000)]
+    rejects(DuplicateError, lambda: book.add_expense("e2", "bob", 4_000, ExactSplit({"ann": 4_000})))
 
-    # 2. Exact Split: Bob pays $150 for Charlie ($150)
-    mgr.add_expense(
-        paid_by=u2,
-        total_amount=Decimal("150.00"),
-        splits=[Split(u3, amount=Decimal("150.00"))],
-        strategy=ExactSplitStrategy(),
-    )
+    print("=== A rejected expense changes nothing ===")
+    before = book.debts()
+    rejects(UnknownUserError, lambda: book.add_expense("e3", "ann", 100, EqualSplit(["bob", "zed"])))
+    assert book.debts() == before
+    book.add_expense("e3", "bob", 15_000, ExactSplit({"cat": 15_000}))  # the id was not used up
 
-    mgr.show_balances()
-    mgr.simplify_debts()
+    print("=== Simplify: three debts become two payments ===")
+    assert len(book.debts()) == 3
+    assert book.simplify() == [Payment("cat", "ann", 16_000), Payment("cat", "bob", 9_000)]
+
+    print("=== Settling up ===")
+    rejects(OverpaymentError, lambda: book.settle("bob", "ann", 6_001))
+    book.settle("bob", "ann", 6_000)
+    assert Payment("bob", "ann", 6_000) not in book.debts() and len(book.debts()) == 2
+
+    print("=== 200 parallel expenses: nothing is lost ===")
+    shared = ExpenseBook()
+    for name in ("ann", "bob"):
+        shared.add_user(name)
+    threads = [threading.Thread(target=shared.add_expense, args=(f"x{n}", "ann", 10, EqualSplit(["ann", "bob"])))
+               for n in range(200)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert shared.debts() == [Payment("bob", "ann", 1_000)]
+    print("Splitwise verified!")

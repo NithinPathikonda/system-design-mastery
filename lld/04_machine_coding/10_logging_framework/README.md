@@ -17,9 +17,9 @@
 ---
 
 ## 3. Recommended Design Patterns
-- Strategy Pattern for pluggable policies
-- Factory Pattern for object instantiation
-- Thread-safe repository / state handling
+- Producer-consumer: callers only add to a queue, one thread does the I/O
+- Chain of Responsibility: each handler checks its own level, then passes the record on
+- Strategy: pluggable sinks and formatters
 
 ---
 
@@ -30,3 +30,15 @@
 ```bash
 python3 lld/04_machine_coding/10_logging_framework/solution.py
 ```
+
+---
+
+## 5. Follow-Up Interview Questions
+1. **The queue is full. Block or drop?**
+   This code drops and counts, because logging must not stop the application. Audit logs are different: there you block or write directly, because losing one is worse than being slow.
+2. **The process crashes. Which logs are lost?**
+   Everything still in the queue or in a batch. Reduce the loss by flushing errors at once and closing cleanly on shutdown. A hard kill can still lose the last records.
+3. **How do you follow one request through many services?**
+   Create a request ID at the edge, pass it in headers, keep it in a context variable and add it to every record. Use structured (JSON) logs so it can be searched.
+4. **What must never be logged?**
+   Passwords, tokens, card numbers and personal data you do not need. Remove them in one place before the sink, because every caller will not remember.
