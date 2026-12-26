@@ -33,6 +33,7 @@
 - Compaction runs `Summarizer` outside the lock, preserves turns appended *during* summarization, and rejects a concurrent second compaction on the same conversation.
 - `Summarizer` decline leaves history intact; `Summarizer` timeout records `UNKNOWN` without wedging `build_context()` or `append_turn()`, and `reconcile_summary()` settles it cleanly.
 - Cross-tenant conversations with the same `conversation_id` are fully isolated.
+- A slow or reconciled older compaction never overwrites a newer summary.
 
 ---
 

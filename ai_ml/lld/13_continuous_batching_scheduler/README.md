@@ -33,6 +33,7 @@
 - Exact KV-block conservation across completions, mid-step cancellations, and 30 concurrent submissions.
 - External GPU `StepExecutor` checks: decline rolls back cleanly; timeout moves step to `UNKNOWN`, blocks concurrent `step()`, and resolves cleanly via `reconcile_step()` (both completed and aborted cases).
 - Fault-isolated completion listener runs outside the lock without failing `step()`.
+- A request preempted while building a batch is removed from that batch; `prompt + max_output - 1` must fit in one step's token budget so a preempted request can always resume.
 
 ---
 

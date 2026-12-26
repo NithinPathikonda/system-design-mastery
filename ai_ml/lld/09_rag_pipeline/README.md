@@ -33,6 +33,7 @@
 - Hallucinated citations rejected (`InvalidCitationError`).
 - External call checks: embedder timeout/decline, LLM decline, LLM timeout -> `UNKNOWN` -> `reconcile_generation()`, idempotent retry without double LLM call, and two concurrent identical requests at once (only 1 LLM call).
 - Fault-isolated audit listener running outside locks.
+- Documents the user cannot see never crowd out permitted ones, and a replayed answer is refused once access to a source is revoked.
 
 ---
 

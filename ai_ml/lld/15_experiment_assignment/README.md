@@ -33,6 +33,7 @@
 - Monotonic ramp-up (10% -> 50%): 100% of users previously assigned at 10% keep their exact same variant at 50%.
 - Targeting filter runs outside the lock; QA override and kill-switch (`PAUSED`) / `CONCLUDED` work cleanly.
 - External `ExposureLogger` checks: decline releases key, timeout -> `UNKNOWN` -> `reconcile_exposure()`, retry logs once, and two concurrent calls with same key log at most once.
+- A concluded experiment cannot be paused or resumed.
 
 ---
 

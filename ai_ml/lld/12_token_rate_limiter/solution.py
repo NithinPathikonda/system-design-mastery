@@ -190,6 +190,16 @@ class TokenRateLimiter:
             raise InvalidConfigError("tenant_id must be non-empty")
         now = self._clock()
         with self._registry_lock:
+            existing = self._tenants.get(tenant_id)
+            if existing is not None:
+                # Update in place: a new bucket would forget reservations and
+                # idempotency keys, and would hand out a fresh full allowance.
+                with existing.lock:
+                    existing.refill_locked(now)
+                    existing.quota = quota
+                    existing.rpm_tokens = min(existing.rpm_tokens, float(quota.rpm))
+                    existing.tpm_tokens = min(existing.tpm_tokens, float(quota.tpm))
+                return
             self._tenants[tenant_id] = _TenantBucket(
                 quota=quota,
                 rpm_tokens=float(quota.rpm),
@@ -429,6 +439,23 @@ class TokenRateLimiter:
 # ---------------------------------------------------------------------------
 
 
+def _check_review_fixes() -> None:
+    limiter = TokenRateLimiter()
+    quota = TenantQuota(rpm=10, tpm=1000, max_concurrent=2)
+    limiter.configure_tenant("t", quota)
+
+    def timeout(reservation_id: str) -> LLMCallResult:
+        raise TimeoutError("no answer")
+
+    try:
+        limiter.execute_with_limit("t", 1, 1, timeout, idempotency_key="k")
+    except CallOutcomeUnknownError:
+        pass
+    limiter.configure_tenant("t", quota)
+    assert len(limiter.unknown_reservations("t")) == 1
+    assert limiter.snapshot("t").tpm_available < 1000
+
+
 if __name__ == "__main__":
     def rejects(error: type[Exception], action: Callable[[], object]) -> None:
         try:
@@ -561,3 +588,4 @@ if __name__ == "__main__":
     assert conc.snapshot("hot").tpm_available == 250.0  # 1000 - 5*150 = 250 exact!
 
     print("LLM Token Rate Limiter verified!")
+    _check_review_fixes()

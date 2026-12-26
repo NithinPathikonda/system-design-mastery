@@ -433,10 +433,11 @@ class ConversationMemoryManager:
 
         # Phase 4: atomically trim ONLY turns with seq <= through_seq (preserves turns added mid-flight!)
         with conv.lock:
-            conv.turns = [t for t in conv.turns if t.seq > through_seq]
-            conv.summary_text = new_summary
-            conv.summary_tokens = new_tokens
-            conv.summarized_through_seq = max(conv.summarized_through_seq, through_seq)
+            if through_seq > conv.summarized_through_seq:
+                conv.turns = [t for t in conv.turns if t.seq > through_seq]
+                conv.summary_text = new_summary
+                conv.summary_tokens = new_tokens
+                conv.summarized_through_seq = through_seq
             conv.summarizing = False
 
         result = CompactionResult(
@@ -500,6 +501,38 @@ class ConversationMemoryManager:
 # ---------------------------------------------------------------------------
 # Verification Suite
 # ---------------------------------------------------------------------------
+
+
+def _check_review_fixes() -> None:
+    class Summ:
+        calls = 0
+        during: Callable[[], object] | None = None
+
+        def summarize(
+            self, job_id: str, previous_summary: str, turns_to_compact: Sequence[Turn]
+        ) -> SummaryResponse:
+            self.calls += 1
+            if self.calls == 1:
+                raise TimeoutError("no answer")
+            if self.during is not None:
+                self.during()
+            return SummaryResponse(ok=True, summary_text=" ".join(t.content for t in turns_to_compact))
+
+    summ = Summ()
+    memory = ConversationMemoryManager(summ)
+    memory.create_conversation("t", "c", "sys")
+    for i in range(6):
+        memory.append_turn("t", "c", Role.USER, f"w{i}")
+    try:
+        memory.compact_history("t", "c", keep_recent_turns=1)
+    except SummarizationOutcomeUnknownError:
+        pass
+    (job,) = memory.unknown_summaries()
+    late = SummaryResponse(ok=True, summary_text="w0 w1 w2 w3 w4")
+    summ.during = lambda: memory.reconcile_summary(job, late)
+    memory.compact_history("t", "c", keep_recent_turns=3)
+    text = " ".join(m.content for m in memory.build_context("t", "c").messages)
+    assert all(f"w{i}" in text for i in range(6))
 
 
 if __name__ == "__main__":
@@ -603,3 +636,4 @@ if __name__ == "__main__":
     assert mgr.compact_history("t1", "c1", keep_recent_turns=1, idempotency_key="cmp-to") == resolved
 
     print("Conversation Memory Manager verified!")
+    _check_review_fixes()

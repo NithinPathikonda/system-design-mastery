@@ -36,6 +36,14 @@ Guides: [LLM Basics](./hld/00_fundamentals/llm_basics.md) · [Embeddings & Vecto
 | 06 | Model Registry & Canary | Lifecycle, stable traffic split | [README](./lld/06_model_registry/README.md) | ✅ [solution.py](./lld/06_model_registry/solution.py) |
 | 07 | ML Pipeline DAG Runner | Parallel steps, caching | [README](./lld/07_ml_pipeline_dag/README.md) | ✅ [solution.py](./lld/07_ml_pipeline_dag/solution.py) |
 | 08 | LLM Eval Harness | Scorers, regression gate | [README](./lld/08_llm_eval_harness/README.md) | ✅ [solution.py](./lld/08_llm_eval_harness/solution.py) |
+| 09 | RAG Pipeline | Hybrid search, citations, permissions | [README](./lld/09_rag_pipeline/README.md) | ✅ [solution.py](./lld/09_rag_pipeline/solution.py) |
+| 10 | Semantic Cache | Similarity, single-flight, isolation | [README](./lld/10_semantic_cache/README.md) | ✅ [solution.py](./lld/10_semantic_cache/solution.py) |
+| 11 | Conversation Memory | Token budget, summarisation | [README](./lld/11_conversation_memory/README.md) | ✅ [solution.py](./lld/11_conversation_memory/solution.py) |
+| 12 | LLM Token Rate Limiter | Reserve and settle tokens | [README](./lld/12_token_rate_limiter/README.md) | ✅ [solution.py](./lld/12_token_rate_limiter/solution.py) |
+| 13 | Continuous Batching Scheduler | KV memory, preemption | [README](./lld/13_continuous_batching_scheduler/README.md) | ✅ [solution.py](./lld/13_continuous_batching_scheduler/solution.py) |
+| 14 | Drift Detector | PSI, KS test, alerts | [README](./lld/14_drift_detector/README.md) | ✅ [solution.py](./lld/14_drift_detector/solution.py) |
+| 15 | Experiment Assignment | Hashing, layers, exposure | [README](./lld/15_experiment_assignment/README.md) | ✅ [solution.py](./lld/15_experiment_assignment/solution.py) |
+| 16 | Prompt Registry | Versions, eval gate, rollback | [README](./lld/16_prompt_registry/README.md) | ✅ [solution.py](./lld/16_prompt_registry/solution.py) |
 
 ## 🗓️ Suggested 4-week order
 | Week | HLD | LLD |

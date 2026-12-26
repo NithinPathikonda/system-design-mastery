@@ -63,20 +63,20 @@ Priority: **P0** = asked very often, **P1** = common, **P2** = nice to have.
 #### M3: HLD case studies (in parallel)
 | Claude: rewrite existing | Antigravity: add new in `hld/03_case_studies/` |
 |---|---|
-| [x] P0 01 TinyURL, 02 Uber, 03 WhatsApp | [ ] P0 `11_news_feed`, `12_typeahead`, `13_notification_system` |
-| [x] P0 04 YouTube, 05 Kafka, 06 Payments | [ ] P0 `14_key_value_store`, `15_file_storage_dropbox` |
-| [x] P0 07 Flash Sale, 08 Google Docs | [ ] P1 `16_job_scheduler`, `17_proximity_service`, `18_ad_click_aggregation` |
-| [x] P0 09 Web Crawler, 10 Monitoring | [ ] P2 `19_leaderboard`, `20_stock_exchange` |
+| [x] P0 01 TinyURL, 02 Uber, 03 WhatsApp | [x] P0 `11_news_feed`, `12_typeahead`, `13_notification_system` |
+| [x] P0 04 YouTube, 05 Kafka, 06 Payments | [x] P0 `14_key_value_store`, `15_file_storage_dropbox` |
+| [x] P0 07 Flash Sale, 08 Google Docs | [x] P1 `16_job_scheduler`, `17_proximity_service`, `18_ad_click_aggregation` |
+| [x] P0 09 Web Crawler, 10 Monitoring | [x] P2 `19_leaderboard`, `20_stock_exchange` |
 
 #### M4: AI/ML (in parallel)
 | Claude: `ai_ml/hld/` | Antigravity: `ai_ml/lld/` |
 |---|---|
-| [x] P0 `00_fundamentals/llm_basics.md`, `embeddings_and_search.md` | [ ] P0 `09_rag_pipeline` (chunking, hybrid search, citations) |
-| [x] P0 `00_fundamentals/evaluation.md`, `llm_security.md` | [ ] P0 `10_semantic_cache`, `11_conversation_memory` |
-| [x] P1 `00_fundamentals/fine_tuning.md`, `mlops_and_monitoring.md` | [ ] P0 `12_token_rate_limiter` |
-| [x] P0 `07_chat_assistant`, `08_semantic_search` | [ ] P1 `13_continuous_batching_scheduler` |
-| [x] P0 `09_ads_click_prediction`, `10_content_moderation` | [ ] P1 `14_drift_detector`, `15_experiment_assignment` |
-| [x] P1 `11_coding_assistant`, `12_image_generation` | [ ] P2 `16_prompt_registry` |
+| [x] P0 `00_fundamentals/llm_basics.md`, `embeddings_and_search.md` | [x] P0 `09_rag_pipeline` (chunking, hybrid search, citations) |
+| [x] P0 `00_fundamentals/evaluation.md`, `llm_security.md` | [x] P0 `10_semantic_cache`, `11_conversation_memory` |
+| [x] P1 `00_fundamentals/fine_tuning.md`, `mlops_and_monitoring.md` | [x] P0 `12_token_rate_limiter` |
+| [x] P0 `07_chat_assistant`, `08_semantic_search` | [x] P1 `13_continuous_batching_scheduler` |
+| [x] P0 `09_ads_click_prediction`, `10_content_moderation` | [x] P1 `14_drift_detector`, `15_experiment_assignment` |
+| [x] P1 `11_coding_assistant`, `12_image_generation` | [x] P2 `16_prompt_registry` |
 
 **Gate 2**: cross-review of M3 and M4, same rules as Gate 1.
 

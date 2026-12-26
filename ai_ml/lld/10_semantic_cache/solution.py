@@ -159,6 +159,7 @@ class _UnknownComputation:
     vector: tuple[float, ...] | None
     cacheable: bool
     idempotency_key: str | None
+    generation: int = 0
 
 
 # ---------------------------------------------------------------------------
@@ -201,10 +202,11 @@ class SemanticCache:
         # Partition index: partition -> set[entry_id]
         self._by_partition: dict[PartitionKey, set[str]] = {}
         # Single-flight map: (partition, norm_prompt) -> _InFlight
-        self._in_flight: dict[tuple[PartitionKey, str], _InFlight] = {}
+        self._in_flight: dict[tuple[PartitionKey, str, int], _InFlight] = {}
         # Idempotency & unknown resolution
         self._idem: dict[str, _IdemRecord] = {}
         self._unknown: dict[str, _UnknownComputation] = {}
+        self._generation: dict[PartitionKey, int] = {}  # bumped on invalidate
         self._seq = itertools.count(1)
         self._lock = threading.Lock()
 
@@ -220,6 +222,7 @@ class SemanticCache:
     def invalidate_partition(self, tenant_id: str, model_version: str, system_prompt: str = "") -> int:
         part: PartitionKey = (tenant_id, model_version, _hash_text(system_prompt))
         with self._lock:
+            self._generation[part] = self._generation.get(part, 0) + 1
             eids = list(self._by_partition.pop(part, set()))
             for eid in eids:
                 self._remove_entry_locked(eid)
@@ -405,15 +408,17 @@ class SemanticCache:
 
             if sem_result is None:
                 # Single-flight coalescing for cacheable misses
-                if cacheable and exact_k in self._in_flight:
-                    follower_wait = self._in_flight[exact_k]
+                generation = self._generation.get(part, 0)
+                flight_k = (part, norm, generation)
+                if cacheable and flight_k in self._in_flight:
+                    follower_wait = self._in_flight[flight_k]
                 else:
                     req_id = f"cmp-{next(self._seq)}"
                     if idempotency_key is not None:
                         self._idem[idempotency_key] = _IdemRecord(fp, "IN_PROGRESS", req_id)
                     if cacheable:
                         leader_flight = _InFlight(threading.Event())
-                        self._in_flight[exact_k] = leader_flight
+                        self._in_flight[flight_k] = leader_flight
 
         if sem_result is not None:
             self._emit_metric(LookupSource.SEMANTIC_CACHE)
@@ -449,13 +454,13 @@ class SemanticCache:
             )
             with self._lock:
                 self._unknown[req_id] = _UnknownComputation(
-                    req_id, part, norm, q_vec, cacheable, idempotency_key
+                    req_id, part, norm, q_vec, cacheable, idempotency_key, generation
                 )
                 if idempotency_key is not None and idempotency_key in self._idem:
                     self._idem[idempotency_key].status = "UNKNOWN"
                 if leader_flight is not None:
                     leader_flight.error = err
-                    self._in_flight.pop(exact_k, None)
+                    self._in_flight.pop(flight_k, None)
                     leader_flight.event.set()
             raise err from exc
 
@@ -467,20 +472,20 @@ class SemanticCache:
                         del self._idem[idempotency_key]
                 if leader_flight is not None:
                     leader_flight.error = declined
-                    self._in_flight.pop(exact_k, None)
+                    self._in_flight.pop(flight_k, None)
                     leader_flight.event.set()
             raise declined
 
         result = CacheResult(req_id, resp.text, LookupSource.COMPUTED, 1.0)
         with self._lock:
-            if cacheable:
+            if cacheable and self._generation.get(part, 0) == generation:
                 self._put_entry_locked(part, norm, q_vec, resp.text)
             if idempotency_key is not None and idempotency_key in self._idem:
                 self._idem[idempotency_key].status = "COMPLETED"
                 self._idem[idempotency_key].result = result
             if leader_flight is not None:
                 leader_flight.result = result
-                self._in_flight.pop(exact_k, None)
+                self._in_flight.pop(flight_k, None)
                 leader_flight.event.set()
 
         self._emit_metric(LookupSource.COMPUTED)
@@ -504,7 +509,7 @@ class SemanticCache:
                 return None
 
             result = CacheResult(request_id, completed_response.text, LookupSource.COMPUTED, 1.0)
-            if pending.cacheable:
+            if pending.cacheable and self._generation.get(pending.partition, 0) == pending.generation:
                 self._put_entry_locked(pending.partition, pending.norm_prompt, pending.vector, completed_response.text)
             if pending.idempotency_key is not None and pending.idempotency_key in self._idem:
                 self._idem[pending.idempotency_key].status = "COMPLETED"
@@ -515,6 +520,23 @@ class SemanticCache:
 # ---------------------------------------------------------------------------
 # Verification Suite
 # ---------------------------------------------------------------------------
+
+
+def _check_review_fixes() -> None:
+    class Emb:
+        dim = 2
+
+        def embed(self, text: str) -> tuple[float, ...]:
+            return (1.0, 0.0)
+
+    cache = SemanticCache(Emb())
+
+    def slow(request_id: str, prompt: str) -> ComputeResponse:
+        cache.invalidate_partition("t", "m")  # the source data changed meanwhile
+        return ComputeResponse(ok=True, text="stale")
+
+    assert cache.get_or_compute("t", "m", "q", slow).text == "stale"
+    assert cache.size() == 0
 
 
 if __name__ == "__main__":
@@ -679,3 +701,4 @@ if __name__ == "__main__":
     assert sum(1 for r in results if r.source is LookupSource.COALESCED) == 9
 
     print("Semantic Cache verified!")
+    _check_review_fixes()

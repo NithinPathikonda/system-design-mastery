@@ -33,6 +33,7 @@
 - Eval-gated promotion runs outside the lock; decline leaves `production` on the previous version; `rollback()` restores the prior version atomically.
 - External `EvalGate` checks: timeout -> `UNKNOWN` -> `reconcile_promotion()` (resolving both pass and fail), idempotent retry without re-running gate, and two concurrent promotions on the same `(name, alias)` rejected cleanly.
 - Crashing audit listener does not fail `promote()` or `rollback()`.
+- A rollback or newer promotion made while a gate is running or unknown wins; promotion fails closed if a gate is required but not configured.
 
 ---
 

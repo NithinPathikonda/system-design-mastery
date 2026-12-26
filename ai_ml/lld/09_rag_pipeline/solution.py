@@ -399,18 +399,37 @@ class RAGPipeline:
         fused.sort(key=lambda r: (-r.rrf_score, r.chunk.chunk_id))
 
         # Take an expanded candidate pool before live ACL verification so filtered docs don't starve top_k
-        candidates = fused[: max(top_k * 3, top_k)]
+        if self._acl is None:
+            return fused[:top_k]
+        # Walk the ranking in batches until top_k permitted chunks are found, so
+        # documents the user cannot see never crowd out ones they can.
+        permitted: list[RetrievedChunk] = []
+        batch = max(top_k * 3, 20)
+        for start in range(0, len(fused), batch):
+            candidates = fused[start : start + batch]
+            allowed = self._allowed_docs(tenant_id, user_id, candidates)
+            permitted.extend(r for r in candidates if r.chunk.doc_id in allowed)
+            if len(permitted) >= top_k:
+                break
+        return permitted[:top_k]
 
-        # 3. Live ACL verification outside lock — FAIL CLOSED on any error/timeout
-        if self._acl is not None:
-            unique_docs = list(dict.fromkeys(r.chunk.doc_id for r in candidates))
-            try:
-                allowed = self._acl.allowed_docs(tenant_id, user_id, unique_docs)
-            except Exception as exc:
-                raise ACLVerificationError(f"live ACL verification failed (fail-closed): {exc}") from exc
-            candidates = [r for r in candidates if r.chunk.doc_id in allowed]
+    def _allowed_docs(
+        self, tenant_id: str, user_id: str, chunks: Sequence[RetrievedChunk]
+    ) -> frozenset[str]:
+        assert self._acl is not None
+        doc_ids = list(dict.fromkeys(r.chunk.doc_id for r in chunks))
+        try:
+            return self._acl.allowed_docs(tenant_id, user_id, doc_ids)
+        except Exception as exc:
+            raise ACLVerificationError(f"live ACL verification failed (fail-closed): {exc}") from exc
 
-        return candidates[:top_k]
+    def _require_access(self, tenant_id: str, user_id: str, answer: RAGAnswer) -> None:
+        """A stored answer quotes documents; access may have been revoked since."""
+        if self._acl is None:
+            return
+        allowed = self._allowed_docs(tenant_id, user_id, answer.retrieved)
+        if any(r.chunk.doc_id not in allowed for r in answer.retrieved):
+            raise ACLVerificationError("access to a source of this answer was revoked")
 
     @staticmethod
     def _validate_citations(
@@ -447,6 +466,11 @@ class RAGPipeline:
             raise InvalidInputError("idempotency_key must be non-empty when provided")
 
         fp: tuple[object, ...] = (tenant_id, user_id, query, top_k)
+
+        with self._lock:
+            done = self._idem.get(idempotency_key) if idempotency_key is not None else None
+        if done is not None and done.fingerprint == fp and done.answer is not None:
+            self._require_access(tenant_id, user_id, done.answer)
 
         # Phase 1: atomic idempotency reservation
         with self._lock:
@@ -558,6 +582,42 @@ class RAGPipeline:
 # ---------------------------------------------------------------------------
 # Verification Suite
 # ---------------------------------------------------------------------------
+
+
+def _check_review_fixes() -> None:
+    class Emb:
+        dim = 2
+
+        def embed(self, texts: Sequence[str]) -> list[tuple[float, ...]]:
+            return [(1.0, 0.0)] * len(texts)
+
+    class Gen:
+        def generate(
+            self, request_id: str, query: str, context: Sequence[RetrievedChunk]
+        ) -> GenerationResponse:
+            return GenerationResponse(ok=True, answer="from documents")
+
+    class Acl:
+        denied: set[str] = set()
+
+        def allowed_docs(
+            self, tenant_id: str, user_id: str, doc_ids: Sequence[str]
+        ) -> frozenset[str]:
+            return frozenset(doc_ids) - self.denied
+
+    acl = Acl()
+    rag = RAGPipeline(Emb(), Gen(), acl)
+    for i in range(30):
+        rag.ingest_document(Document(f"d{i:02}", "t", "x", f"salary note {i}"))
+    acl.denied = {f"d{i:02}" for i in range(29)}
+    assert [r.chunk.doc_id for r in rag.retrieve("t", "u", "salary", top_k=1)] == ["d29"]
+    rag.query("t", "u", "salary", top_k=1, idempotency_key="k")
+    acl.denied = {f"d{i:02}" for i in range(30)}
+    try:
+        rag.query("t", "u", "salary", top_k=1, idempotency_key="k")
+        raise AssertionError("replay must not leak a revoked document")
+    except ACLVerificationError:
+        pass
 
 
 if __name__ == "__main__":
@@ -741,3 +801,4 @@ if __name__ == "__main__":
     assert all(r.chunk.doc_id != "policy-refund" for r in pipe.retrieve("t1", "alice", "ERR_4201"))
 
     print("RAG Pipeline verified!")
+    _check_review_fixes()

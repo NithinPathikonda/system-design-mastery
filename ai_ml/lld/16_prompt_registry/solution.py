@@ -155,6 +155,7 @@ class _PromptFamily:
     next_version: int = 1
     # alias -> stack of version ints (top is active)
     alias_history: dict[str, list[int]] = field(default_factory=dict)
+    alias_changes: dict[str, int] = field(default_factory=dict)  # every move of an alias
 
 
 @dataclass
@@ -172,6 +173,7 @@ class _UnknownPromotion:
     version: int
     alias: str
     idempotency_key: str | None
+    seen_changes: int = 0
 
 
 # ---------------------------------------------------------------------------
@@ -342,6 +344,9 @@ class PromptRegistry:
                     f"another promotion is already running for '{name}:{alias}'"
                 )
 
+            if require_eval_gate and self._eval_gate is None:
+                raise InvalidStateError("an eval gate is required but none is configured")
+            seen_changes = fam.alias_changes.get(alias, 0)
             pv = fam.versions[version]
             gate_id = f"gate-{next(self._seq)}"
             self._active_promos.add(target_key)
@@ -357,7 +362,7 @@ class PromptRegistry:
                 with self._lock:
                     self._active_promos.discard(target_key)
                     self._unknown_promos[gate_id] = _UnknownPromotion(
-                        gate_id, name, version, alias, idempotency_key
+                        gate_id, name, version, alias, idempotency_key, seen_changes
                     )
                     if idempotency_key is not None and idempotency_key in self._promo_idem:
                         self._promo_idem[idempotency_key].status = "UNKNOWN"
@@ -379,9 +384,11 @@ class PromptRegistry:
         with self._lock:
             self._active_promos.discard(target_key)
             fam = self._families[name]
+            self._reject_if_moved_locked(fam, alias, seen_changes, idempotency_key, gate_id)
             stack = fam.alias_history.setdefault(alias, [])
             prev_ver = stack[-1] if stack else None
             stack.append(version)
+            fam.alias_changes[alias] = seen_changes + 1
             promo_rec = PromotionRecord(
                 gate_id=gate_id,
                 name=name,
@@ -417,9 +424,13 @@ class PromptRegistry:
                 return None
 
             fam = self._families[pending.name]
+            self._reject_if_moved_locked(
+                fam, pending.alias, pending.seen_changes, pending.idempotency_key, gate_id
+            )
             stack = fam.alias_history.setdefault(pending.alias, [])
             prev_ver = stack[-1] if stack else None
             stack.append(pending.version)
+            fam.alias_changes[pending.alias] = pending.seen_changes + 1
             promo_rec = PromotionRecord(
                 gate_id=gate_id,
                 name=pending.name,
@@ -437,6 +448,18 @@ class PromptRegistry:
         self._notify(promo_rec, listeners)
         return promo_rec
 
+    def _reject_if_moved_locked(
+        self, fam: _PromptFamily, alias: str, seen: int, key: str | None, gate_id: str
+    ) -> None:
+        """The alias moved while the gate ran (a newer promotion or a rollback)."""
+        if fam.alias_changes.get(alias, 0) == seen:
+            return
+        if key is not None:
+            rec = self._promo_idem.get(key)
+            if rec is not None and rec.gate_id == gate_id:
+                del self._promo_idem[key]
+        raise InvalidStateError(f"'{fam.name}:{alias}' changed during evaluation; promote again")
+
     def rollback(self, name: str, alias: str = "production") -> PromotionRecord:
         """Atomically revert an alias to its immediately preceding version."""
         if alias not in _VALID_ALIASES:
@@ -449,6 +472,7 @@ class PromptRegistry:
             if not stack or len(stack) < 2:
                 raise RollbackError(f"no previous version to roll back to for '{name}:{alias}'")
             old_top = stack.pop()
+            fam.alias_changes[alias] = fam.alias_changes.get(alias, 0) + 1
             restored = stack[-1]
             rec = PromotionRecord(
                 gate_id=f"rollback-{next(self._seq)}",
@@ -468,6 +492,35 @@ class PromptRegistry:
 # ---------------------------------------------------------------------------
 # Verification Suite
 # ---------------------------------------------------------------------------
+
+
+def _check_review_fixes() -> None:
+    class Gate:
+        during: Callable[[], object] | None = None
+
+        def evaluate(self, gate_id: str, prompt: PromptVersion, target_alias: str) -> EvalGateResponse:
+            if self.during is not None:
+                self.during()
+            return EvalGateResponse(passed=True, score=1.0)
+
+    gate = Gate()
+    registry = PromptRegistry(gate)
+    for text in ("one", "two", "three"):
+        registry.register_version("p", text)
+    registry.promote("p", 1)
+    registry.promote("p", 2)
+    gate.during = lambda: registry.rollback("p")
+    try:
+        registry.promote("p", 3)
+        raise AssertionError("a rollback during the gate must win")
+    except InvalidStateError:
+        pass
+    assert registry.get_version("p", alias="production").version == 1
+    try:
+        PromptRegistry().promote("p", 1)
+        raise AssertionError("must not promote")
+    except (InvalidStateError, PromptNotFoundError):
+        pass
 
 
 if __name__ == "__main__":
@@ -601,3 +654,4 @@ if __name__ == "__main__":
     assert len(out) == 1 and reg.get_version("support_reply", alias="staging").version == 4
 
     print("Prompt Registry verified!")
+    _check_review_fixes()

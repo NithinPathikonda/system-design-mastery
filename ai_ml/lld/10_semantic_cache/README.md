@@ -33,6 +33,7 @@
 - Strict tenant, model-version, and system-prompt isolation; `temperature > 0` bypasses cache.
 - Single-flight: 10 concurrent identical misses trigger exactly 1 LLM call; a follower timing out on `wait_timeout_s` does not break the leader or subsequent calls.
 - Embedder timeout fails open cleanly; LLM decline is not cached; LLM timeout enters `UNKNOWN`, blocks blind retry on the same `idempotency_key`, and resolves via `reconcile_computation()`.
+- An answer computed before an invalidation is not stored after it. Note the cache is shared by everyone in a tenant, so never cache answers built from one user's private data.
 
 ---
 

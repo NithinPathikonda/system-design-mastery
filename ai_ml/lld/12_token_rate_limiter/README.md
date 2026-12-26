@@ -33,6 +33,7 @@
 - Leased reservation expires lazily after `lease_ttl_s` so a crashed caller does not wedge `max_concurrent`.
 - External call checks: decline refunds unused tokens and releases key; timeout frees concurrency slot, keeps reserved tokens held in `UNKNOWN`, blocks blind retry, and resolves cleanly via `reconcile_reservation()`; two concurrent calls with same `idempotency_key` only invoke upstream once.
 - 50 parallel threads racing against tight RPM/TPM/concurrency limits never exceed any limit.
+- Changing a tenant's quota keeps in-flight reservations, unknown calls and idempotency keys.
 
 ---
 

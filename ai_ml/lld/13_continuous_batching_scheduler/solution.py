@@ -284,6 +284,10 @@ class ContinuousBatchingScheduler:
                 f"prompt_tokens ({prompt_tokens}) exceeds max_tokens_per_step ({self._max_tokens_per_step})"
             )
 
+        # After preemption the prompt plus generated tokens are prefilled again,
+        # so that largest size must fit in one step or it could never resume.
+        if prompt_tokens + max_output_tokens - 1 > self._max_tokens_per_step:
+            raise PromptTooLongError("prompt plus output cannot be re-prefilled in one step")
         fp = (prompt_tokens, max_output_tokens, priority)
         with self._lock:
             if idempotency_key is not None:
@@ -311,7 +315,8 @@ class ContinuousBatchingScheduler:
                 raise RequestNotFoundError(f"request '{request_id}' not found")
             if rec.state in (SeqState.FINISHED, SeqState.CANCELLED, SeqState.FAILED):
                 return rec.snapshot()
-            if self._stepping and rec.state is SeqState.RUNNING:
+            in_step = self._stepping or self._unknown_step is not None
+            if in_step and rec.state is SeqState.RUNNING:
                 # Defer freeing until in-flight GPU step finishes so blocks stay valid during kernel
                 rec.cancel_requested = True
                 return rec.snapshot()
@@ -376,6 +381,11 @@ class ContinuousBatchingScheduler:
                     if victim is None:
                         break
                     preempted_ids.append(victim)
+                    # A victim already placed in this batch must be taken out of it.
+                    if any(item.request_id == victim for item in scheduled):
+                        scheduled = [item for item in scheduled if item.request_id != victim]
+                        tokens_budget_used -= 1
+                    blocks_added.pop(victim, None)
                     # Adjust index if victim preceded rid in self._running
                     idx = self._running.index(rid)
                 if needed_blocks > self._free_blocks:
@@ -476,6 +486,17 @@ class ContinuousBatchingScheduler:
                 rec.state = SeqState.WAITING
                 self._waiting.insert(0, rid)
 
+        for item in flight.items:  # apply cancellations that were waiting for this step
+            rec = self._seqs[item.request_id]
+            if rec.cancel_requested and rec.state is not SeqState.CANCELLED:
+                if rec.request_id in self._running:
+                    self._running.remove(rec.request_id)
+                self._free_blocks += rec.allocated_blocks
+                rec.allocated_blocks = 0
+                rec.state = SeqState.CANCELLED
+            elif rec.cancel_requested and rec.request_id in self._waiting:
+                self._waiting.remove(rec.request_id)
+
     def _commit_step(self, flight: _InFlightStep, resp: StepResponse) -> StepSummary:
         finished_ids: list[str] = []
         completed_snaps: list[SequenceSnapshot] = []
@@ -536,8 +557,10 @@ class ContinuousBatchingScheduler:
                 raise InvalidStateError(f"step '{step_id}' is not pending reconciliation")
             flight = self._unknown_step
             self._unknown_step = None
+            self._stepping = True  # no new step until this one is applied
             if completed_response is None or not completed_response.ok:
                 self._rollback_step_locked(flight)
+                self._stepping = False
                 return None
         return self._commit_step(flight, completed_response)
 
@@ -545,6 +568,40 @@ class ContinuousBatchingScheduler:
 # ---------------------------------------------------------------------------
 # Verification Suite
 # ---------------------------------------------------------------------------
+
+
+def _check_review_fixes() -> None:
+    class Exec:
+        mode = "ok"
+
+        def run_step(self, step_id: str, batch: Sequence[ScheduledItem]) -> StepResponse:
+            if self.mode == "timeout":
+                raise TimeoutError("no answer")
+            return StepResponse(ok=True, outputs={i.request_id: TokenOutput(1) for i in batch})
+
+    small = ContinuousBatchingScheduler(Exec(), total_kv_blocks=3, block_size=2, max_tokens_per_step=8)
+    low = small.submit(1, 5, priority=0).request_id
+    small.step()
+    high = small.submit(1, 3, priority=9).request_id
+    while (summary := small.step()) is not None:
+        assert not set(summary.preempted_ids) & set(summary.scheduled_ids)
+        assert small.verify_kv_invariant()
+    assert small.get_sequence(low).state is SeqState.FINISHED
+    assert small.get_sequence(high).state is SeqState.FINISHED
+
+    executor = Exec()
+    scheduler = ContinuousBatchingScheduler(executor)
+    request = scheduler.submit(2, 5).request_id
+    executor.mode = "timeout"
+    try:
+        scheduler.step()
+    except StepOutcomeUnknownError:
+        pass
+    scheduler.cancel(request)
+    (step_id,) = scheduler.unknown_steps()
+    scheduler.reconcile_step(step_id, StepResponse(ok=True, outputs={request: TokenOutput(1, True)}))
+    assert scheduler.get_sequence(request).state is SeqState.CANCELLED
+    assert scheduler.verify_kv_invariant()
 
 
 if __name__ == "__main__":
@@ -678,3 +735,4 @@ if __name__ == "__main__":
     assert sched.free_kv_blocks() == 4 and sched.verify_kv_invariant()
 
     print("Continuous Batching Scheduler verified!")
+    _check_review_fixes()

@@ -279,10 +279,21 @@ class ExperimentEngine:
                 cfg.variants, cfg.state, cfg.winner_variant, cfg.targeting,
             )
 
+    def _reject_concluded(self, experiment_id: str) -> None:
+        with self._lock:
+            layer_id = self._exp_to_layer.get(experiment_id)
+            if layer_id is None:
+                return  # the caller reports the missing experiment
+            state = self._layers[layer_id].experiments[experiment_id].state
+            if state is ExperimentState.CONCLUDED:
+                raise InvalidStateError(f"experiment '{experiment_id}' is concluded")
+
     def pause_experiment(self, experiment_id: str) -> None:
+        self._reject_concluded(experiment_id)
         self._set_state(experiment_id, ExperimentState.PAUSED, None)
 
     def resume_experiment(self, experiment_id: str) -> None:
+        self._reject_concluded(experiment_id)
         with self._lock:
             layer_id = self._exp_to_layer.get(experiment_id)
             if layer_id is None:
@@ -502,6 +513,19 @@ class ExperimentEngine:
 # ---------------------------------------------------------------------------
 
 
+def _check_review_fixes() -> None:
+    engine = ExperimentEngine()
+    engine.create_layer("l")
+    engine.create_experiment("e", "l", BucketRange(0, 10_000), [VariantSpec("a", 10_000)])
+    engine.conclude_experiment("e", "a")
+    for action in (engine.pause_experiment, engine.resume_experiment):
+        try:
+            action("e")
+            raise AssertionError("a concluded experiment must stay concluded")
+        except InvalidStateError:
+            pass
+
+
 if __name__ == "__main__":
     def rejects(error: type[Exception], action: Callable[[], object]) -> None:
         try:
@@ -623,3 +647,4 @@ if __name__ == "__main__":
     assert len(out) == 1
 
     print("Experiment Assignment Engine verified!")
+    _check_review_fixes()
