@@ -11,7 +11,7 @@ Ask three questions of every request: **who is this** (authentication), **may th
 | Log out now | Delete the session | Hard: valid until it expires |
 | Each request | One lookup | Only a signature check |
 
-A JWT is **signed, not hidden**: anyone holding it can read it. Common setup: access token for *5 to 15 minutes*, plus a refresh token stored on the server that can be cancelled.
+The usual JWT is **signed, not hidden**: anyone holding it can read it. An encrypted form (JWE) exists but is less common. Common setup: access token for *5 to 15 minutes*, plus a refresh token stored on the server that can be cancelled.
 
 **OAuth 2.0** lets an app act for a user without knowing the password. **OpenID Connect** adds login on top. For web and mobile apps use the *authorization code flow with PKCE*.
 

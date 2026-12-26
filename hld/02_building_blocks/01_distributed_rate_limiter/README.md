@@ -67,5 +67,5 @@ Code version for one process: [Rate limiter](../../../lld/04_machine_coding/03_r
 2. **Why Lua and not `GET` then `SET`?** Two servers could both read "1 left" and both allow. A script runs as one step.
 3. **How do you limit across regions?** Give each region a share and adjust it in the background. A global check on each request adds a cross-region trip.
 4. **Memory for 10M users?** *At about 100 bytes each* that is 1 GB. Idle buckets expire on their own.
-5. **How do you support several limits, such as per second and per day?** Check all in one script, and take tokens only if every limit allows it.
+5. **How do you support several limits, such as per second and per day?** Check all in one script, and take tokens only if every limit allows it. In Redis Cluster all those keys must share a hash tag, such as `rl:{user1}:sec` and `rl:{user1}:day`, or the script fails with `CROSSSLOT`.
 6. **Where do you place it?** At the gateway for general limits; inside the service for rules that need business knowledge.

@@ -27,7 +27,9 @@
 ```sql
 idempotency(merchant_id, idem_key, request_hash, payment_id, response, PRIMARY KEY (merchant_id, idem_key))
 payments(payment_id PK, merchant_id, amount_minor BIGINT, currency, status, version, provider_ref)
-ledger_entries(entry_id PK, txn_id, account_id, amount_minor BIGINT, currency, created_at)  -- append only
+ledger_txns(txn_id PK, source_id, event_type, UNIQUE (source_id, event_type))   -- post each event once
+ledger_entries(txn_id, leg_no, account_id, amount_minor BIGINT, currency, created_at,
+               PRIMARY KEY (txn_id, leg_no))                                      -- append only
 outbox(event_id PK, payload, published_at)
 ```
 Money is an integer in the smallest unit, with its currency. Never a float.
@@ -38,14 +40,14 @@ Money is an integer in the smallest unit, with its currency. Never a float.
 ```mermaid
 graph TD
     M[Merchant] --> API[Payment API]
-    API --> DB[(Payments, idempotency, outbox)]
+    API --> DB[(Payments, ledger, idempotency, outbox)]
     API --> Vault[Card vault: tokens]
     API --> O[Payment orchestrator]
     O --> P[Provider adapters] --> Bank[Banks and card networks]
     Bank -.->|callback| O
-    O --> Ledger[(Ledger)]
+    O --> DB
     DB --> Relay[Outbox relay] --> WH[Webhook sender] --> M
-    Recon[Reconciliation job] --> Ledger
+    Recon[Reconciliation job] --> DB
     Recon --> Bank
 ```
 
@@ -61,7 +63,9 @@ The provider call times out: did the charge happen? **Unknown.** Mark the paymen
 `CREATED → PROCESSING → SUCCEEDED | FAILED`, with `PENDING` while unknown. Every transition checks the current `version`, so a late callback cannot overwrite a final state. Refunds are separate records.
 
 ### Double-entry ledger
-Every transaction writes entries that sum to zero per currency. A card payment of ₹100 with a ₹2 fee: card receivable +10000, merchant payable −9800, fee income −200 (paise). Entries are never changed; a mistake is corrected with new entries. Balances are derived, with stored snapshots for speed.
+Every transaction writes entries that sum to zero per currency. A card payment of ₹100 with a ₹2 fee: card receivable +10000, merchant payable −9800, fee income −200 (paise). Entries are never changed; a mistake is corrected with new entries.
+
+Keep the ledger in the **same database** as payments and write the status change and the entries in **one transaction**. With two stores, a crash in between leaves a successful payment with no entries. `UNIQUE (source_id, event_type)` (the payment or refund id) stops a repeated callback from posting twice. If the ledger must be a separate service, feed it through the outbox and keep the same unique key there. Balances are derived, with stored snapshots for speed.
 
 ### Coordinating steps
 Banks do not join our transactions, so there is no 2PC with them. Use a saga: authorise → capture → record → notify, with a compensating action (void or refund) where one exists. Publish events through the outbox.

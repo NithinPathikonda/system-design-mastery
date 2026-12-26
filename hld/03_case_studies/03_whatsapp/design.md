@@ -21,14 +21,18 @@
 
 ## 3. API Contracts & Data Schema
 WebSocket frames:
-- client → server: `send {client_msg_id, conversation_id, ciphertext}`, `ack {conversation_id, upto_seq, type: delivered|read}`
+- client → server: `send {client_msg_id, conversation_id, ciphertexts per device}`, `ack {conversation_id, upto_seq, type: delivered|read}`
 - server → client: `sent {client_msg_id, seq}`, `message {conversation_id, seq, sender_id, ciphertext}`, `receipt`
 - `GET /v1/conversations/{id}/messages?after_seq=...`
 - `POST /v1/media` → signed upload URL
 
 ```sql
-messages(conversation_id, bucket, seq, sender_id, client_msg_id, ciphertext, created_at,
+messages(conversation_id, bucket, seq, sender_id, client_msg_id, group_ciphertext, created_at,
          PRIMARY KEY ((conversation_id, bucket), seq))
+device_ciphertexts(conversation_id, bucket, seq, recipient_device_id, ciphertext,   -- one-to-one
+         PRIMARY KEY ((conversation_id, bucket), seq, recipient_device_id))
+send_dedup(conversation_id, sender_device_id, client_msg_id, seq,
+         PRIMARY KEY ((conversation_id, sender_device_id, client_msg_id)))
 members(conversation_id, user_id, delivered_seq, read_seq)
 user_conversations(user_id, conversation_id, last_seq)
 ```
@@ -56,7 +60,7 @@ Gateways only hold connections. A registry maps `user_id + device_id → gateway
 ### Never lose, never duplicate
 1. The client creates `client_msg_id` and keeps the message until it gets `sent`.
 2. The server **stores first**, then replies `sent`.
-3. A retry has the same `client_msg_id`; a unique record of `(conversation_id, sender_id, client_msg_id)` returns the old `seq`.
+3. A wide-column store has no cross-table transaction, so first **reserve** `client_msg_id → seq` in `send_dedup` with a conditional insert (`IF NOT EXISTS`), then write the message at that `seq`. A retry finds the reserved `seq` and writes the same rows again, which is harmless. A crash between the steps can leave a gap in `seq` until the retry, so clients must not wait forever for a missing number. Conditional inserts are slower than normal writes, so include that cost when sizing.
 4. Recipients acknowledge; on reconnect they ask for everything after their last `seq`.
 
 Delivery can repeat, and the client removes duplicates by `seq`. Claim "no loss and no visible duplicates", not "exactly-once delivery".
@@ -71,7 +75,7 @@ For small groups, store the message once and push it to each online member. Do n
 Receipts are cursors ("read up to 57"), not one row per message. Presence changes constantly and can be lost, so keep it in memory with an expiry and send it only to people who are viewing that contact.
 
 ### End-to-end encryption
-With the Signal protocol, devices hold the keys and the server stores ciphertext. Consequences to state: the server cannot search or moderate content, each device of a user needs its own session, and history on a new device needs a transfer from another device or an encrypted backup.
+With the Signal protocol, devices hold the keys and the server stores ciphertext. In a one-to-one chat each device has its own session, so the sender encrypts **a separate copy for every recipient device and each of their own other devices**. Groups use *Sender Keys* to encrypt once for all members ([WhatsApp security whitepaper](https://www.whatsapp.com/security/WhatsApp-Security-Whitepaper.pdf)). The per-device copies add to storage and fan-out. Consequences to state: the server cannot search or moderate content, each device of a user needs its own session, and history on a new device needs a transfer from another device or an encrypted backup.
 
 ### Failure modes
 | Failure | Response |

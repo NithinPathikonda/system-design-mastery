@@ -27,7 +27,7 @@
 
 ```sql
 trips(trip_id PK, rider_id, driver_id, status, version, pickup, dropoff, fare_minor, currency, created_at)
-driver_state(driver_id PK, status, current_trip_id)   -- the guard against double booking
+driver_state(driver_id PK, status, current_trip_id, offer_expires_at)   -- guard against double booking
 -- in memory: cell_id -> set of driver_ids;  driver_id -> (lat, lon, updated_at)
 ```
 
@@ -67,10 +67,17 @@ A driver update moves the id between cell sets only when the cell changes. Expir
 ### Matching without double booking
 Straight-line distance misleads (rivers, one-way streets), so take the nearest ~20 candidates and rank by estimated arrival time. Then **claim** the driver atomically:
 ```sql
-UPDATE driver_state SET status='OFFERED', current_trip_id=:trip
-WHERE driver_id=:d AND status='AVAILABLE';   -- 1 row means we got them
+-- claim: 1 row means we got them
+UPDATE driver_state SET status='OFFERED', current_trip_id=:trip, offer_expires_at=:deadline
+WHERE driver_id=:d AND status='AVAILABLE';
+-- accept
+UPDATE driver_state SET status='ON_TRIP', offer_expires_at=NULL
+WHERE driver_id=:d AND status='OFFERED' AND current_trip_id=:trip;
+-- decline or timeout
+UPDATE driver_state SET status='AVAILABLE', current_trip_id=NULL, offer_expires_at=NULL
+WHERE driver_id=:d AND status='OFFERED' AND current_trip_id=:trip;
 ```
-If the driver declines or does not answer within a time limit, release with the same kind of condition (`AND current_trip_id=:trip`) and try the next one. Offering to several drivers at once is faster but needs one winner and a clear "too late" message to the others.
+Accept and release both require `status='OFFERED'`, so when a driver accepts just as the timer fires, only one of the two changes a row. Without that check, the timeout could free a driver who has already accepted. A sweeper releases offers past `offer_expires_at`, which covers a crash after the claim. Offering to several drivers at once is faster but needs one winner and a clear "too late" message to the others.
 
 ### Trip as a state machine
 `REQUESTED → OFFERED → ACCEPTED → ARRIVED → IN_PROGRESS → COMPLETED`, with `CANCELLED` allowed from defined states. Each change checks the current `version`, so a late or repeated message cannot move a trip backwards.

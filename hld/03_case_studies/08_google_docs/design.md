@@ -25,7 +25,9 @@
 
 ```sql
 documents(doc_id PK, owner_id, latest_version, snapshot_key)
-ops(doc_id, version, user_id, client_op_id, changes, created_at, PRIMARY KEY (doc_id, version))
+ops(doc_id, version, user_id, client_op_id, changes, created_at,
+    PRIMARY KEY (doc_id, version),
+    UNIQUE (doc_id, user_id, client_op_id))   -- a resent edit is applied once
 permissions(doc_id, principal_id, role)
 snapshots(doc_id, version, object_key)
 ```
@@ -62,6 +64,8 @@ With OT and one server: the client sends `(base_version, op)`. The server transf
 
 ### One owner per document
 Route by `doc_id`. The owner holds the current state in memory and writes each operation to the log **before** acknowledging. If it dies, a new owner loads the last snapshot and replays the log. The primary key `(doc_id, version)` rejects a stale owner trying to write the same version.
+
+The unique key on `client_op_id` handles a resend: suppose version 500 was saved and put in a snapshot, but the owner died before acknowledging. The new owner does not replay it, so without this key the client's resend would insert the same edit again as 501. Return the original version instead. If you prune old operations, keep their ids for at least as long as a client may resend.
 
 ### Snapshots and history
 Store a snapshot every *N* operations, so opening does not replay everything. Keep operations for history and undo; undo means a new operation that reverses *your* change without removing others'.

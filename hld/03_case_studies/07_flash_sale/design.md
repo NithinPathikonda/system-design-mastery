@@ -21,13 +21,15 @@
 
 ## 3. API Contracts & Data Schema
 - `GET /v1/sales/{id}` (cached at the edge)
-- `POST /v1/sales/{id}/claim` + admission token → `200 {reservation_id, expires_at}` or `409 sold_out`
+- `POST /v1/sales/{id}/claim` + admission token → `202 {reservation_id}` (being confirmed) or `409 sold_out`
+- `GET /v1/reservations/{id}` → `pending`, `held` with `expires_at`, or `sold_out`
 - `POST /v1/reservations/{id}/pay`
 
 ```sql
 sale_stock(sale_id PK, remaining INT CHECK (remaining >= 0))
-reservations(reservation_id PK, sale_id, user_id, status, expires_at,
-             UNIQUE (sale_id, user_id))
+reservations(reservation_id PK, sale_id, user_id, status, expires_at)
+CREATE UNIQUE INDEX one_live_reservation ON reservations (sale_id, user_id)
+    WHERE status IN ('HELD', 'PAID');   -- an expired hold does not block a new try
 ```
 
 ---
@@ -56,7 +58,7 @@ graph TD
 
 ### Atomic claim
 ```lua
--- KEYS[1]=stock  KEYS[2]=buyers set  ARGV[1]=user_id
+-- KEYS[1]=sale:{42}:stock  KEYS[2]=sale:{42}:buyers  ARGV[1]=user_id
 if redis.call('SISMEMBER', KEYS[2], ARGV[1]) == 1 then return -1 end   -- already has one
 if tonumber(redis.call('GET', KEYS[1]) or '0') <= 0 then return 0 end  -- sold out
 redis.call('DECR', KEYS[1])
@@ -65,6 +67,8 @@ return 1
 ```
 Checking and decrementing in two separate calls would let two users take the last unit.
 
+In Redis Cluster a script's keys must be in the same hash slot, or it fails with `CROSSSLOT`. The shared **hash tag** `{42}` guarantees that.
+
 ### Redis is the gate, the database is the truth
 Redis copies to replicas asynchronously, so a failover can forget recent claims and admit extra users. The database prevents overselling:
 ```sql
@@ -72,7 +76,9 @@ UPDATE sale_stock SET remaining = remaining - 1 WHERE sale_id = :s AND remaining
 ```
 Run it in the same transaction that inserts the reservation. Zero rows changed means sold out.
 
-If even the admitted rate is too high for one row, split stock into several rows (for example 10 buckets of 1,000) and check the others when one is empty.
+Because a worker does this later, the claim call must not promise a hold. It returns `202`, and the client can pay only after the status is `held`. Otherwise a user could try to pay before the row exists, or be told "yes" and then "no" after a failover.
+
+If even the admitted rate is too high for one row, split stock into several rows (for example 10 buckets of 1,000) and check the others when one is empty. In Redis Cluster, give each bucket its own hash tag so buckets spread across shards.
 
 ### Reservations and payment
 A claim holds the unit for *10 minutes*. Move from `HELD` to `PAID` or `EXPIRED` with a conditional update, so only one wins. An expired hold returns the unit in the database first, then in Redis, and removes the user from the buyer set. A payment that arrives after expiry is refunded.

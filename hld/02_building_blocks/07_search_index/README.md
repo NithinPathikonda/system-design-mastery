@@ -59,4 +59,4 @@ For search by *meaning* ("something warm for winter"), combine it with vectors: 
 3. **How do you rebuild the index without downtime?** Create a new index, fill it from the database, apply new changes to both, compare, then move the alias.
 4. **How do you handle spelling mistakes?** Fuzzy matching within one or two edits, or suggestions from popular searches.
 5. **How do you know search is good?** Collect judged queries and measure precision or NDCG, then run an A/B test on clicks and purchases.
-6. **A customer must only see their own documents. How?** Add a filter for allowed groups inside the query. Never remove results afterwards, because counts and pages would leak or break.
+6. **A customer must only see their own documents. How?** Filter by tenant and group inside the query, so pages and counts are mostly right. The index lags behind permission changes, so also check the returned ids against the permission service before showing them, and refuse if that check fails. Do not rely on the late check alone: it can leave a page almost empty.
