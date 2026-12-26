@@ -25,11 +25,12 @@ CONCEPT_GLOBS = (
     "lld/01_solid_principles/*/README.md",
     "lld/02_design_patterns/*/README.md",
     "lld/03_concurrency/*/README.md",
+    "ai_ml/hld/00_fundamentals/[a-z]*.md",
 )
 SECTIONS = ("in one minute", "how it works", "use cases", "when not to use it",
             "trade-offs", "what goes wrong", "interview questions")
 MIN_QUESTIONS = 5
-CASE_STUDY_GLOB = "hld/03_case_studies/*/design.md"
+CASE_STUDY_GLOBS = ("hld/03_case_studies/*/design.md", "ai_ml/hld/*/design.md")
 CASE_PARTS = ("## 1.", "## 2.", "## 3.", "## 4.", "## 5.", "## 6.", "```mermaid", "### Failure modes")
 MIN_DEEP_DIVES = 4
 LINK = re.compile(r"\]\(([^)#\s]+)[^)]*\)")
@@ -99,7 +100,7 @@ def check_sections() -> List[str]:
 
 def check_case_studies() -> List[str]:
     problems = []
-    for page in sorted(ROOT.glob(CASE_STUDY_GLOB)):
+    for page in sorted(p for g in CASE_STUDY_GLOBS for p in ROOT.glob(g)):
         text = page.read_text()
         missing = [part for part in CASE_PARTS if part not in text]
         deep = text.split("## 5.")[-1].split("## 6.")[0].count("\n### ") - ("### Failure modes" in text)
