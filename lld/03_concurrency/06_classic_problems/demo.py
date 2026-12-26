@@ -90,13 +90,25 @@ class H2OBarrier:
             self._molecules.append(molecule)
             self._current_wave.clear()
 
+    def _join(self, atom: str, timeout: float) -> None:
+        try:
+            self._barrier.wait(timeout=timeout)
+        except threading.BrokenBarrierError:
+            # A timeout breaks a Barrier for good. The last thread to leave the
+            # failed wave resets it, so later molecules can still form.
+            with self._state_lock:
+                self._current_wave.remove(atom)
+                if not self._current_wave:
+                    self._barrier.reset()
+            raise
+
     def hydrogen(self, timeout: float = 2.0) -> None:
         if not self._h_sem.acquire(timeout=timeout):
             raise TimeoutError("timed out waiting for hydrogen slot")
         try:
             with self._state_lock:
                 self._current_wave.append("H")
-            self._barrier.wait(timeout=timeout)
+            self._join("H", timeout)
         finally:
             self._h_sem.release()
 
@@ -106,7 +118,7 @@ class H2OBarrier:
         try:
             with self._state_lock:
                 self._current_wave.append("O")
-            self._barrier.wait(timeout=timeout)
+            self._join("O", timeout)
         finally:
             self._o_sem.release()
 
@@ -145,8 +157,10 @@ class TokenBucketRateLimiter:
         if tokens > self._capacity:
             return False
 
-        now = self._clock()
         with self._lock:
+            # Read the clock inside the lock: an older reading taken before
+            # waiting would move last_ts backwards and refill the same time twice.
+            now = self._clock()
             avail, last_ts = self._buckets.get(tenant_id, (self._capacity, now))
             elapsed = max(0.0, now - last_ts)
             avail = min(self._capacity, avail + elapsed * self._refill_per_sec)
@@ -346,5 +360,24 @@ if __name__ == "__main__":
     assert len(err_seen) == 5
     # Subsequent retry succeeds cleanly
     assert sf.do("flaky-key", lambda: "recovered") == "recovered"
+
+    # Regression: one timed-out atom must not break all later molecules
+    broken = H2OBarrier()
+    try:
+        broken.hydrogen(timeout=0.02)
+        raise AssertionError("a lone atom must time out")
+    except threading.BrokenBarrierError:
+        pass
+    trio = [threading.Thread(target=f) for f in (broken.hydrogen, broken.hydrogen, broken.oxygen)]
+    for t in trio:
+        t.start()
+    for t in trio:
+        t.join(timeout=3.0)
+    assert broken.molecules == ("HHO",)
+
+    # Regression: clock readings must never make the bucket refill twice
+    ticks = iter([0.0, 10.0, 10.0, 10.0])
+    bucket = TokenBucketRateLimiter(10, 1, clock=lambda: next(ticks))
+    assert bucket.allow("t", 10) and bucket.allow("t", 10) and not bucket.allow("t", 5)
 
     print("Classic concurrency problems verified!")

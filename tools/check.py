@@ -76,7 +76,7 @@ def check_copied_text() -> List[str]:
     for pattern in CONCEPT_GLOBS:
         for page in sorted(ROOT.glob(pattern)):
             for line in {l.strip() for l in strip_code(page.read_text()).splitlines()}:
-                if len(line.split()) >= 9:
+                if len(line.split()) >= 9 and re.search(r"[A-Za-z]{3}", line):
                     seen[line].append(rel(page))
     return [f"{' + '.join(pages)}: \"{line[:70]}\"" for line, pages in seen.items() if len(pages) > 1]
 

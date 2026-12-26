@@ -70,6 +70,8 @@ class FileNode:
 
 
 class DirectoryNode:
+    _tree_lock = threading.Lock()  # guards changes to the tree shape
+
     """Composite node containing FileNodes and/or nested DirectoryNodes."""
 
     def __init__(self, name: str) -> None:
@@ -104,16 +106,19 @@ class DirectoryNode:
     def add(self, node: FileSystemNode) -> None:
         if node is self:
             raise CycleDetectedError(f"cannot add directory '{self._name}' to itself")
-        if isinstance(node, DirectoryNode) and node._contains_node_iterative(self):
-            raise CycleDetectedError(
-                f"adding '{node.name}' into '{self._name}' would create a cycle"
-            )
-        with self._lock:
-            if node.name in self._children:
-                raise DuplicateEntryError(
-                    f"entry '{node.name}' already exists in '{self._name}'"
+        # Cycle check and insert must be one step, or a.add(b) and b.add(a)
+        # running together both pass the check and build a cycle.
+        with DirectoryNode._tree_lock:
+            if isinstance(node, DirectoryNode) and node._contains_node_iterative(self):
+                raise CycleDetectedError(
+                    f"adding '{node.name}' into '{self._name}' would create a cycle"
                 )
-            self._children[node.name] = node
+            with self._lock:
+                if node.name in self._children:
+                    raise DuplicateEntryError(
+                        f"entry '{node.name}' already exists in '{self._name}'"
+                    )
+                self._children[node.name] = node
 
     def remove(self, name: str) -> Optional[FileSystemNode]:
         with self._lock:
@@ -222,5 +227,24 @@ if __name__ == "__main__":
     assert root.remove("src") is src
     assert root.size_bytes() == 500
     assert isinstance(root.children, tuple)
+
+    # Regression: adding two directories into each other at once must not form a cycle
+    for _ in range(200):
+        left, right = DirectoryNode("left"), DirectoryNode("right")
+        start = threading.Barrier(2)
+
+        def link(parent: DirectoryNode, child: DirectoryNode) -> None:
+            start.wait()
+            try:
+                parent.add(child)
+            except CycleDetectedError:
+                pass
+
+        pair = [threading.Thread(target=link, args=p) for p in ((left, right), (right, left))]
+        for t in pair:
+            t.start()
+        for t in pair:
+            t.join(timeout=2.0)
+        assert not (left.children and right.children)
 
     print("Composite pattern verified!")

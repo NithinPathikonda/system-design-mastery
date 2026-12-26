@@ -117,6 +117,7 @@ class OrderProcessor:
     ) -> None:
         self._repo = repo
         self._notifier = notifier
+        self.notification_failures: List[str] = []
         self._clock = clock
 
     def checkout(self, order_id: str, customer_contact: str, amount_cents: int) -> OrderRecord:
@@ -133,7 +134,11 @@ class OrderProcessor:
         )
         self._repo.save(order)
         formatted = f"{(Decimal(amount_cents) / Decimal(100)):.2f}"
-        self._notifier.notify(order.customer_contact, f"Order {order.order_id} confirmed for ${formatted}")
+        try:
+            self._notifier.notify(order.customer_contact, f"Order {order.order_id} confirmed for ${formatted}")
+        except Exception:
+            # The order is already saved: report success and resend later.
+            self.notification_failures.append(order.order_id)
         return order
 
 
@@ -181,14 +186,11 @@ if __name__ == "__main__":
         pass
     assert len(notifier.sent_messages) == 1
 
-    # 4. Edge case: notification failure propagates while saved order stays intact
+    # 4. Edge case: the saved order succeeds even if the notification fails; it is recorded
     notifier.should_fail = True
-    try:
-        processor.checkout("ORD-1001", "carol@example.com", 999)
-        raise AssertionError("notification failure must propagate")
-    except ConnectionError:
-        pass
+    processor.checkout("ORD-1001", "carol@example.com", 999)
     assert repo.get("ORD-1001") is not None
+    assert processor.notification_failures == ["ORD-1001"]
 
     # 5. Edge case: invalid inputs rejected before touching repo or notifier
     for bad in (

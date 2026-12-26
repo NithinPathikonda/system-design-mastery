@@ -102,6 +102,8 @@ class AirTrafficControlTower:
         self._aircraft: Dict[str, AircraftColleague] = {}
         self._emergency_queue: Deque[str] = deque()
         self._normal_queue: Deque[str] = deque()
+        # Every message that could not be delivered; a real system alerts on these.
+        self.dispatch_failures: List[DispatchFailure] = []
         self._lock = threading.Lock()
 
     def register(self, aircraft: AircraftColleague) -> None:
@@ -121,7 +123,10 @@ class AirTrafficControlTower:
             colleague.on_tower_message(msg)
             return None
         except Exception as exc:
-            return DispatchFailure(colleague.callsign, exc)
+            failure = DispatchFailure(colleague.callsign, exc)
+            with self._lock:
+                self.dispatch_failures.append(failure)
+            return failure
 
     def request_landing(self, callsign: str, *, emergency: bool = False) -> Optional[str]:
         assigned_runway: Optional[str] = None
@@ -298,5 +303,14 @@ if __name__ == "__main__":
         t.join(timeout=5.0)
         assert not t.is_alive()
     assert len(landed) == 10 and len(set(landed)) == 10
+
+    # Regression: a lost clearance must be visible, not silently ignored
+    def dead_radio(_message: TowerMessage) -> None:
+        raise RuntimeError("radio broken")
+
+    quiet = AirTrafficControlTower(("R9",))
+    silent = Aircraft("ZZ9", quiet, on_message_hook=dead_radio)
+    assert silent.request_landing() == "R9"
+    assert [f.callsign for f in quiet.dispatch_failures] == ["ZZ9"]
 
     print("Mediator pattern verified!")

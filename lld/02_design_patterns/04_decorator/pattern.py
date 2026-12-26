@@ -140,6 +140,7 @@ class MetricsTimingDecorator:
         self._sink = sink
         self._clock = clock
         self._records: List[MetricRecord] = []
+        self.sink_errors = 0
         self._lock = threading.Lock()
 
     @property
@@ -160,7 +161,12 @@ class MetricsTimingDecorator:
             with self._lock:
                 self._records.append(rec)
             if self._sink is not None:
-                self._sink(rec)
+                try:
+                    self._sink(rec)
+                except Exception:
+                    # Monitoring must never fail the request or hide its error.
+                    with self._lock:
+                        self.sink_errors += 1
 
 
 if __name__ == "__main__":
@@ -223,5 +229,13 @@ if __name__ == "__main__":
         raise AssertionError("zero capacity must fail")
     except InvalidDecoratorConfigError:
         pass
+
+    # Regression: a broken metrics sink must not fail the request
+    def broken_sink(_record: MetricRecord) -> None:
+        raise RuntimeError("metrics backend down")
+
+    measured = MetricsTimingDecorator(SlowDatabaseService(0), sink=broken_sink)
+    assert measured.fetch_data(DataRequest("t", "k")) == "t:k:value"
+    assert measured.sink_errors == 1
 
     print("Decorator pattern verified!")

@@ -54,8 +54,12 @@ class ReadWriteLock:
         with self._cond:
             if self._active_writer == tid:
                 raise RWLockDeadlockError("writer thread cannot acquire read lock re-entrantly")
-            # Writer preference: block new readers if any writer is active OR waiting.
-            while self._active_writer is not None or self._waiting_writers > 0:
+            # Writer preference: block NEW readers if a writer is active or waiting.
+            # A thread that already reads must be let in: the waiting writer is
+            # waiting for it, so blocking it here would deadlock both forever.
+            while tid not in self._reader_holds and (
+                self._active_writer is not None or self._waiting_writers > 0
+            ):
                 if deadline is None:
                     self._cond.wait()
                 else:
@@ -278,5 +282,17 @@ if __name__ == "__main__":
         t.join(timeout=5.0)
         assert not t.is_alive()
     assert not errors and shared_state == {"version": 100, "mirror": 100}
+
+    # 6. Regression: nested read while a writer waits must not deadlock
+    nested = ReadWriteLock()
+    with nested.read_lock():
+        waiting = threading.Thread(target=lambda: (nested.acquire_write(timeout=2.0), nested.release_write()))
+        waiting.start()
+        while nested._waiting_writers == 0:
+            time.sleep(0.001)
+        with nested.read_lock(timeout=0.5):
+            pass
+    waiting.join(timeout=3.0)
+    assert not waiting.is_alive()
 
     print("Read-Write Lock verified!")

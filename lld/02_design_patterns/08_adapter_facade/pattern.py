@@ -13,7 +13,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from decimal import Decimal
 import threading
-from typing import Dict, Optional, Protocol
+from typing import Tuple, Dict, Optional, Protocol
 
 
 class CommerceError(Exception):
@@ -35,6 +35,10 @@ class CheckoutError(CommerceError):
 # ==============================================================================
 # 1. ADAPTER PATTERN
 # ==============================================================================
+
+class PaymentOutcomeUnknownError(CheckoutError):
+    """The charge may or may not have happened. Reconcile before doing anything."""
+
 
 @dataclass(frozen=True)
 class PaymentResult:
@@ -187,6 +191,9 @@ class ECommerceOrderFacade:
         self._payment = payment_gateway
         self._inventory = inventory
         self._shipping = shipping
+        # order_id -> (details, receipt). receipt is None while running or unknown.
+        self._orders: Dict[str, Tuple[tuple, Optional[OrderReceipt]]] = {}
+        self._orders_lock = threading.Lock()
 
     def place_order(
         self,
@@ -204,6 +211,37 @@ class ECommerceOrderFacade:
         if isinstance(price_cents, bool) or price_cents <= 0:
             raise InvalidCheckoutInputError("price_cents must be > 0")
 
+        details = (user_id, item_id, quantity, price_cents, address)
+        with self._orders_lock:
+            seen = self._orders.get(order_id)
+            if seen is not None:
+                if seen[0] != details:
+                    raise CheckoutError(f"order_id '{order_id}' reused with different details")
+                if seen[1] is None:
+                    raise CheckoutError(f"order '{order_id}' is in progress or awaiting reconciliation")
+                return seen[1]  # a retry: same answer, no second charge
+            self._orders[order_id] = (details, None)
+        try:
+            receipt = self._checkout(order_id, user_id, item_id, quantity, price_cents, address)
+        except PaymentOutcomeUnknownError:
+            raise  # keep the entry: charging again could double charge
+        except Exception:
+            with self._orders_lock:
+                del self._orders[order_id]
+            raise
+        with self._orders_lock:
+            self._orders[order_id] = (details, receipt)
+        return receipt
+
+    def _checkout(
+        self,
+        order_id: str,
+        user_id: str,
+        item_id: str,
+        quantity: int,
+        price_cents: int,
+        address: str,
+    ) -> OrderReceipt:
         total_cents = price_cents * quantity
         if not self._inventory.reserve_stock(item_id, quantity):
             raise CheckoutError(f"insufficient inventory for '{item_id}'")
@@ -218,15 +256,24 @@ class ECommerceOrderFacade:
         except CheckoutError:
             raise
         except Exception as exc:
-            self._inventory.release_stock(item_id, quantity)
-            raise CheckoutError(f"payment error: {exc}") from exc
+            # Timeout or garbled reply: do NOT restock or retry blindly.
+            raise PaymentOutcomeUnknownError(
+                f"payment outcome unknown, stock stays reserved: {exc}"
+            ) from exc
 
         try:
             tracking_id = self._shipping.schedule_pickup(item_id, address)
         except Exception as exc:
             # Compensate both payment and inventory when shipping fails.
-            self._payment.refund(tx_id)
-            self._inventory.release_stock(item_id, quantity)
+            self._inventory.release_stock(item_id, quantity)  # nothing shipped
+            try:
+                refunded = self._payment.refund(tx_id)
+            except Exception:
+                refunded = False
+            if not refunded:
+                raise PaymentOutcomeUnknownError(
+                    f"shipping failed and refund of {tx_id} is still pending"
+                ) from exc
             raise CheckoutError(f"shipping error (refunded & restocked): {exc}") from exc
 
         return OrderReceipt(order_id=order_id, tx_id=tx_id, tracking_id=tracking_id, total_cents=total_cents)
@@ -264,9 +311,10 @@ if __name__ == "__main__":
     try:
         facade.place_order("ord-3", "usr_888", "MacBookPro16", 1, 249900, "100 Silicon Way, CA")
         raise AssertionError("network failure must raise CheckoutError")
-    except CheckoutError:
+    except PaymentOutcomeUnknownError:
         pass
-    assert inventory.available("MacBookPro16") == 1
+    assert inventory.available("MacBookPro16") == 0  # held until reconciled
+    inventory.release_stock("MacBookPro16", 1)  # reconciliation: no charge found
 
     # 4. Edge case: malformed vendor payload (SUCCESS without tx_id) is rejected, never silently accepted
     sdk.fail_mode = "malformed"
@@ -300,5 +348,25 @@ if __name__ == "__main__":
         except InvalidCheckoutInputError:
             pass
     assert inventory.available("MacBookPro16") == 1
+
+    # Regression: retrying an order must not charge twice; a stuck refund still restocks
+    retry_sdk = LegacyPaymentVendorSdk()
+    stock = InventoryService({"x": 5})
+    shop = ECommerceOrderFacade(LegacyPaymentAdapter(retry_sdk), stock, ShippingService())
+    first = shop.place_order("o1", "u", "x", 1, 100, "addr")
+    assert shop.place_order("o1", "u", "x", 1, 100, "addr") == first
+    assert len(retry_sdk.charges) == 1 and stock.available("x") == 4
+
+    def no_refund(_tx_id: str) -> dict:
+        raise LegacyVendorSdkError("refund endpoint down")
+
+    retry_sdk.reverse_transaction = no_refund  # type: ignore[method-assign]
+    stuck = ECommerceOrderFacade(LegacyPaymentAdapter(retry_sdk), stock, ShippingService(should_fail=True))
+    try:
+        stuck.place_order("o2", "u", "x", 1, 100, "addr")
+        raise AssertionError("must report the pending refund")
+    except PaymentOutcomeUnknownError:
+        pass
+    assert stock.available("x") == 4
 
     print("Adapter & Facade patterns verified!")

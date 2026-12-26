@@ -42,11 +42,11 @@ Priority: **P0** = asked very often, **P1** = common, **P2** = nice to have.
 #### M1: Foundations (in parallel)
 | Claude: HLD fundamentals | Antigravity: LLD patterns |
 |---|---|
-| [x] P0 Rewrite 01 CAP, 02 Sharding, 03 Caching, 04 Replication | [ ] P0 Expand the 8 pattern pages, 5 SOLID pages and 3 concurrency pages |
-| [x] P0 Expand 05 Networking, 06 Databases, 07 Load balancing | [ ] P0 `09_singleton`, `10_command`, `11_template_method` |
-| [x] P0 `08_estimation`, `09_api_design`, `10_sql_vs_nosql` | [ ] P0 `12_proxy`, `13_composite` |
-| [x] P0 `11_distributed_transactions` (2PC, saga, outbox) | [ ] P1 `14_iterator`, `15_mediator`, `16_repository_unit_of_work` |
-| [x] P0 `12_resilience` (timeout, retry, circuit breaker, backpressure) | [ ] P1 Concurrency `04_read_write_lock`, `05_asyncio_vs_threads`, `06_classic_problems` |
+| [x] P0 Rewrite 01 CAP, 02 Sharding, 03 Caching, 04 Replication | [x] P0 Expand the 8 pattern pages, 5 SOLID pages and 3 concurrency pages |
+| [x] P0 Expand 05 Networking, 06 Databases, 07 Load balancing | [x] P0 `09_singleton`, `10_command`, `11_template_method` |
+| [x] P0 `08_estimation`, `09_api_design`, `10_sql_vs_nosql` | [x] P0 `12_proxy`, `13_composite` |
+| [x] P0 `11_distributed_transactions` (2PC, saga, outbox) | [x] P1 `14_iterator`, `15_mediator`, `16_repository_unit_of_work` |
+| [x] P0 `12_resilience` (timeout, retry, circuit breaker, backpressure) | [x] P1 Concurrency `04_read_write_lock`, `05_asyncio_vs_threads`, `06_classic_problems` |
 
 #### M2: Building blocks and machine coding (in parallel)
 | Claude: HLD | Antigravity: `lld/04_machine_coding/` |

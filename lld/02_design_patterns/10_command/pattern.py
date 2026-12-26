@@ -8,6 +8,9 @@ automatically roll back all previously applied sub-commands in reverse order.
 """
 
 from __future__ import annotations
+
+from contextlib import contextmanager
+from typing import Iterator
 from collections import deque
 import threading
 from typing import Deque, List, Optional, Protocol, Sequence
@@ -159,6 +162,19 @@ class CommandInvoker:
         self._redo_stack: List[Command] = []
         self._audit_log: List[str] = []
         self._lock = threading.Lock()
+        self._owner: Optional[int] = None
+
+    @contextmanager
+    def _exclusive(self) -> Iterator[None]:
+        # A command that calls back into the invoker would otherwise hang forever.
+        if self._owner == threading.get_ident():
+            raise CommandExecutionError("a command must not call its own invoker")
+        with self._lock:
+            self._owner = threading.get_ident()
+            try:
+                yield
+            finally:
+                self._owner = None
 
     @property
     def audit_log(self) -> tuple[str, ...]:
@@ -166,7 +182,7 @@ class CommandInvoker:
             return tuple(self._audit_log)
 
     def execute(self, command: Command) -> None:
-        with self._lock:
+        with self._exclusive():
             # If execute() raises, neither undo_stack nor redo_stack is modified.
             command.execute()
             self._undo_stack.append(command)
@@ -174,7 +190,7 @@ class CommandInvoker:
             self._audit_log.append(f"EXEC {command.description}")
 
     def undo(self) -> None:
-        with self._lock:
+        with self._exclusive():
             if not self._undo_stack:
                 raise EmptyHistoryError("nothing to undo")
             cmd = self._undo_stack[-1]
@@ -184,7 +200,7 @@ class CommandInvoker:
             self._audit_log.append(f"UNDO {cmd.description}")
 
     def redo(self) -> None:
-        with self._lock:
+        with self._exclusive():
             if not self._redo_stack:
                 raise EmptyHistoryError("nothing to redo")
             cmd = self._redo_stack[-1]
@@ -304,6 +320,24 @@ if __name__ == "__main__":
         inv4.redo()
         raise AssertionError("failed undo must not push onto redo stack")
     except EmptyHistoryError:
+        pass
+
+    # Regression: a command that re-enters the invoker fails fast instead of hanging
+    reentrant_invoker = CommandInvoker()
+
+    class Reentrant:
+        description = "reentrant"
+
+        def execute(self) -> None:
+            reentrant_invoker.execute(InsertTextCommand(TextDocument(), 0, "a"))
+
+        def undo(self) -> None:
+            pass
+
+    try:
+        reentrant_invoker.execute(Reentrant())
+        raise AssertionError("re-entrant execute must be refused")
+    except CommandExecutionError:
         pass
 
     print("Command pattern verified!")

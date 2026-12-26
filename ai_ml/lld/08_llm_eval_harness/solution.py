@@ -9,7 +9,7 @@ confidence intervals with a fixed seed, and per-tag release regression gates.
 
 from __future__ import annotations
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import Enum
 import random
 import re
@@ -50,7 +50,7 @@ class EvalCase:
     prompt: str
     expected: str = ""
     tags: Tuple[str, ...] = ()
-    metadata: Mapping[str, object] = MappingProxyType({})
+    metadata: Mapping[str, object] = field(default_factory=lambda: MappingProxyType({}))
 
 
 @dataclass(frozen=True)
