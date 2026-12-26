@@ -4,7 +4,7 @@
 - **Traffic / Volume**: Mission critical. 100% financial correctness, 0% double spending.
 
 ## 2. SDE-III Deep-Dive & Architecture Focus
-Idempotency Keys and distributed locking. Double-entry bookkeeping ledger (Assets = Liabilities + Equity). Saga Pattern for distributed transaction orchestration.
+Idempotency keys enforced by a unique constraint. Double-entry bookkeeping ledger (Assets = Liabilities + Equity). Saga Pattern for distributed transaction orchestration.
 
 ## 3. 45-Minute Interview Progression
 Follow `templates/hld_framework.md`:
