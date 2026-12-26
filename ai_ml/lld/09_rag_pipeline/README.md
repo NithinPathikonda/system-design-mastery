@@ -38,10 +38,14 @@
 ---
 
 ## 5. Interviewer Follow-ups
-1. Why run a live ACL check after hybrid retrieval even if you already filter by tenant/group inside the index?
-2. Why combine BM25 with vector search using Reciprocal Rank Fusion (`1 / (k + rank)`) instead of adding raw BM25 and cosine scores?
-3. How do you handle an LLM timeout when the request may have billed tokens or triggered a downstream side effect?
-4. What changes when moving from an in-memory index to 500M chunks across shards?
+1. **Why run a live ACL check after hybrid retrieval even if you already filter by tenant/group inside the index?**
+   The index is a copy and can be behind. If access was removed a minute ago, only the live check knows. The index filter still helps, because it stops forbidden documents from filling the results.
+2. **Why combine BM25 with vector search using Reciprocal Rank Fusion (`1 / (k + rank)`) instead of adding raw BM25 and cosine scores?**
+   The scores have different scales: BM25 has no upper limit and changes with the query, cosine is at most 1. RRF uses only positions, so nothing must be tuned to match. It loses how much better one result was.
+3. **How do you handle an LLM timeout when the request may have billed tokens or triggered a downstream side effect?**
+   The result is unknown, so record it and check by request ID before trying again with the same key. If generating text has no side effect, a retry risks only extra cost.
+4. **What changes when moving from an in-memory index to 500M chunks across shards?**
+   Replace the full scan with an ANN index and an inverted index, split over shards, and merge each shard's best results. Ingest through a queue, add replicas, and rerank only the top results. BM25 statistics per shard differ slightly.
 
 ---
 

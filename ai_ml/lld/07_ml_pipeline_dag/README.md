@@ -34,10 +34,14 @@
 ---
 
 ## 5. Interviewer Follow-ups
-1. Two workers pick up the same step. How do you prevent double execution?
-2. What makes a step unsafe to cache?
-3. How do you resume after the scheduler crashes?
-4. How do you schedule steps that need GPUs?
+1. **Two workers pick up the same step. How do you prevent double execution?**
+   Claim the step with a conditional update and a lease. If the first worker was only slow, a fencing token stops it from committing. Write output to a path for that attempt and publish it in one final step.
+2. **What makes a step unsafe to cache?**
+   Hidden inputs or effects: reading "the latest" table, the current time, unseeded randomness, or sending an email. The cache key must include everything that affects the output.
+3. **How do you resume after the scheduler crashes?**
+   Save every state change. After restart, skip finished steps, and for steps marked running check their lease: continue watching or run them again. Steps must be safe to repeat.
+4. **How do you schedule steps that need GPUs?**
+   Steps declare what they need, and the scheduler starts one only when it fits. A job on several GPUs needs all of them together, otherwise two half-started jobs can block each other. Prepare data on CPU machines first.
 
 ---
 

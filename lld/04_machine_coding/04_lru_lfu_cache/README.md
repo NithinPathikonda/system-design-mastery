@@ -17,9 +17,9 @@
 ---
 
 ## 3. Recommended Design Patterns
-- Strategy Pattern for pluggable policies
-- Factory Pattern for object instantiation
-- Thread-safe repository / state handling
+- Hash map plus doubly linked list: O(1) lookup, move and eviction
+- LFU: one list per frequency plus a `min_freq` pointer
+- One lock around each operation, because even `get` changes the order
 
 ---
 
@@ -30,3 +30,15 @@
 ```bash
 python3 lld/04_machine_coding/04_lru_lfu_cache/solution.py
 ```
+
+---
+
+## 5. Follow-Up Interview Questions
+1. **Why does `get` need the lock?**
+   It moves the item to the front of the list, so it writes. Two unprotected calls could break the links.
+2. **How do you keep `min_freq` right in O(1)?**
+   It changes in two cases only. A new key sets it to 1. When the last item leaves the lowest list because it was read, that item moves to the next frequency, so the minimum goes up by exactly 1.
+3. **When is LFU worse than LRU?**
+   When popularity changes. An item that was popular yesterday keeps its high count and stays, while new items are evicted. Fix it by ageing the counts. LRU has the opposite weakness: one big scan can push out useful items.
+4. **How would you reduce lock contention?**
+   Split keys over several smaller caches, each with its own lock. Eviction is then per shard and not exactly global LRU, which is normally acceptable.

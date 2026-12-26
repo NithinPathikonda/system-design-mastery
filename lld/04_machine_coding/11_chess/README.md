@@ -17,9 +17,9 @@
 ---
 
 ## 3. Recommended Design Patterns
-- Strategy Pattern for pluggable policies
-- Factory Pattern for object instantiation
-- Thread-safe repository / state handling
+- Polymorphism: each piece creates its own moves
+- Command: `MoveCommand` runs and exactly undoes a move
+- Attack detection is separate from legal moves, which avoids endless recursion
 
 ---
 
@@ -30,3 +30,15 @@
 ```bash
 python3 lld/04_machine_coding/11_chess/solution.py
 ```
+
+---
+
+## 5. Follow-Up Interview Questions
+1. **How do you check that a move does not leave your king in check?**
+   Play the move, test whether the king is attacked, then undo it. It is simple and correct, and it covers special cases such as pins and en passant.
+2. **Why does `MoveCommand` store more than the two squares?**
+   Undo must also restore the captured piece, castling rights, the en passant square and a promoted pawn. Forgetting one gives rare bugs many moves later.
+3. **How do you test a move generator?**
+   With perft: count all positions to a fixed depth and compare with published numbers. One wrong rule changes the count.
+4. **How would you add draw by repetition?**
+   Keep a count per position after each move. The key needs the board, the side to move, castling rights and the en passant option. Undo must reduce the count again.

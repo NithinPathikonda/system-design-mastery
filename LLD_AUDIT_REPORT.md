@@ -2,7 +2,9 @@
 
 **Date of Audit**: October 2026  
 **Auditor**: SDE-III AI Mentor  
-**Repository Scope**: `/Users/nithinpathikonda/Documents/lld_hld/lld`
+**Repository Scope**: `lld/`
+
+> **Old snapshot.** It covers the first version only. For the current state, see [MILESTONES.md](./MILESTONES.md) and run `python3 tools/check.py --strict`.
 
 ---
 

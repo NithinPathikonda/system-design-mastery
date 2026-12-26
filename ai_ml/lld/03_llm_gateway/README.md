@@ -34,10 +34,14 @@
 ---
 
 ## 5. Interviewer Follow-ups
-1. Budgets live in one process. How do you share them across 20 gateways?
-2. A stream fails halfway. Can you still fall back?
-3. What are the risks of a semantic (similar-prompt) cache?
-4. Why reserve before the call instead of checking and deducting after?
+1. **Budgets live in one process. How do you share them across 20 gateways?**
+   Keep the budget in a shared store and reserve with one atomic operation. Or give each gateway a small slice of the budget at a time: fewer calls, but less exact. Decide what happens when the store is down.
+2. **A stream fails halfway. Can you still fall back?**
+   Freely before the first token. After that the user has seen text, and another model will not continue it the same way. End with a clear error, or restart and let the client replace the partial answer.
+3. **What are the risks of a semantic (similar-prompt) cache?**
+   Prompts can be close in meaning space and need different answers, such as "cancel" and "do not cancel". Also a risk: showing one user's private answer to another. Isolate by tenant, use a strict threshold and skip personal questions.
+4. **Why reserve before the call instead of checking and deducting after?**
+   Parallel calls would all see the same remaining budget and all pass. Reserving the worst case makes each call count at once; the unused part is returned afterwards.
 
 ---
 

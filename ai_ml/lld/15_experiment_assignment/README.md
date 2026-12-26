@@ -38,10 +38,14 @@
 ---
 
 ## 5. Interviewer Follow-ups
-1. Why must each experiment use its own salt in `SHA-256(salt + unit_id)` instead of hashing `unit_id` directly?
-2. Why does naively using `hash(unit_id) % 100` for both traffic ramp-up and variant selection break when ramping from 10% to 50%?
-3. What causes Sample Ratio Mismatch (SRM), and how do idempotent exposure logs and pre-assignment checks help prevent it?
-4. When is an overlapping multi-layer design better than putting every experiment in one global mutual-exclusion layer?
+1. **Why must each experiment use its own salt in `SHA-256(salt + unit_id)` instead of hashing `unit_id` directly?**
+   Without a salt, a user has the same number in every experiment, so the same people always get the new version. The experiments then influence each other.
+2. **Why does naively using `hash(unit_id) % 100` for both traffic ramp-up and variant selection break when ramping from 10% to 50%?**
+   At 10% you enrol buckets 0–9. If variant A is "bucket below 50", all of them get A and B is empty, and at 50% it is the same. If you split the enrolled range in half instead, buckets 5–9 move from B to A during the ramp. Use separate salts for enrolment and variant.
+3. **What causes Sample Ratio Mismatch (SRM), and how do idempotent exposure logs and pre-assignment checks help prevent it?**
+   Typical causes: one variant crashes before logging, bots are filtered unevenly, or events are counted twice. Idempotent logging removes the last one. Compare the counts with the planned split using a chi-squared test, and do not trust the result if it fails.
+4. **When is an overlapping multi-layer design better than putting every experiment in one global mutual-exclusion layer?**
+   When many teams run tests on unrelated parts. With one global layer each user is in only one test, so traffic runs out. Put tests in the same layer only if their changes could affect each other.
 
 ---
 

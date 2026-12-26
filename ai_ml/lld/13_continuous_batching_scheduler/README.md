@@ -38,10 +38,14 @@
 ---
 
 ## 5. Interviewer Follow-ups
-1. Why does iteration-level continuous batching achieve much higher GPU utilization than static request-level batching?
-2. How does paged KV-cache (PagedAttention) reduce memory fragmentation compared to contiguous `max_seq_len` pre-allocation?
-3. When KV memory fills up mid-decode, why preempt (recompute or swap to CPU RAM) rather than failing the request outright?
-4. Why do production serving stacks sometimes disaggregate prefill and decode onto separate GPU pools?
+1. **Why does iteration-level continuous batching achieve much higher GPU utilization than static request-level batching?**
+   With a static batch, finished requests leave empty places until the longest one ends. Continuous batching fills each place at the next step, so the GPU does useful work.
+2. **How does paged KV-cache (PagedAttention) reduce memory fragmentation compared to contiguous `max_seq_len` pre-allocation?**
+   It uses small fixed-size blocks, given out when needed and stored anywhere. Each sequence wastes less than one block, instead of reserving memory for the longest possible answer.
+3. **When KV memory fills up mid-decode, why preempt (recompute or swap to CPU RAM) rather than failing the request outright?**
+   Failing throws away work the user is waiting for; preempting only delays it. Recomputing costs GPU time and swapping costs data transfer, so which is better depends on the length and the hardware.
+4. **Why do production serving stacks sometimes disaggregate prefill and decode onto separate GPU pools?**
+   Reading a prompt is heavy on compute, while generating is limited mostly by memory bandwidth and must stay smooth. A long prompt can pause everyone else's output. Separate pools scale on their own, but the KV cache must be moved between them. Splitting long prompts into chunks is a simpler option.
 
 ---
 

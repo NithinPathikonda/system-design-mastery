@@ -87,7 +87,17 @@ Priority: **P0** = asked very often, **P1** = common, **P2** = nice to have.
 - [x] `interview_kit/lld_interview_guide.md`: a 60 to 90 minute approach, class diagrams, testing
 - [x] `interview_kit/one_page_cheatsheets.md`: revision for the last day
 - [x] Update the tracker, README, roadmap and study plan, with a short P0-only path
-- [ ] Every check passes on the whole repo, then merge to `main` after the owner agrees
+- [x] Every check passes on the whole repo, then merge to `main` after the owner agrees
+
+#### M6: Fill the gaps
+| Claude: existing content | Antigravity: new problems |
+|---|---|
+| [x] Answer every follow-up question in all 41 LLD problems | [ ] LLD `26_hotel_booking`, `27_library_management`, `28_inventory_management` |
+| [x] Rewrite Parking Lot, Splitwise, Rate Limiter and Elevator; fix BookMyShow and Notifications | [ ] LLD `29_stack_overflow`, `30_text_editor_undo` |
+| [x] Add the missing topics to the tracker and README | [ ] HLD `21_ticket_booking`, `22_hotel_reservation`, `23_video_conferencing` |
+| [x] `tools/check.py` fails on unanswered follow-ups | [ ] HLD `24_online_code_judge`, `25_live_comments` |
+
+**Gate 3**: cross-review of M6, same rules as Gate 1.
 
 ---
 

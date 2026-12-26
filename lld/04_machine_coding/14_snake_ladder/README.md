@@ -17,9 +17,9 @@
 ---
 
 ## 3. Recommended Design Patterns
-- Strategy Pattern for pluggable policies
-- Factory Pattern for object instantiation
-- Thread-safe repository / state handling
+- Strategy: dice are pluggable and use an injected random source
+- Composite: `MultiDice` adds up any dice
+- Jump chains are resolved when the board is built
 
 ---
 
@@ -30,3 +30,15 @@
 ```bash
 python3 lld/04_machine_coding/14_snake_ladder/solution.py
 ```
+
+---
+
+## 5. Follow-Up Interview Questions
+1. **Why reject a loop when the board is built?**
+   A snake to a ladder that leads back would trap a player for ever. Checking once at the start gives a clear error and makes every turn O(1).
+2. **Can a game never end even without a loop?**
+   Yes. With even-only dice, a player on 99 can never roll exactly 1. The turn limit stops it.
+3. **How do you test something random?**
+   Inject the dice. A scripted dice gives exact turns, and a seeded one can replay a game.
+4. **How would you add a rule such as "three sixes lose the turn"?**
+   Put turn rules behind an interface that receives the roll history and decides what happens. Keep `Board` unchanged, because it only knows about jumps.

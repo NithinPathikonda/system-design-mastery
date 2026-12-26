@@ -17,9 +17,9 @@
 ---
 
 ## 3. Recommended Design Patterns
-- Strategy Pattern for pluggable policies
-- Factory Pattern for object instantiation
-- Thread-safe repository / state handling
+- Strategy: token bucket, sliding window log and leaky bucket share one interface
+- Sharded locks: clients in different shards never wait for each other
+- Injected clock, so tests do not sleep
 
 ---
 
@@ -30,3 +30,15 @@
 ```bash
 python3 lld/04_machine_coding/03_rate_limiter/solution.py
 ```
+
+---
+
+## 5. Follow-Up Interview Questions
+1. **Which algorithm would you pick for a public API?**
+   Usually a token bucket: it allows short bursts, keeps a steady average, and needs two numbers per client. Use the log when the limit must be exact, and a leaky bucket when the system behind you needs a smooth rate.
+2. **How do you limit across 20 servers?**
+   Keep the state in a shared store such as Redis and update it in one atomic step, for example a Lua script. To save round trips, each server can take a small batch of tokens, which makes the limit slightly less exact.
+3. **Redis is down. Do you let requests through?**
+   Decide per endpoint. For general traffic, fail open but keep a local limit as a safety net. For login attempts or paid calls, fail closed or use a strict local limit.
+4. **Why use a monotonic clock?**
+   Wall-clock time can jump when it is corrected. A jump back could block a client for a long time, and a jump forward would hand out free tokens. A monotonic clock never goes back, but it only makes sense within one machine.

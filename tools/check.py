@@ -33,6 +33,8 @@ MIN_QUESTIONS = 5
 CASE_STUDY_GLOBS = ("hld/03_case_studies/*/design.md", "ai_ml/hld/*/design.md")
 CASE_PARTS = ("## 1.", "## 2.", "## 3.", "## 4.", "## 5.", "## 6.", "```mermaid", "### Failure modes")
 MIN_DEEP_DIVES = 4
+LLD_GLOBS = ("lld/04_machine_coding/*/README.md", "ai_ml/lld/*/README.md")
+MIN_FOLLOW_UPS = 4
 LINK = re.compile(r"\]\(([^)#\s]+)[^)]*\)")
 
 
@@ -113,6 +115,19 @@ def check_case_studies() -> List[str]:
     return problems
 
 
+def check_follow_ups() -> List[str]:
+    """Every LLD problem needs follow-up questions, each with an answer on the next line."""
+    problems = []
+    for page in sorted(p for g in LLD_GLOBS for p in ROOT.glob(g)):
+        parts = re.split(r"^##+ .*follow-?ups?\b.*$", page.read_text(), maxsplit=1, flags=re.M | re.I)
+        section = re.split(r"^## ", parts[1], maxsplit=1, flags=re.M)[0] if len(parts) == 2 else ""
+        asked = len(re.findall(r"^\d+\. ", section, flags=re.M))
+        answered = len(re.findall(r"^\d+\. .*\n[ \t]+\S", section, flags=re.M))
+        if answered < MIN_FOLLOW_UPS or answered < asked:
+            problems.append(f"{rel(page)}: {answered} of {max(asked, MIN_FOLLOW_UPS)} follow-ups answered")
+    return problems
+
+
 def main() -> int:
     strict = "--strict" in sys.argv[1:]
     checks: Tuple[Tuple[str, List[str], bool], ...] = (
@@ -121,6 +136,7 @@ def main() -> int:
         ("Copied text", check_copied_text(), True),
         ("Incomplete concept pages", check_sections(), strict),
         ("Incomplete case studies", check_case_studies(), True),
+        ("Unanswered follow-ups", check_follow_ups(), True),
     )
     failed = False
     for name, problems, is_fatal in checks:

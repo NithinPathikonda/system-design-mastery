@@ -182,6 +182,9 @@ class NotificationService:
             with self._lock:
                 self._claimed.discard(claim)  # let the caller try again later
             return DeliveryResult(channel, Status.FAILED, str(error))
+        except Exception as error:
+            # Unexpected, so it may have been sent: keep the claim, and let other channels go on.
+            return DeliveryResult(channel, Status.FAILED, f"outcome unknown: {error!r}")
 
 
 class FakeProvider:
@@ -250,4 +253,10 @@ if __name__ == "__main__":
     service = build(sms=FakeProvider([TransientSendError("down")]))
     statuses = [service.notify("u1", "otp", values, [Channel.SMS], "k2")[0].status for _ in range(3)]
     assert statuses == [Status.FAILED, Status.SENT, Status.DUPLICATE]
+
+    print("=== An unexpected provider error does not stop the other channels ===")
+    push = FakeProvider()
+    service = build(sms=FakeProvider([RuntimeError("bug in the client")]), push=push)
+    results = service.notify("u1", "otp", values, [Channel.SMS, Channel.PUSH], "k3")
+    assert [r.status for r in results] == [Status.FAILED, Status.SENT] and len(push.sent) == 1
     print("Notification service verified!")

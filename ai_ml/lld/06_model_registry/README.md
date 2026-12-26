@@ -34,10 +34,14 @@
 ---
 
 ## 5. Interviewer Follow-ups
-1. Why hash the user id with an experiment-specific salt?
-2. How do 200 servers learn about a rollback within seconds?
-3. How does this differ from an A/B test?
-4. What if the new model needs a new feature?
+1. **Why hash the user id with an experiment-specific salt?**
+   With one shared salt, the same users would always be first in every rollout, and experiments would influence each other. A separate salt gives an independent but stable choice for each one.
+2. **How do 200 servers learn about a rollback within seconds?**
+   Push the change to servers that watch the configuration, with short polling as a backup. Keep the previous model loaded so switching is instant, and have each server report the version it serves.
+3. **How does this differ from an A/B test?**
+   A canary asks "is it safe?": a small share, technical limits, quick rollback. An A/B test asks "is it better?": a planned sample size and a user or business metric. Do the canary first.
+4. **What if the new model needs a new feature?**
+   Release the feature first and check that it is correct online and in history. The registry should record which features a model needs, and deployment should fail if one is missing. Keep old features while rollback is possible.
 
 ---
 

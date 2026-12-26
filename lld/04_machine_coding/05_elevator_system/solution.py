@@ -1,18 +1,38 @@
 """
-Multicar Elevator Dispatch System - SDE-III Machine Coding Solution
-Features:
-- State pattern for Elevator Car (IDLE, MOVING, DOORS_OPEN).
-- SCAN / LOOK Elevator Scheduling Algorithm (Up-queue & Down-queue).
-- Dispatcher Strategy (Nearest Elevator / Min-Wait heuristic).
-- Thread-safe request queuing and simulation.
+Multi-Car Elevator System - SDE-III Machine Coding Solution
+
+LOOK      : a car keeps its direction while there is work ahead, then turns around.
+            Going up it picks up only people who want to go up, unless it is about to turn.
+Strategy  : a dispatcher picks the car for a hall call from read-only snapshots.
+State     : IDLE, UP or DOWN, plus an out-of-service flag for maintenance.
+Simulation: one step moves a car one floor or opens its doors, so tests need no sleeping.
 """
 
 from __future__ import annotations
-from enum import Enum, auto
-import heapq
+from dataclasses import dataclass
+from enum import Enum
 import threading
-import time
-from typing import Dict, List, Optional, Protocol, Set
+from typing import Callable, Protocol, Sequence
+
+
+class ElevatorError(Exception):
+    """Base error for the elevator system."""
+
+
+class InvalidFloorError(ElevatorError):
+    pass
+
+
+class InvalidCallError(ElevatorError):
+    pass
+
+
+class UnknownCarError(ElevatorError):
+    pass
+
+
+class OutOfServiceError(ElevatorError):
+    pass
 
 
 class Direction(Enum):
@@ -20,149 +40,239 @@ class Direction(Enum):
     DOWN = -1
     IDLE = 0
 
+    @property
+    def opposite(self) -> Direction:
+        return Direction(-self.value)
 
-class DoorState(Enum):
-    OPEN = auto()
-    CLOSED = auto()
+
+@dataclass(frozen=True)
+class CarView:
+    """What a dispatcher may know about a car."""
+
+    car_id: int
+    floor: int
+    direction: Direction
+    stops: frozenset[int]
 
 
-class ElevatorCar:
-    def __init__(self, car_id: int, total_floors: int = 20) -> None:
+class _Car:
+    """Every method is called with the system lock held."""
+
+    def __init__(self, car_id: int) -> None:
         self.car_id = car_id
-        self.total_floors = total_floors
-        self.current_floor = 1
+        self.floor = 1
         self.direction = Direction.IDLE
-        self.door_state = DoorState.CLOSED
+        self.in_service = True
+        self.buttons: set[int] = set()
+        self.calls: dict[Direction, set[int]] = {Direction.UP: set(), Direction.DOWN: set()}
 
-        # SCAN/LOOK requests: floors to visit
-        self.up_destinations: List[int] = []    # Min-heap for UP requests
-        self.down_destinations: List[int] = []  # Max-heap (negated) for DOWN requests
-        self._lock = threading.Lock()
+    @property
+    def stops(self) -> frozenset[int]:
+        return frozenset(self.buttons | self.calls[Direction.UP] | self.calls[Direction.DOWN])
 
-    def add_destination(self, floor: int) -> None:
-        with self._lock:
-            if floor < 1 or floor > self.total_floors:
-                raise ValueError(f"Invalid floor {floor}")
-
-            if floor > self.current_floor:
-                if floor not in self.up_destinations:
-                    heapq.heappush(self.up_destinations, floor)
-            elif floor < self.current_floor:
-                if -floor not in self.down_destinations:
-                    heapq.heappush(self.down_destinations, -floor)
-
-            if self.direction == Direction.IDLE:
-                self.direction = Direction.UP if self.up_destinations else Direction.DOWN
-
-    def step(self) -> Optional[int]:
-        """Simulates one step of motion in the SCAN algorithm."""
-        with self._lock:
-            if self.direction == Direction.UP:
-                if self.up_destinations:
-                    next_stop = self.up_destinations[0]
-                    self.current_floor += 1
-                    print(f"[Car-{self.car_id}] Moving UP -> Floor {self.current_floor}")
-
-                    if self.current_floor == next_stop:
-                        heapq.heappop(self.up_destinations)
-                        self._open_and_close_doors()
-                        return self.current_floor
-                else:
-                    # Switch direction if no more up stops
-                    self.direction = Direction.DOWN if self.down_destinations else Direction.IDLE
-
-            elif self.direction == Direction.DOWN:
-                if self.down_destinations:
-                    next_stop = -self.down_destinations[0]
-                    self.current_floor -= 1
-                    print(f"[Car-{self.car_id}] Moving DOWN -> Floor {self.current_floor}")
-
-                    if self.current_floor == next_stop:
-                        heapq.heappop(self.down_destinations)
-                        self._open_and_close_doors()
-                        return self.current_floor
-                else:
-                    self.direction = Direction.UP if self.up_destinations else Direction.IDLE
-
+    def step(self) -> int | None:
+        """Serve this floor or move one floor. Returns the floor when the doors open."""
+        if not self.stops:
+            self.direction = Direction.IDLE
             return None
+        if self.direction is Direction.IDLE:
+            self.direction = self._first_direction()
+        if self._serve():
+            if not self.stops:
+                self.direction = Direction.IDLE
+            return self.floor
+        if not self._work_ahead():
+            self.direction = self.direction.opposite
+        self.floor += self.direction.value
+        return None
 
-    def _open_and_close_doors(self) -> None:
-        self.door_state = DoorState.OPEN
-        print(f"[Car-{self.car_id}] Doors OPEN at Floor {self.current_floor}")
-        self.door_state = DoorState.CLOSED
+    def _first_direction(self) -> Direction:
+        if self.floor in self.calls[Direction.UP]:
+            return Direction.UP
+        if self.floor in self.calls[Direction.DOWN]:
+            return Direction.DOWN
+        nearest = min(self.stops, key=lambda stop: (abs(stop - self.floor), stop))
+        return Direction.UP if nearest >= self.floor else Direction.DOWN
+
+    def _work_ahead(self) -> bool:
+        return any((stop - self.floor) * self.direction.value > 0 for stop in self.stops)
+
+    def _serve(self) -> bool:
+        here, same_way = self.floor, self.calls[self.direction]
+        opposite_way = self.calls[self.direction.opposite]
+        if here in same_way:
+            same_way.remove(here)
+        elif here in opposite_way and not self._work_ahead():
+            self.direction = self.direction.opposite  # turning here, so these people can board
+            opposite_way.remove(here)
+        elif here not in self.buttons:
+            return False
+        self.buttons.discard(here)
+        return True
 
 
-class DispatcherStrategy(Protocol):
-    def select_elevator(self, cars: List[ElevatorCar], requested_floor: int, direction: Direction) -> ElevatorCar:
-        ...
+class Dispatcher(Protocol):
+    def choose(self, cars: Sequence[CarView], floor: int, direction: Direction) -> int: ...
 
 
-class NearestElevatorStrategy:
-    """Dispatches request to elevator with lowest estimated distance cost."""
+class ShortestTravelDispatcher:
+    """Fewest floors a car must travel to serve the call, counting its turn-around."""
 
-    def select_elevator(self, cars: List[ElevatorCar], requested_floor: int, direction: Direction) -> ElevatorCar:
-        best_car: Optional[ElevatorCar] = None
-        min_cost = float("inf")
+    def choose(self, cars: Sequence[CarView], floor: int, direction: Direction) -> int:
+        return min(cars, key=lambda car: (self._travel(car, floor, direction), car.car_id)).car_id
 
-        for car in cars:
-            dist = abs(car.current_floor - requested_floor)
-            # Preference: Car already moving towards this floor in same direction
-            if car.direction == direction:
-                if (direction == Direction.UP and car.current_floor <= requested_floor) or \
-                   (direction == Direction.DOWN and car.current_floor >= requested_floor):
-                    cost = dist
-                else:
-                    cost = dist + car.total_floors
-            elif car.direction == Direction.IDLE:
-                cost = dist
-            else:
-                cost = dist + (car.total_floors * 2)
-
-            if cost < min_cost:
-                min_cost = cost
-                best_car = car
-
-        return best_car or cars[0]
+    @staticmethod
+    def _travel(car: CarView, floor: int, direction: Direction) -> int:
+        way = car.direction.value
+        if car.direction is Direction.IDLE:
+            return abs(floor - car.floor)
+        if car.direction is direction and (floor - car.floor) * way >= 0:
+            return abs(floor - car.floor)  # on the way
+        turn = max({*car.stops, car.floor, floor}, key=lambda stop: stop * way)
+        return abs(turn - car.floor) + abs(turn - floor)
 
 
 class ElevatorSystem:
-    def __init__(self, num_cars: int, total_floors: int = 20) -> None:
-        self.cars = [ElevatorCar(i + 1, total_floors) for i in range(num_cars)]
-        self.strategy: DispatcherStrategy = NearestElevatorStrategy()
+    def __init__(self, cars: int, floors: int, dispatcher: Dispatcher | None = None) -> None:
+        if cars < 1 or floors < 2:
+            raise ElevatorError("need at least 1 car and 2 floors")
+        self._floors = floors
+        self._dispatcher = dispatcher or ShortestTravelDispatcher()
+        self._cars = {car_id: _Car(car_id) for car_id in range(1, cars + 1)}
+        self._lock = threading.Lock()
 
-    def press_hall_button(self, floor: int, direction: Direction) -> None:
-        selected_car = self.strategy.select_elevator(self.cars, floor, direction)
-        print(f"[HALL CALL] Floor {floor} ({direction.name}) -> Assigned to Car-{selected_car.car_id}")
-        selected_car.add_destination(floor)
+    def call(self, floor: int, direction: Direction) -> int:
+        """Hall button. Returns the car that will come."""
+        self._check_floor(floor)
+        top = floor == self._floors and direction is Direction.UP
+        bottom = floor == 1 and direction is Direction.DOWN
+        if direction is Direction.IDLE or top or bottom:
+            raise InvalidCallError(f"cannot go {direction.name} from floor {floor}")
+        while True:
+            with self._lock:
+                for car in self._cars.values():
+                    if floor in car.calls[direction]:
+                        return car.car_id  # the button is already lit
+                views = [CarView(c.car_id, c.floor, c.direction, c.stops)
+                         for c in self._cars.values() if c.in_service]
+            chosen = self._dispatcher.choose(views, floor, direction)  # caller code: no lock held
+            if chosen not in {view.car_id for view in views}:
+                raise UnknownCarError(f"the dispatcher chose car {chosen}")
+            with self._lock:
+                car = self._car(chosen)
+                if not car.in_service:
+                    continue  # it went out of service meanwhile, so choose again
+                if not any(floor in c.calls[direction] for c in self._cars.values()):
+                    car.calls[direction].add(floor)
+                    return chosen
 
-    def press_car_button(self, car_id: int, floor: int) -> None:
-        for car in self.cars:
-            if car.car_id == car_id:
-                print(f"[CAR BUTTON] Car-{car_id} selected destination Floor {floor}")
-                car.add_destination(floor)
-                return
+    def press(self, car_id: int, floor: int) -> None:
+        """Button inside a car."""
+        self._check_floor(floor)
+        with self._lock:
+            car = self._car(car_id)
+            if not car.in_service:
+                raise OutOfServiceError(f"car {car_id}")
+            car.buttons.add(floor)
 
-    def step_all(self) -> None:
-        for car in self.cars:
-            car.step()
+    def set_in_service(self, car_id: int, in_service: bool) -> None:
+        """A car leaving service still delivers its passengers; its hall calls move to other cars."""
+        moved: list[tuple[int, Direction]] = []
+        with self._lock:
+            car = self._car(car_id)
+            if not in_service and not any(c.in_service for c in self._cars.values() if c is not car):
+                raise OutOfServiceError("the last working car must stay in service")
+            car.in_service = in_service
+            if not in_service:
+                for direction, floors in car.calls.items():
+                    moved += [(floor, direction) for floor in floors]
+                    floors.clear()
+        for floor, direction in moved:
+            self.call(floor, direction)
+
+    def step(self) -> dict[int, int]:
+        """Advance every car once. Returns {car id: floor} for the doors that opened."""
+        with self._lock:
+            opened = {car_id: car.step() for car_id, car in self._cars.items()}
+        return {car_id: floor for car_id, floor in opened.items() if floor is not None}
+
+    def view(self, car_id: int) -> CarView:
+        with self._lock:
+            car = self._car(car_id)
+            return CarView(car.car_id, car.floor, car.direction, car.stops)
+
+    def _car(self, car_id: int) -> _Car:
+        if car_id not in self._cars:
+            raise UnknownCarError(str(car_id))
+        return self._cars[car_id]
+
+    def _check_floor(self, floor: int) -> None:
+        if not 1 <= floor <= self._floors:
+            raise InvalidFloorError(str(floor))
 
 
 if __name__ == "__main__":
-    print("=== Testing Elevator Dispatch System ===")
-    system = ElevatorSystem(num_cars=2, total_floors=10)
+    import random
 
-    # Hall calls
-    system.press_hall_button(floor=4, direction=Direction.UP)
-    system.press_hall_button(floor=2, direction=Direction.UP)
+    def rejects(error: type[Exception], action: Callable[[], object]) -> None:
+        try:
+            action()
+        except error:
+            return
+        raise AssertionError(f"expected {error.__name__}")
 
-    # Step simulation
-    for _ in range(5):
-        system.step_all()
+    def run(system: ElevatorSystem, steps: int = 200) -> list[tuple[int, int]]:
+        return [stop for _ in range(steps) for stop in system.step().items()]
 
-    # Passenger enters and presses floor 6 inside Car-1
-    system.press_car_button(car_id=1, floor=6)
+    print("=== A call from the car's own floor opens the doors ===")
+    one = ElevatorSystem(cars=1, floors=10)
+    one.call(1, Direction.UP)
+    assert one.step() == {1: 1} and one.view(1).direction is Direction.IDLE
 
-    for _ in range(4):
-        system.step_all()
+    print("=== LOOK: going up, people who want to go down are picked up on the way back ===")
+    one.press(1, 8)
+    one.step()
+    one.call(5, Direction.DOWN)
+    one.call(4, Direction.UP)
+    assert [floor for _, floor in run(one)] == [4, 8, 5]
 
-    print("Elevator dispatch completed cleanly!")
+    print("=== The dispatcher prefers a car that is already on the way ===")
+    two = ElevatorSystem(cars=2, floors=10)
+    two.press(2, 9)
+    for _ in range(3):
+        two.step()  # car 2 is at 4 and going up, car 1 waits at 1
+    assert two.call(6, Direction.UP) == 2 and two.call(6, Direction.UP) == 2
+    assert two.call(3, Direction.UP) == 1
+
+    print("=== Maintenance: calls move to another car, passengers are still delivered ===")
+    two.set_in_service(2, False)
+    rejects(OutOfServiceError, lambda: two.press(2, 5))
+    rejects(OutOfServiceError, lambda: two.set_in_service(1, False))
+    assert two.view(1).stops == {3, 6} and two.view(2).stops == {9}
+    assert sorted(run(two)) == [(1, 3), (1, 6), (2, 9)]
+
+    print("=== Bad requests ===")
+    rejects(InvalidFloorError, lambda: two.call(11, Direction.UP))
+    rejects(InvalidCallError, lambda: two.call(10, Direction.UP))
+    rejects(InvalidCallError, lambda: two.call(1, Direction.DOWN))
+    rejects(UnknownCarError, lambda: two.press(7, 2))
+
+    print("=== Random and parallel calls: every request is served ===")
+    rng = random.Random(7)
+    for _ in range(300):
+        system = ElevatorSystem(cars=3, floors=12)
+        for _ in range(15):
+            floor = rng.randint(2, 11)
+            system.call(floor, rng.choice([Direction.UP, Direction.DOWN]))
+            system.press(rng.randint(1, 3), rng.randint(1, 12))
+            system.step()
+        run(system)
+        assert all(not system.view(car).stops for car in (1, 2, 3))
+    crowd = ElevatorSystem(cars=3, floors=30)
+    threads = [threading.Thread(target=crowd.call, args=(2 + n % 28, Direction.UP)) for n in range(100)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert sorted(floor for _, floor in run(crowd)) == list(range(2, 30))  # each call served once
+    print("Elevator system verified!")

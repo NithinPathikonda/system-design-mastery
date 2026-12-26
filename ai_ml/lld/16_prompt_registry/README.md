@@ -38,10 +38,14 @@
 ---
 
 ## 5. Interviewer Follow-ups
-1. Why is `str.format(**user_vars)` unsafe for rendering prompt templates in Python?
-2. Why keep prompt versions strictly immutable and move stage aliases (`production` -> `v4`) instead of editing prompts in place?
-3. How do you safely roll out a new prompt version to 5% of production traffic before switching 100%?
-4. Why block two concurrent promotions targeting the same `(prompt_name, alias)`?
+1. **Why is `str.format(user_vars)` unsafe for rendering prompt templates in Python?**
+   Values are not expanded again, but the template is powerful: a field such as `{user.__class__}` reads attributes. So it is unsafe when someone untrusted can influence the template. Literal braces, as in JSON examples, also break it.
+2. **Why keep prompt versions strictly immutable and move stage aliases (`production` -> `v4`) instead of editing prompts in place?**
+   You can always tell which text produced an answer, compare versions, and roll back by moving a pointer. An edited prompt loses its history.
+3. **How do you safely roll out a new prompt version to 5% of production traffic before switching 100%?**
+   Hash the user ID with a salt and send 5% to the new version, so each user stays on one. Log the version with every answer, compare quality, errors and cost, then increase step by step.
+4. **Why block two concurrent promotions targeting the same `(prompt_name, alias)`?**
+   The older one could finish last and overwrite the newer one. Its evaluation was also made against a production version that has since changed.
 
 ---
 

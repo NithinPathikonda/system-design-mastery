@@ -4,6 +4,8 @@ BookMyShow / Movie Seat Booking - SDE-III Machine Coding Solution
 The core problem is seat contention. Each show has its own lock, a hold covers all
 requested seats or none, and holds expire lazily, so no cleanup thread is needed.
 Payment is slow, so it runs outside the lock while the hold is in the PAYING state.
+If the gateway does not answer, the customer may have been charged: the seats stay taken
+in PAYMENT_UNKNOWN until resolve_payment() records what really happened.
 """
 
 from __future__ import annotations
@@ -44,6 +46,10 @@ class PaymentFailedError(BookingError):
     pass
 
 
+class PaymentUnknownError(BookingError):
+    """The gateway did not answer. Do not free the seats and do not charge again."""
+
+
 class SeatType(Enum):
     SILVER = auto()
     GOLD = auto()
@@ -53,6 +59,7 @@ class SeatType(Enum):
 class BookingState(Enum):
     HELD = auto()
     PAYING = auto()
+    PAYMENT_UNKNOWN = auto()
     CONFIRMED = auto()
     RELEASED = auto()
 
@@ -94,7 +101,8 @@ class WeekendPricing(StandardPricing):
         return base * 120 // 100 if show.starts_at.weekday() >= 5 else base
 
 
-PaymentGateway = Callable[[str, int], bool]  # (user_id, amount) -> success
+# (user_id, amount, idempotency_key) -> True if charged, False if declined. Raises if unknown.
+PaymentGateway = Callable[[str, int, str], bool]
 
 
 @dataclass
@@ -166,18 +174,34 @@ class BookingService:
                 self._release(state, booking)
                 raise HoldExpiredError("the seats were released")
             booking.state = BookingState.PAYING  # from here the hold cannot expire
-        paid = False
         try:
-            paid = self._payment(booking.user_id, booking.amount)
-        finally:
+            paid = self._payment(booking.user_id, booking.amount, f"booking-{booking_id}")
+        except Exception as error:
             with state.lock:
-                if paid:
-                    booking.state = BookingState.CONFIRMED
-                else:
-                    self._release(state, booking)
+                booking.state = BookingState.PAYMENT_UNKNOWN
+            raise PaymentUnknownError(f"booking {booking_id}: call resolve_payment()") from error
+        self._settle(state, booking, paid)
         if not paid:
             raise PaymentFailedError("payment was declined, seats released")
         return booking
+
+    def resolve_payment(self, booking_id: int, paid: bool) -> Booking:
+        """Called once the gateway's webhook or a status query says what happened."""
+        booking = self._booking(booking_id)
+        state = self._show(booking.show_id)
+        with state.lock:
+            if booking.state is not BookingState.PAYMENT_UNKNOWN:
+                raise InvalidStateError(f"nothing to resolve in state {booking.state.name}")
+            booking.state = BookingState.PAYING
+        self._settle(state, booking, paid)
+        return booking
+
+    def _settle(self, state: _ShowState, booking: Booking, paid: bool) -> None:
+        with state.lock:
+            if paid:
+                booking.state = BookingState.CONFIRMED
+            else:
+                self._release(state, booking)
 
     def cancel(self, booking_id: int) -> None:
         booking = self._booking(booking_id)
@@ -221,7 +245,7 @@ if __name__ == "__main__":
     accept = [True]
     charges: List[int] = []
 
-    def gateway(_user: str, amount: int) -> bool:
+    def gateway(_user: str, amount: int, _key: str) -> bool:
         if accept[0]:
             charges.append(amount)
         return accept[0]
@@ -285,7 +309,7 @@ if __name__ == "__main__":
     assert "B1" in service.available_seats("s2")
 
     print("=== The hold cannot expire while the payment is running ===")
-    def slow_payment(_user: str, _amount: int) -> bool:
+    def slow_payment(_user: str, _amount: int, _key: str) -> bool:
         now[0] += 5000
         rejects(SeatUnavailableError, lambda: slow.hold("s1", "thief", ["C1"]))
         return True
@@ -293,4 +317,25 @@ if __name__ == "__main__":
     slow = BookingService(slow_payment, clock=lambda: now[0])
     slow.add_show(Show("s1", "PVR", "Dune", datetime(2026, 1, 3, 18), seats))
     assert slow.confirm(slow.hold("s1", "u", ["C1"]).booking_id).state is BookingState.CONFIRMED
+
+    print("=== A payment timeout keeps the seats until the outcome is known ===")
+    keys: List[str] = []
+
+    def silent_gateway(_user: str, _amount: int, key: str) -> bool:
+        keys.append(key)
+        raise TimeoutError("no answer")
+
+    unsure = BookingService(silent_gateway, clock=lambda: now[0])
+    unsure.add_show(Show("s1", "PVR", "Dune", datetime(2026, 1, 3, 18), seats))
+    first, second = unsure.hold("s1", "u", ["A1"]), unsure.hold("s1", "u", ["A2"])
+    for booking in (first, second):
+        rejects(PaymentUnknownError, lambda: unsure.confirm(booking.booking_id))
+        rejects(InvalidStateError, lambda: unsure.confirm(booking.booking_id))  # never charges again
+        rejects(InvalidStateError, lambda: unsure.cancel(booking.booking_id))
+    now[0] += 10_000
+    assert unsure.available_seats("s1") == ["B1", "C1"] and len(set(keys)) == len(keys) == 2
+    assert unsure.resolve_payment(first.booking_id, paid=True).state is BookingState.CONFIRMED
+    unsure.resolve_payment(second.booking_id, paid=False)
+    rejects(InvalidStateError, lambda: unsure.resolve_payment(first.booking_id, paid=False))
+    assert unsure.available_seats("s1") == ["A2", "B1", "C1"]
     print("BookMyShow verified!")

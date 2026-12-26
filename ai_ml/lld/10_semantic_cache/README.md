@@ -38,10 +38,14 @@
 ---
 
 ## 5. Interviewer Follow-ups
-1. Why is a semantic cache dangerous when a prompt includes subtle negation ("approve" vs. "do not approve") or entity IDs?
-2. Why must `model_version` and `system_prompt_hash` be part of the partition key?
-3. How do you scale semantic lookup from 10,000 entries to 10M entries without linear scans?
-4. When should a semantic cache fail open vs. fail closed on an embedder outage?
+1. **Why is a semantic cache dangerous when a prompt includes subtle negation ("approve" vs. "do not approve") or entity IDs?**
+   The two sentences use almost the same words, so their vectors are close, but the right answers are opposite. Use a strict threshold, require numbers, IDs and negations to match exactly, and skip the cache for actions.
+2. **Why must `model_version` and `system_prompt_hash` be part of the partition key?**
+   Both change the answer. Without them, an upgrade or a new system prompt would keep returning answers from the old one.
+3. **How do you scale semantic lookup from 10,000 entries to 10M entries without linear scans?**
+   Use an ANN index, separated or filtered by partition, and spread it over machines. Expired entries must also be removed from the index.
+4. **When should a semantic cache fail open vs. fail closed on an embedder outage?**
+   Normally fail open: a cache only saves money and time, so call the model directly. But if the model cannot handle all the traffic without the cache, also limit or reject requests, or the outage spreads.
 
 ---
 

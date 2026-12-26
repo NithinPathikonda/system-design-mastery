@@ -17,9 +17,9 @@
 ---
 
 ## 3. Recommended Design Patterns
-- Strategy Pattern for pluggable policies
-- Factory Pattern for object instantiation
-- Thread-safe repository / state handling
+- Observer: subscribers receive every ball
+- State machine: an innings or match refuses balls once it is over
+- Rule table for extras instead of `if/elif`
 
 ---
 
@@ -30,3 +30,15 @@
 ```bash
 python3 lld/04_machine_coding/08_cricbuzz/solution.py
 ```
+
+---
+
+## 5. Follow-Up Interview Questions
+1. **A scorer enters a wrong ball. How do you correct it?**
+   Keep the balls as a list of events and calculate the score from them. To correct one, replace the event and replay the innings. Then publish a correction, because subscribers already saw the old score.
+2. **How do you send one ball to millions of viewers?**
+   The scoring service publishes one event. A separate layer of push servers, or a cached score behind a CDN, fans it out. Scoring must never wait for viewers.
+3. **Two scorers send the same ball after a network retry. What do you do?**
+   Give each ball a client ID or an expected sequence number, for example "ball 47". Reject or ignore it if that ball is already recorded.
+4. **Why use a table for wides and no-balls?**
+   Each extra differs in a few facts: is it a legal ball, does the batter face it, is it charged to the bowler. A table keeps them side by side, and a new kind needs a row and no new branches.
