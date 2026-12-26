@@ -81,12 +81,12 @@ Priority: **P0** = asked very often, **P1** = common, **P2** = nice to have.
 **Gate 2**: cross-review of M3 and M4, same rules as Gate 1.
 
 #### M5: Interview kit and final check (Claude)
-- [ ] `interview_kit/when_to_use_what.md`: decision tables with real use cases
-- [ ] `interview_kit/question_bank.md`: questions with model answers and likely follow-ups
-- [ ] `interview_kit/mock_interviews.md`: timed scripts and a scoring sheet for LLD, HLD and AI/ML
-- [ ] `interview_kit/lld_interview_guide.md`: a 60 to 90 minute approach, class diagrams, testing
-- [ ] `interview_kit/one_page_cheatsheets.md`: revision for the last day
-- [ ] Update the tracker, README, roadmap and study plan, with a short P0-only path
+- [x] `interview_kit/when_to_use_what.md`: decision tables with real use cases
+- [x] `interview_kit/question_bank.md`: questions with model answers and likely follow-ups
+- [x] `interview_kit/mock_interviews.md`: timed scripts and a scoring sheet for LLD, HLD and AI/ML
+- [x] `interview_kit/lld_interview_guide.md`: a 60 to 90 minute approach, class diagrams, testing
+- [x] `interview_kit/one_page_cheatsheets.md`: revision for the last day
+- [x] Update the tracker, README, roadmap and study plan, with a short P0-only path
 - [ ] Every check passes on the whole repo, then merge to `main` after the owner agrees
 
 ---

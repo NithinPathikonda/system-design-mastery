@@ -279,27 +279,18 @@ class ExperimentEngine:
                 cfg.variants, cfg.state, cfg.winner_variant, cfg.targeting,
             )
 
-    def _reject_concluded(self, experiment_id: str) -> None:
-        with self._lock:
-            layer_id = self._exp_to_layer.get(experiment_id)
-            if layer_id is None:
-                return  # the caller reports the missing experiment
-            state = self._layers[layer_id].experiments[experiment_id].state
-            if state is ExperimentState.CONCLUDED:
-                raise InvalidStateError(f"experiment '{experiment_id}' is concluded")
-
     def pause_experiment(self, experiment_id: str) -> None:
-        self._reject_concluded(experiment_id)
         self._set_state(experiment_id, ExperimentState.PAUSED, None)
 
     def resume_experiment(self, experiment_id: str) -> None:
-        self._reject_concluded(experiment_id)
         with self._lock:
             layer_id = self._exp_to_layer.get(experiment_id)
             if layer_id is None:
                 raise ExperimentNotFoundError(f"experiment '{experiment_id}' not found")
             layer = self._layers[layer_id]
             cfg = layer.experiments[experiment_id]
+            if cfg.state is ExperimentState.CONCLUDED:
+                raise InvalidStateError(f"experiment '{experiment_id}' is concluded")
             for oid, other in layer.experiments.items():
                 if oid != experiment_id and other.state is ExperimentState.RUNNING and other.layer_range.overlaps(cfg.layer_range):
                     raise BucketOverlapError(f"cannot resume: overlaps active experiment '{oid}'")
@@ -330,6 +321,11 @@ class ExperimentEngine:
                 raise ExperimentNotFoundError(f"experiment '{experiment_id}' not found")
             layer = self._layers[layer_id]
             cfg = layer.experiments[experiment_id]
+            # Checked in the same critical section as the write: concluded is final.
+            if cfg.state is ExperimentState.CONCLUDED:
+                if state is ExperimentState.CONCLUDED and winner == cfg.winner_variant:
+                    return
+                raise InvalidStateError(f"experiment '{experiment_id}' is concluded")
             layer.experiments[experiment_id] = _ExperimentConfig(
                 cfg.experiment_id, cfg.layer_id, cfg.exp_salt, cfg.layer_range,
                 cfg.variants, state, winner, cfg.targeting,
