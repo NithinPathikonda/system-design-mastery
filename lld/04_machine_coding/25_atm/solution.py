@@ -1,0 +1,798 @@
+"""
+ATM Machine (State Machine & Exact-Change Dispenser) - SDE-III Machine Coding Solution
+
+Highlights:
+- Strict ATMState machine (IDLE, CARD_INSERTED, AUTHENTICATED, PROCESSING, OUT_OF_SERVICE)
+  with PIN retry lockout and automatic session inactivity timeout.
+- Exact-change note planner prefers larger denominations while backtracking cleanly when
+  naive greedy Chain of Responsibility fails (e.g., 600 from {500: 1, 200: 3}).
+- Atomic state transition + cassette reservation under one lock; BankBackend, HardwareDispenser,
+  ReceiptPrinter, and listeners all execute strictly outside the ATM lock.
+- Idempotent withdraw/deposit, safe BankOutcomeUnknownError handling on bank timeout (ATM
+  returns to AUTHENTICATED without wedging), automatic debit reversal on dispenser jam, and
+  fault-isolated receipt printing.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from enum import Enum, auto
+import itertools
+import threading
+import time
+from typing import Callable, Mapping, Protocol
+
+
+# ---------------------------------------------------------------------------
+# Domain Exceptions
+# ---------------------------------------------------------------------------
+
+
+class ATMError(Exception):
+    """Base error for ATM machine."""
+
+
+class InvalidInputError(ATMError):
+    """Raised on invalid amounts, denominations, or card/PIN inputs."""
+
+
+class InvalidStateError(ATMError):
+    """Raised when an operation is illegal in the current ATM state."""
+
+
+class AuthenticationError(ATMError):
+    """Raised when PIN verification fails or card is locked/ejected."""
+
+
+class SessionExpiredError(ATMError):
+    """Raised when the customer session timed out due to inactivity."""
+
+
+class InsufficientATMCashError(ATMError):
+    """Raised when the ATM cannot dispense exact change for the requested amount."""
+
+
+class BankDeclinedError(ATMError):
+    """Raised when the bank definitively declines a debit or deposit."""
+
+
+class BankOutcomeUnknownError(ATMError):
+    """Raised when a bank network call timed out; requires reconciliation, blocks blind retry."""
+
+
+class DispenserHardwareError(ATMError):
+    """Raised when physical cash dispensing fails (jam); debit reversal is attempted."""
+
+
+class IdempotencyConflictError(ATMError):
+    """Raised when an idempotency_key is reused with different parameters."""
+
+
+# ---------------------------------------------------------------------------
+# Models & External Protocols
+# ---------------------------------------------------------------------------
+
+
+class ATMState(Enum):
+    IDLE = auto()
+    CARD_INSERTED = auto()
+    AUTHENTICATED = auto()
+    PROCESSING = auto()
+    OUT_OF_SERVICE = auto()
+
+
+@dataclass(frozen=True)
+class Card:
+    card_number: str
+    holder_name: str
+
+    def __post_init__(self) -> None:
+        if not self.card_number or not self.holder_name:
+            raise InvalidInputError("card_number and holder_name must be non-empty")
+
+
+@dataclass(frozen=True)
+class BankResponse:
+    ok: bool
+    bank_tx_id: str | None = None
+    balance_minor: int | None = None
+    reason: str = ""
+
+
+@dataclass(frozen=True)
+class WithdrawalReceipt:
+    tx_id: str
+    card_number: str
+    amount: int
+    notes_dispensed: Mapping[int, int]
+    bank_tx_id: str
+    remaining_balance: int | None
+
+
+@dataclass(frozen=True)
+class DepositReceipt:
+    tx_id: str
+    card_number: str
+    amount: int
+    notes_accepted: Mapping[int, int]
+    bank_tx_id: str
+    new_balance: int | None
+
+
+class BankBackend(Protocol):
+    def verify_pin(self, card_number: str, pin: str) -> bool: ...
+    def get_balance(self, card_number: str) -> int: ...
+    def debit(self, tx_id: str, card_number: str, amount: int) -> BankResponse: ...
+    def credit(self, tx_id: str, card_number: str, amount: int) -> BankResponse: ...
+    def reverse_debit(self, bank_tx_id: str, amount: int) -> bool: ...
+
+
+class HardwareDispenser(Protocol):
+    def dispense(self, notes: Mapping[int, int]) -> None: ...
+
+
+ReceiptPrinter = Callable[[WithdrawalReceipt | DepositReceipt], None]
+PrinterErrorHook = Callable[[Exception], None]
+
+
+# ---------------------------------------------------------------------------
+# Exact-Change Note Planner
+# ---------------------------------------------------------------------------
+
+
+def plan_exact_change(cassettes: Mapping[int, int], amount: int) -> dict[int, int] | None:
+    """
+    Find a note combination summing to `amount` using available `cassettes`.
+    Prefers larger denominations first (minimizing note count) and backtracks
+    when greedy fails (e.g., 600 from {500: 1, 200: 3} -> {200: 3}).
+    """
+    if amount <= 0:
+        return None
+    denoms = sorted((d for d, cnt in cassettes.items() if d > 0 and cnt > 0), reverse=True)
+    if not denoms:
+        return None
+
+    # Suffix maximum sums allow fast pruning when remaining cassettes cannot reach target
+    suffix_max = [0] * (len(denoms) + 1)
+    for i in range(len(denoms) - 1, -1, -1):
+        suffix_max[i] = suffix_max[i + 1] + denoms[i] * cassettes[denoms[i]]
+    if amount > suffix_max[0]:
+        return None
+
+    memo_fail: set[tuple[int, int]] = set()
+    chosen: dict[int, int] = {}
+
+    def backtrack(idx: int, remaining: int) -> bool:
+        if remaining == 0:
+            return True
+        if idx == len(denoms) or remaining > suffix_max[idx]:
+            return False
+        key = (idx, remaining)
+        if key in memo_fail:
+            return False
+
+        denom = denoms[idx]
+        max_take = min(cassettes[denom], remaining // denom)
+        for take in range(max_take, -1, -1):
+            if take > 0:
+                chosen[denom] = take
+            elif denom in chosen:
+                del chosen[denom]
+            if backtrack(idx + 1, remaining - take * denom):
+                return True
+        chosen.pop(denom, None)
+        memo_fail.add(key)
+        return False
+
+    return dict(chosen) if backtrack(0, amount) else None
+
+
+# ---------------------------------------------------------------------------
+# Internal Idempotency Record
+# ---------------------------------------------------------------------------
+
+
+@dataclass
+class _IdemRecord:
+    fingerprint: tuple[object, ...]
+    status: str  # "IN_PROGRESS" | "COMPLETED" | "UNKNOWN"
+    tx_id: str
+    receipt: WithdrawalReceipt | DepositReceipt | None = None
+
+
+# ---------------------------------------------------------------------------
+# ATM Machine Controller
+# ---------------------------------------------------------------------------
+
+
+class ATMMachine:
+    def __init__(
+        self,
+        bank: BankBackend,
+        dispenser: HardwareDispenser,
+        initial_cassettes: Mapping[int, int],
+        max_pin_attempts: int = 3,
+        session_timeout_s: float = 120.0,
+        printer: ReceiptPrinter | None = None,
+        on_printer_error: PrinterErrorHook | None = None,
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
+        if isinstance(max_pin_attempts, bool) or max_pin_attempts <= 0:
+            raise InvalidInputError("max_pin_attempts must be > 0")
+        if isinstance(session_timeout_s, bool) or session_timeout_s <= 0:
+            raise InvalidInputError("session_timeout_s must be > 0")
+        for d, c in initial_cassettes.items():
+            if isinstance(d, bool) or isinstance(c, bool) or d <= 0 or c < 0:
+                raise InvalidInputError(f"invalid cassette entry {d!r}: {c!r}")
+
+        self._bank = bank
+        self._dispenser = dispenser
+        self._cassettes: dict[int, int] = dict(initial_cassettes)
+        self._deposit_bin: dict[int, int] = {}
+        self._max_pin_attempts = max_pin_attempts
+        self._session_timeout_s = session_timeout_s
+        self._printer = printer
+        self._on_printer_error = on_printer_error
+        self._clock = clock
+
+        self._state = ATMState.IDLE
+        self._card: Card | None = None
+        self._failed_pins = 0
+        self._last_activity: float | None = None
+        self._idem: dict[str, _IdemRecord] = {}
+        self._pending_reversals: list[tuple[str, str, int]] = []  # (tx_id, bank_tx_id, amount)
+        self._seq = itertools.count(1)
+        self._lock = threading.Lock()
+
+    @property
+    def state(self) -> ATMState:
+        with self._lock:
+            self._expire_session_if_needed_locked()
+            return self._state
+
+    def cash_inventory(self) -> dict[int, int]:
+        with self._lock:
+            return dict(self._cassettes)
+
+    def total_cash(self) -> int:
+        with self._lock:
+            return sum(d * c for d, c in self._cassettes.items())
+
+    def pending_reversals(self) -> list[tuple[str, str, int]]:
+        with self._lock:
+            return list(self._pending_reversals)
+
+    def _reset_session_locked(self) -> None:
+        self._card = None
+        self._failed_pins = 0
+        self._last_activity = None
+        if self._state is not ATMState.OUT_OF_SERVICE:
+            self._state = ATMState.IDLE
+
+    def _expire_session_if_needed_locked(self) -> bool:
+        if (
+            self._state in (ATMState.CARD_INSERTED, ATMState.AUTHENTICATED)
+            and self._last_activity is not None
+            and (self._clock() - self._last_activity) >= self._session_timeout_s
+        ):
+            self._reset_session_locked()
+            return True
+        return False
+
+    def _print_receipt(self, receipt: WithdrawalReceipt | DepositReceipt) -> None:
+        if self._printer is None:
+            return
+        try:
+            self._printer(receipt)
+        except Exception as exc:
+            if self._on_printer_error is not None:
+                try:
+                    self._on_printer_error(exc)
+                except Exception:
+                    pass
+
+    def insert_card(self, card: Card) -> None:
+        with self._lock:
+            self._expire_session_if_needed_locked()
+            if self._state is not ATMState.IDLE:
+                raise InvalidStateError(f"cannot insert card in state {self._state.name}")
+            self._card = card
+            self._failed_pins = 0
+            self._last_activity = self._clock()
+            self._state = ATMState.CARD_INSERTED
+
+    def eject_card(self) -> Card | None:
+        with self._lock:
+            if self._state is ATMState.PROCESSING:
+                raise InvalidStateError("cannot eject card while transaction is processing")
+            card = self._card
+            self._reset_session_locked()
+            return card
+
+    def reset_after_maintenance(self, refill_cassettes: Mapping[int, int] | None = None) -> None:
+        with self._lock:
+            if self._state is ATMState.PROCESSING:
+                raise InvalidStateError("cannot reset while processing")
+            if refill_cassettes is not None:
+                for d, c in refill_cassettes.items():
+                    if isinstance(d, bool) or isinstance(c, bool) or d <= 0 or c < 0:
+                        raise InvalidInputError(f"invalid cassette entry {d!r}: {c!r}")
+                self._cassettes = dict(refill_cassettes)
+            self._state = ATMState.IDLE
+            self._card = None
+            self._failed_pins = 0
+            self._last_activity = None
+
+    def authenticate(self, pin: str) -> None:
+        if not isinstance(pin, str) or not pin:
+            raise InvalidInputError("pin must be a non-empty string")
+        with self._lock:
+            if self._expire_session_if_needed_locked():
+                raise SessionExpiredError("session expired; card ejected")
+            if self._state is not ATMState.CARD_INSERTED or self._card is None:
+                raise InvalidStateError(f"cannot authenticate in state {self._state.name}")
+            card_num = self._card.card_number
+            self._state = ATMState.PROCESSING
+
+        # Verify PIN against bank strictly outside self._lock
+        try:
+            ok = self._bank.verify_pin(card_num, pin)
+        except Exception as exc:
+            with self._lock:
+                # Bank timeout during PIN check must NOT wedge the ATM in PROCESSING
+                self._state = ATMState.CARD_INSERTED
+                self._last_activity = self._clock()
+            raise BankOutcomeUnknownError(f"PIN verification failed/timed out: {exc}") from exc
+
+        with self._lock:
+            self._last_activity = self._clock()
+            if ok:
+                self._failed_pins = 0
+                self._state = ATMState.AUTHENTICATED
+                return
+            self._failed_pins += 1
+            if self._failed_pins >= self._max_pin_attempts:
+                self._reset_session_locked()
+                raise AuthenticationError("max PIN attempts exceeded; card ejected")
+            self._state = ATMState.CARD_INSERTED
+            raise AuthenticationError(
+                f"invalid PIN ({self._failed_pins}/{self._max_pin_attempts} attempts)"
+            )
+
+    def check_balance(self) -> int:
+        with self._lock:
+            if self._expire_session_if_needed_locked():
+                raise SessionExpiredError("session expired; card ejected")
+            if self._state is not ATMState.AUTHENTICATED or self._card is None:
+                raise InvalidStateError(f"cannot check balance in state {self._state.name}")
+            card_num = self._card.card_number
+            self._state = ATMState.PROCESSING
+
+        try:
+            bal = self._bank.get_balance(card_num)
+        finally:
+            with self._lock:
+                if self._state is ATMState.PROCESSING:
+                    self._state = ATMState.AUTHENTICATED
+                    self._last_activity = self._clock()
+        return bal
+
+    def withdraw(self, amount: int, idempotency_key: str | None = None) -> WithdrawalReceipt:
+        if isinstance(amount, bool) or not isinstance(amount, int) or amount <= 0:
+            raise InvalidInputError("amount must be a positive integer")
+        if idempotency_key is not None and not idempotency_key:
+            raise InvalidInputError("idempotency_key must be non-empty when provided")
+
+        # Phase 1: atomic session check, idempotency check, note plan & cassette reservation
+        with self._lock:
+            if self._expire_session_if_needed_locked():
+                raise SessionExpiredError("session expired; card ejected")
+            if self._state is not ATMState.AUTHENTICATED or self._card is None:
+                raise InvalidStateError(f"cannot withdraw in state {self._state.name}")
+            card_num = self._card.card_number
+            fp: tuple[object, ...] = ("withdraw", card_num, amount)
+
+            if idempotency_key is not None:
+                seen = self._idem.get(idempotency_key)
+                if seen is not None:
+                    if seen.fingerprint != fp:
+                        raise IdempotencyConflictError(
+                            f"idempotency_key '{idempotency_key}' reused with different details"
+                        )
+                    if seen.status == "COMPLETED" and isinstance(seen.receipt, WithdrawalReceipt):
+                        self._last_activity = self._clock()
+                        return seen.receipt
+                    raise BankOutcomeUnknownError(
+                        f"withdrawal '{seen.tx_id}' is {seen.status}; reconcile before retrying"
+                    )
+
+            plan = plan_exact_change(self._cassettes, amount)
+            if plan is None:
+                raise InsufficientATMCashError(f"ATM cannot dispense exact change for {amount}")
+
+            # Reserve planned notes and enter PROCESSING atomically
+            for denom, cnt in plan.items():
+                self._cassettes[denom] -= cnt
+            self._state = ATMState.PROCESSING
+            tx_id = f"atm-w-{next(self._seq)}"
+            if idempotency_key is not None:
+                self._idem[idempotency_key] = _IdemRecord(fp, "IN_PROGRESS", tx_id)
+
+        # Phase 2: debit customer account at bank strictly outside self._lock
+        try:
+            bank_res = self._bank.debit(tx_id, card_num, amount)
+        except Exception as exc:
+            # Ambiguous bank timeout: no physical bills left the dispenser!
+            # Restore cassette counts & return ATM to AUTHENTICATED, but lock idempotency UNKNOWN.
+            with self._lock:
+                for denom, cnt in plan.items():
+                    self._cassettes[denom] += cnt
+                if idempotency_key is not None and idempotency_key in self._idem:
+                    self._idem[idempotency_key].status = "UNKNOWN"
+                self._state = ATMState.AUTHENTICATED
+                self._last_activity = self._clock()
+            raise BankOutcomeUnknownError(
+                f"bank debit outcome unknown for '{tx_id}'; no cash dispensed, reconcile before retry"
+            ) from exc
+
+        if not bank_res.ok:
+            with self._lock:
+                for denom, cnt in plan.items():
+                    self._cassettes[denom] += cnt
+                if idempotency_key is not None and idempotency_key in self._idem:
+                    del self._idem[idempotency_key]
+                self._state = ATMState.AUTHENTICATED
+                self._last_activity = self._clock()
+            raise BankDeclinedError(bank_res.reason or "bank declined withdrawal")
+
+        if not bank_res.bank_tx_id:
+            with self._lock:
+                for denom, cnt in plan.items():
+                    self._cassettes[denom] += cnt
+                if idempotency_key is not None and idempotency_key in self._idem:
+                    self._idem[idempotency_key].status = "UNKNOWN"
+                self._state = ATMState.AUTHENTICATED
+                self._last_activity = self._clock()
+            raise BankOutcomeUnknownError(f"malformed bank debit response for '{tx_id}'")
+
+        # Phase 3: physically dispense reserved notes strictly outside self._lock
+        try:
+            self._dispenser.dispense(dict(plan))
+        except Exception as exc:
+            # Hardware jam! Attempt compensating debit reversal outside lock.
+            reversed_ok = False
+            try:
+                reversed_ok = bool(self._bank.reverse_debit(bank_res.bank_tx_id, amount))
+            except Exception:
+                reversed_ok = False
+
+            with self._lock:
+                # Physical state of jammed bills requires technician inspection -> OUT_OF_SERVICE
+                if not reversed_ok:
+                    self._pending_reversals.append((tx_id, bank_res.bank_tx_id, amount))
+                if idempotency_key is not None and idempotency_key in self._idem:
+                    if reversed_ok:
+                        del self._idem[idempotency_key]
+                    else:
+                        self._idem[idempotency_key].status = "UNKNOWN"
+                self._state = ATMState.OUT_OF_SERVICE
+                self._card = None
+                self._last_activity = None
+            raise DispenserHardwareError(
+                f"dispenser jammed for '{tx_id}' (reversal={'ok' if reversed_ok else 'PENDING'})"
+            ) from exc
+
+        receipt = WithdrawalReceipt(
+            tx_id=tx_id,
+            card_number=card_num,
+            amount=amount,
+            notes_dispensed=dict(plan),
+            bank_tx_id=bank_res.bank_tx_id,
+            remaining_balance=bank_res.balance_minor,
+        )
+        with self._lock:
+            if idempotency_key is not None and idempotency_key in self._idem:
+                self._idem[idempotency_key].status = "COMPLETED"
+                self._idem[idempotency_key].receipt = receipt
+            self._state = ATMState.AUTHENTICATED
+            self._last_activity = self._clock()
+
+        # Receipt printer runs outside lock and is fully fault-isolated
+        self._print_receipt(receipt)
+        return receipt
+
+    def deposit_cash(
+        self,
+        notes: Mapping[int, int],
+        idempotency_key: str | None = None,
+    ) -> DepositReceipt:
+        if not notes:
+            raise InvalidInputError("deposit notes must be non-empty")
+        for d, c in notes.items():
+            if isinstance(d, bool) or isinstance(c, bool) or d <= 0 or c <= 0:
+                raise InvalidInputError(f"invalid deposit note entry {d!r}: {c!r}")
+        if idempotency_key is not None and not idempotency_key:
+            raise InvalidInputError("idempotency_key must be non-empty when provided")
+
+        amount = sum(d * c for d, c in notes.items())
+        sorted_notes = tuple(sorted(notes.items()))
+
+        with self._lock:
+            if self._expire_session_if_needed_locked():
+                raise SessionExpiredError("session expired; card ejected")
+            if self._state is not ATMState.AUTHENTICATED or self._card is None:
+                raise InvalidStateError(f"cannot deposit in state {self._state.name}")
+            card_num = self._card.card_number
+            fp: tuple[object, ...] = ("deposit", card_num, sorted_notes)
+
+            if idempotency_key is not None:
+                seen = self._idem.get(idempotency_key)
+                if seen is not None:
+                    if seen.fingerprint != fp:
+                        raise IdempotencyConflictError(
+                            f"idempotency_key '{idempotency_key}' reused with different details"
+                        )
+                    if seen.status == "COMPLETED" and isinstance(seen.receipt, DepositReceipt):
+                        self._last_activity = self._clock()
+                        return seen.receipt
+                    raise BankOutcomeUnknownError(
+                        f"deposit '{seen.tx_id}' is {seen.status}; reconcile before retrying"
+                    )
+
+            self._state = ATMState.PROCESSING
+            tx_id = f"atm-d-{next(self._seq)}"
+            if idempotency_key is not None:
+                self._idem[idempotency_key] = _IdemRecord(fp, "IN_PROGRESS", tx_id)
+
+        try:
+            bank_res = self._bank.credit(tx_id, card_num, amount)
+        except Exception as exc:
+            with self._lock:
+                for d, c in notes.items():
+                    self._deposit_bin[d] = self._deposit_bin.get(d, 0) + c
+                if idempotency_key is not None and idempotency_key in self._idem:
+                    self._idem[idempotency_key].status = "UNKNOWN"
+                self._state = ATMState.AUTHENTICATED
+                self._last_activity = self._clock()
+            raise BankOutcomeUnknownError(
+                f"bank credit outcome unknown for '{tx_id}'; cash held in deposit bin for reconciliation"
+            ) from exc
+
+        if not bank_res.ok:
+            with self._lock:
+                if idempotency_key is not None and idempotency_key in self._idem:
+                    del self._idem[idempotency_key]
+                self._state = ATMState.AUTHENTICATED
+                self._last_activity = self._clock()
+            raise BankDeclinedError(bank_res.reason or "bank declined deposit")
+
+        if not bank_res.bank_tx_id:
+            with self._lock:
+                for d, c in notes.items():
+                    self._deposit_bin[d] = self._deposit_bin.get(d, 0) + c
+                if idempotency_key is not None and idempotency_key in self._idem:
+                    self._idem[idempotency_key].status = "UNKNOWN"
+                self._state = ATMState.AUTHENTICATED
+                self._last_activity = self._clock()
+            raise BankOutcomeUnknownError(f"malformed bank credit response for '{tx_id}'")
+
+        receipt = DepositReceipt(
+            tx_id=tx_id,
+            card_number=card_num,
+            amount=amount,
+            notes_accepted=dict(notes),
+            bank_tx_id=bank_res.bank_tx_id,
+            new_balance=bank_res.balance_minor,
+        )
+        with self._lock:
+            for d, c in notes.items():
+                self._deposit_bin[d] = self._deposit_bin.get(d, 0) + c
+            if idempotency_key is not None and idempotency_key in self._idem:
+                self._idem[idempotency_key].status = "COMPLETED"
+                self._idem[idempotency_key].receipt = receipt
+            self._state = ATMState.AUTHENTICATED
+            self._last_activity = self._clock()
+
+        self._print_receipt(receipt)
+        return receipt
+
+
+# ---------------------------------------------------------------------------
+# Verification Suite
+# ---------------------------------------------------------------------------
+
+
+if __name__ == "__main__":
+    def rejects(error: type[Exception], action: Callable[[], object]) -> None:
+        try:
+            action()
+        except error:
+            return
+        raise AssertionError(f"expected {error.__name__}")
+
+    class FakeBank:
+        def __init__(self, atm_ref: list[ATMMachine]) -> None:
+            self.pins = {"4111": "1234", "5222": "0000"}
+            self.balances = {"4111": 5_000, "5222": 2_000}
+            self.debit_mode = "ok"
+            self.reverse_ok = True
+            self.debits: list[tuple[str, int]] = []
+            self.reversals: list[tuple[str, int]] = []
+            self._atm_ref = atm_ref
+            self._seq = itertools.count(1)
+
+        def _assert_unlocked(self) -> None:
+            if self._atm_ref:
+                assert not self._atm_ref[0]._lock.locked(), "bank backend must run outside ATM lock"
+
+        def verify_pin(self, card_number: str, pin: str) -> bool:
+            self._assert_unlocked()
+            return self.pins.get(card_number) == pin
+
+        def get_balance(self, card_number: str) -> int:
+            self._assert_unlocked()
+            return self.balances[card_number]
+
+        def debit(self, tx_id: str, card_number: str, amount: int) -> BankResponse:
+            self._assert_unlocked()
+            if self.debit_mode == "timeout":
+                raise TimeoutError("ISO-8583 switch timed out")
+            if self.balances[card_number] < amount:
+                return BankResponse(ok=False, reason="insufficient funds")
+            self.balances[card_number] -= amount
+            self.debits.append((tx_id, amount))
+            return BankResponse(ok=True, bank_tx_id=f"bk-{next(self._seq)}", balance_minor=self.balances[card_number])
+
+        def credit(self, tx_id: str, card_number: str, amount: int) -> BankResponse:
+            self._assert_unlocked()
+            self.balances[card_number] += amount
+            return BankResponse(ok=True, bank_tx_id=f"bk-{next(self._seq)}", balance_minor=self.balances[card_number])
+
+        def reverse_debit(self, bank_tx_id: str, amount: int) -> bool:
+            self._assert_unlocked()
+            if not self.reverse_ok:
+                raise TimeoutError("reversal endpoint timed out")
+            self.reversals.append((bank_tx_id, amount))
+            self.balances["4111"] += amount
+            return True
+
+    class FakeDispenser:
+        def __init__(self, atm_ref: list[ATMMachine]) -> None:
+            self.should_jam = False
+            self.dispensed: list[dict[int, int]] = []
+            self._atm_ref = atm_ref
+
+        def dispense(self, notes: Mapping[int, int]) -> None:
+            if self._atm_ref:
+                assert not self._atm_ref[0]._lock.locked(), "hardware dispenser must run outside lock"
+            if self.should_jam:
+                raise RuntimeError("bill picker jammed")
+            self.dispensed.append(dict(notes))
+
+    now = [0.0]
+    atm_ref: list[ATMMachine] = []
+    bank = FakeBank(atm_ref)
+    dispenser = FakeDispenser(atm_ref)
+    printer_errors: list[Exception] = []
+
+    def broken_printer(_rec: WithdrawalReceipt | DepositReceipt) -> None:
+        assert not atm._lock.locked(), "printer must run outside lock"
+        raise RuntimeError("out of receipt paper")
+
+    atm = ATMMachine(
+        bank=bank,
+        dispenser=dispenser,
+        initial_cassettes={500: 1, 200: 3, 100: 0},  # total 1,100; non-greedy trap for 600!
+        max_pin_attempts=3,
+        session_timeout_s=60.0,
+        printer=broken_printer,
+        on_printer_error=lambda e: printer_errors.append(e),
+        clock=lambda: now[0],
+    )
+    atm_ref.append(atm)
+    card1 = Card("4111", "Asha")
+    card2 = Card("5222", "Ravi")
+
+    print("=== 1. Non-greedy exact change (600 from {500:1, 200:3}), idempotency, & printer isolation ===")
+    atm.insert_card(card1)
+    atm.authenticate("1234")
+    r1 = atm.withdraw(600, idempotency_key="w-1")
+    assert r1.notes_dispensed == {200: 3}
+    assert atm.cash_inventory() == {500: 1, 200: 0, 100: 0}
+    assert bank.balances["4111"] == 4_400
+    assert len(printer_errors) == 1  # out-of-paper printer did not fail withdrawal!
+
+    # Retrying exact same idempotency_key returns original receipt without double-dispensing/debiting
+    assert atm.withdraw(600, idempotency_key="w-1") == r1
+    assert len(bank.debits) == 1 and len(dispenser.dispensed) == 1
+    rejects(IdempotencyConflictError, lambda: atm.withdraw(500, idempotency_key="w-1"))
+
+    print("=== 2. Bank timeout does NOT dispense cash, blocks blind retry, & does NOT wedge ATM ===")
+    bank.debit_mode = "timeout"
+    rejects(BankOutcomeUnknownError, lambda: atm.withdraw(500, idempotency_key="w-timeout"))
+    assert atm.state is ATMState.AUTHENTICATED  # ATM is NOT stuck in PROCESSING
+    assert atm.cash_inventory() == {500: 1, 200: 0, 100: 0}  # un-dispensed 500 note restored
+    assert len(dispenser.dispensed) == 1  # zero cash dispensed on timeout
+    # Blind retry with same key is blocked
+    rejects(BankOutcomeUnknownError, lambda: atm.withdraw(500, idempotency_key="w-timeout"))
+    # Subsequent valid transaction works cleanly once bank recovers
+    bank.debit_mode = "ok"
+    r2 = atm.withdraw(500, idempotency_key="w-fresh")
+    assert r2.notes_dispensed == {500: 1} and atm.total_cash() == 0
+
+    print("=== 3. Session timeout auto-ejects card & wrong PIN lockout returns to IDLE ===")
+    now[0] += 60.0
+    rejects(SessionExpiredError, lambda: atm.check_balance())
+    assert atm.state is ATMState.IDLE
+
+    atm.insert_card(card2)
+    rejects(AuthenticationError, lambda: atm.authenticate("9999"))
+    rejects(AuthenticationError, lambda: atm.authenticate("8888"))
+    rejects(AuthenticationError, lambda: atm.authenticate("7777"))  # 3rd failure ejects card
+    assert atm.state is ATMState.IDLE
+
+    print("=== 4. Hardware dispenser jam triggers debit reversal & OUT_OF_SERVICE, then resets cleanly ===")
+    atm.reset_after_maintenance({500: 2})
+    atm.insert_card(card1)
+    atm.authenticate("1234")
+    bal_before = bank.balances["4111"]
+    dispenser.should_jam = True
+    rejects(DispenserHardwareError, lambda: atm.withdraw(500, idempotency_key="w-jam"))
+    assert atm.state is ATMState.OUT_OF_SERVICE
+    assert bank.balances["4111"] == bal_before  # automatic debit reversal succeeded
+    assert len(bank.reversals) == 1
+    rejects(InvalidStateError, lambda: atm.insert_card(card2))
+    # Technician clears jam and refills -> ATM works again, including idempotent deposit
+    dispenser.should_jam = False
+    atm.reset_after_maintenance({500: 2})
+    atm.insert_card(card2)
+    atm.authenticate("0000")
+    assert atm.withdraw(500, idempotency_key="w-after-reset").notes_dispensed == {500: 1}
+    d1 = atm.deposit_cash({500: 1, 200: 2}, idempotency_key="d-1")
+    assert atm.deposit_cash({500: 1, 200: 2}, idempotency_key="d-1") == d1
+    assert atm.check_balance() == 2_400
+
+    # Dispenser jam when reversal ALSO times out records pending_reversals
+    atm.eject_card()
+    atm.reset_after_maintenance({500: 2})
+    atm.insert_card(card1)
+    atm.authenticate("1234")
+    dispenser.should_jam = True
+    bank.reverse_ok = False
+    rejects(DispenserHardwareError, lambda: atm.withdraw(500, idempotency_key="w-jam-2"))
+    assert len(atm.pending_reversals()) == 1
+    dispenser.should_jam = False
+    bank.reverse_ok = True
+
+    print("=== 5. Concurrent withdraw attempts on same session: only one enters PROCESSING ===")
+    atm.reset_after_maintenance({500: 5})
+    atm.insert_card(card1)
+    atm.authenticate("1234")
+    orig_debit = bank.debit
+
+    def slow_debit(tx_id: str, card_number: str, amount: int) -> BankResponse:
+        time.sleep(0.02)
+        return orig_debit(tx_id, card_number, amount)
+
+    bank.debit = slow_debit  # type: ignore[method-assign]
+    barrier = threading.Barrier(10)
+    ok_count = [0]
+    c_lock = threading.Lock()
+
+    def race(i: int) -> None:
+        barrier.wait()
+        try:
+            atm.withdraw(500, idempotency_key=f"conc-{i}")
+            with c_lock:
+                ok_count[0] += 1
+        except InvalidStateError:
+            pass
+
+    threads = [threading.Thread(target=race, args=(i,)) for i in range(10)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert ok_count[0] == 1 and atm.state is ATMState.AUTHENTICATED
+
+    print("ATM Machine verified!")
