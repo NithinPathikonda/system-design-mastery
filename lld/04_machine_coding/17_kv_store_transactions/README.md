@@ -38,6 +38,7 @@
 - Write skew (two transactions read disjointly written keys that share a read invariant): allowed under `SNAPSHOT`, rejected under `SERIALIZABLE`.
 - Transaction timeout raises `TransactionTimeoutError` and leaves the store healthy for subsequent transactions.
 - Retrying `commit(idempotency_key=...)` with the same key and write-set returns the original `CommitResult`; reusing the key with different writes raises `IdempotencyConflictError`.
+- `run_in_tx` with an idempotency key also needs a `request` description, because a function cannot be compared: same key and request returns the first result, another request raises `IdempotencyConflictError`.
 - Expired TTL key becomes invisible to reads and can be overwritten cleanly.
 - Mutating a list/dict passed into `set()` or returned by `get()` does not mutate the store.
 

@@ -292,7 +292,7 @@ class TransactionalKVStore:
         # idempotency_key -> (write_fingerprint, CommitResult)
         self._idempotency: dict[str, tuple[str, CommitResult]] = {}
         self._listeners: list[CommitListener] = []
-        self._run_outputs: dict[str, tuple[Any, CommitResult]] = {}
+        self._run_outputs: dict[str, tuple[str, Any, CommitResult]] = {}
 
     def add_commit_listener(self, listener: CommitListener) -> None:
         with self._lock:
@@ -349,24 +349,30 @@ class TransactionalKVStore:
         isolation: IsolationLevel = IsolationLevel.SNAPSHOT,
         timeout_s: float | None = None,
         idempotency_key: str | None = None,
+        request: str | None = None,
     ) -> tuple[T, CommitResult]:
         """Run user callback outside store lock, commit on success, roll back on error."""
+        if idempotency_key is not None and not request:
+            # fn cannot be compared, so the caller must say what the request was.
+            raise InvalidKeyError("request is required with idempotency_key in run_in_tx")
         if idempotency_key is not None:
-            with self._lock:
-                done = self._run_outputs.get(idempotency_key)
+            done = self._lookup_run(idempotency_key, request)
             if done is not None:
-                return (copy.deepcopy(done[0]), done[1])
+                return done
         tx = self.begin(isolation=isolation, timeout_s=timeout_s)
         try:
             output = fn(tx)
             commit_res = tx.commit(idempotency_key=idempotency_key)
             assert commit_res is not None
             if idempotency_key is not None:
+                assert request is not None
                 with self._lock:
-                    saved = self._run_outputs.setdefault(
-                        idempotency_key, (copy.deepcopy(output), commit_res)
+                    self._run_outputs.setdefault(
+                        idempotency_key, (request, copy.deepcopy(output), commit_res)
                     )
-                return (copy.deepcopy(saved[0]), saved[1])
+                saved = self._lookup_run(idempotency_key, request)
+                assert saved is not None
+                return saved
             return (output, commit_res)
         except Exception as exc:
             if tx.state is TxState.ACTIVE:
@@ -374,12 +380,20 @@ class TransactionalKVStore:
             if idempotency_key is not None and isinstance(
                 exc, (IdempotencyConflictError, WriteConflictError)
             ):
-                # A concurrent call with the same key may have won.
-                with self._lock:
-                    done = self._run_outputs.get(idempotency_key)
+                # A concurrent call for the same request may have won.
+                done = self._lookup_run(idempotency_key, request)
                 if done is not None:
-                    return (copy.deepcopy(done[0]), done[1])
+                    return done
             raise
+
+    def _lookup_run(self, key: str, request: str | None) -> tuple[Any, CommitResult] | None:
+        with self._lock:
+            done = self._run_outputs.get(key)
+        if done is None:
+            return None
+        if done[0] != request:
+            raise IdempotencyConflictError(f"idempotency_key '{key}' reused for another request")
+        return (copy.deepcopy(done[1]), done[2])
 
     def _lookup_idempotent_commit(
         self,
@@ -479,9 +493,14 @@ def _check_review_fixes() -> None:
         tx.set("n", value)
         return value
 
-    first = store.run_in_tx(increment, idempotency_key="k")
-    assert store.run_in_tx(increment, idempotency_key="k") == first
+    first = store.run_in_tx(increment, idempotency_key="k", request="add-1")
+    assert store.run_in_tx(increment, idempotency_key="k", request="add-1") == first
     assert store.get("n") == 1
+    try:
+        store.run_in_tx(increment, idempotency_key="k", request="something-else")
+        raise AssertionError("a reused key must not return another request's result")
+    except IdempotencyConflictError:
+        pass
 
 
 if __name__ == "__main__":

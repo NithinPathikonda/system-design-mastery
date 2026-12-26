@@ -182,6 +182,16 @@ Each case study contains an architectural blueprint (`design.md`) with capacity 
 | **08** | Collaborative Docs (Google Docs) | Multi-editor real-time sync | Operational Transformation vs CRDT, vector clocks, snapshots | [design.md](./hld/03_case_studies/08_google_docs/design.md) |
 | **09** | Distributed Web Crawler | 1B pages/month | URL Frontier politeness queues, Bloom filter & SimHash deduplication | [design.md](./hld/03_case_studies/09_web_crawler/design.md) |
 | **10** | Distributed Metrics (Datadog) | 10M metrics/sec | Time-Series DB, Gorilla delta-of-delta compression, rollups | [design.md](./hld/03_case_studies/10_monitoring_datadog/design.md) |
+| **11** | News Feed Timeline | 100M daily users | Hybrid fan-out, celebrity problem | [design.md](./hld/03_case_studies/11_news_feed/design.md) |
+| **12** | Search Autocomplete | ~70k QPS peak | Precomputed top-K trie, snapshots | [design.md](./hld/03_case_studies/12_typeahead/design.md) |
+| **13** | Notification System | 75M per day | Priority queues, deduplication, failover | [design.md](./hld/03_case_studies/13_notification_system/design.md) |
+| **14** | Distributed Key-Value Store | 100 TB | Consistent hashing, quorum, LSM tree | [design.md](./hld/03_case_studies/14_key_value_store/design.md) |
+| **15** | File Storage and Sync | 50M daily users | Chunking, sync journal, conflicts | [design.md](./hld/03_case_studies/15_file_storage_dropbox/design.md) |
+| **16** | Distributed Job Scheduler | 100M runs per day | Sharded due scans, leases, fencing | [design.md](./hld/03_case_studies/16_job_scheduler/design.md) |
+| **17** | Nearby Places (Proximity) | ~17k QPS peak | Geohash, neighbours, caching | [design.md](./hld/03_case_studies/17_proximity_service/design.md) |
+| **18** | Ad Click Aggregation | 1B clicks per day | Event time, dedup, reconciliation | [design.md](./hld/03_case_studies/18_ad_click_aggregation/design.md) |
+| **19** | Gaming Leaderboard | 10M daily users | Sorted sets, tie-breaking | [design.md](./hld/03_case_studies/19_leaderboard/design.md) |
+| **20** | Stock Exchange Matching | 500k orders/s peak | Deterministic matching, replication | [design.md](./hld/03_case_studies/20_stock_exchange/design.md) |
 
 ---
 

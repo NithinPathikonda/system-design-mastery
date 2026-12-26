@@ -242,7 +242,8 @@ class ATMMachine:
         self._idem: dict[str, _IdemRecord] = {}
         self._pending_reversals: list[tuple[str, str, int]] = []  # (tx_id, bank_tx_id, amount)
         self._unknown_debits: dict[str, tuple[int, str | None]] = {}
-        self._unknown_credits: dict[str, tuple[str, int, str | None]] = {}
+        self._unknown_credits: dict[str, tuple[str, int, str | None, dict[int, int]]] = {}
+        self._refunds_owed: list[tuple[str, int]] = []  # cash taken, bank refused credit
         self._pin_failures: dict[str, int] = {}
         self._seq = itertools.count(1)
         self._lock = threading.Lock()
@@ -417,24 +418,63 @@ class ATMMachine:
             elif key is not None:
                 self._idem.pop(key, None)
 
-    def retry_credit(self, tx_id: str) -> None:
+    def unknown_credits(self) -> list[str]:
+        with self._lock:
+            return list(self._unknown_credits)
+
+    def refunds_owed(self) -> list[tuple[str, int]]:
+        with self._lock:
+            return list(self._refunds_owed)
+
+    def retry_credit(self, tx_id: str) -> DepositReceipt:
         """The cash is in the deposit bin. The bank must treat tx_id as idempotent."""
         with self._lock:
             pending = self._unknown_credits.pop(tx_id, None)
         if pending is None:
             raise InvalidStateError(f"credit '{tx_id}' is not pending reconciliation")
-        card_num, amount, key = pending
+        card_num, amount, key, notes = pending
         try:
             result = self._bank.credit(tx_id, card_num, amount)
-            if not result.ok or not result.bank_tx_id:
+            if result.ok and not result.bank_tx_id:
                 raise BankOutcomeUnknownError(f"credit '{tx_id}' still unresolved")
         except Exception:
             with self._lock:
                 self._unknown_credits[tx_id] = pending
             raise
+        if not result.ok:
+            with self._lock:
+                self._refunds_owed.append((tx_id, amount))  # key stays blocked
+            raise BankDeclinedError(result.reason or "bank refused the credit")
+        assert result.bank_tx_id is not None
+        receipt = DepositReceipt(
+            tx_id=tx_id, card_number=card_num, amount=amount, notes_accepted=dict(notes),
+            bank_tx_id=result.bank_tx_id, new_balance=result.balance_minor,
+        )
         with self._lock:
-            if key is not None:
-                self._idem.pop(key, None)
+            if key is not None and key in self._idem:
+                # Keep the key: the caller's retry must get this receipt, not credit again.
+                self._idem[key].status = "COMPLETED"
+                self._idem[key].receipt = receipt
+        return receipt
+
+    def retry_reversal(self, tx_id: str) -> bool:
+        """Try again to reverse a debit for which no cash came out."""
+        with self._lock:
+            entry = next((e for e in self._pending_reversals if e[0] == tx_id), None)
+            if entry is None:
+                raise InvalidStateError(f"'{tx_id}' has no pending reversal")
+            self._pending_reversals.remove(entry)
+        try:
+            reversed_ok = bool(self._bank.reverse_debit(entry[1], entry[2]))
+        except Exception:
+            reversed_ok = False
+        with self._lock:
+            if not reversed_ok:
+                self._pending_reversals.append(entry)
+            else:
+                for key in [k for k, r in self._idem.items() if r.tx_id == tx_id]:
+                    del self._idem[key]
+        return reversed_ok
 
     def withdraw(self, amount: int, idempotency_key: str | None = None) -> WithdrawalReceipt:
         if isinstance(amount, bool) or not isinstance(amount, int) or amount <= 0:
@@ -611,7 +651,7 @@ class ATMMachine:
             with self._lock:
                 for d, c in notes.items():
                     self._deposit_bin[d] = self._deposit_bin.get(d, 0) + c
-                self._unknown_credits[tx_id] = (card_num, amount, idempotency_key)
+                self._unknown_credits[tx_id] = (card_num, amount, idempotency_key, dict(notes))
                 if idempotency_key is not None and idempotency_key in self._idem:
                     self._idem[idempotency_key].status = "UNKNOWN"
                 self._state = ATMState.AUTHENTICATED
@@ -632,7 +672,7 @@ class ATMMachine:
             with self._lock:
                 for d, c in notes.items():
                     self._deposit_bin[d] = self._deposit_bin.get(d, 0) + c
-                self._unknown_credits[tx_id] = (card_num, amount, idempotency_key)
+                self._unknown_credits[tx_id] = (card_num, amount, idempotency_key, dict(notes))
                 if idempotency_key is not None and idempotency_key in self._idem:
                     self._idem[idempotency_key].status = "UNKNOWN"
                 self._state = ATMState.AUTHENTICATED
@@ -718,6 +758,45 @@ def _check_review_fixes() -> None:
         raise AssertionError("card must stay blocked")
     except AuthenticationError:
         pass
+
+    class CreditBank(Bank):
+        def __init__(self) -> None:
+            super().__init__()
+            self.credits: list[str] = []
+            self.down = True
+            self.reverse_up = False
+
+        def credit(self, tx_id: str, card_number: str, amount: int) -> BankResponse:
+            if self.down:
+                raise TimeoutError("no answer")
+            self.credits.append(tx_id)
+            return BankResponse(ok=True, bank_tx_id="c1")
+
+        def reverse_debit(self, bank_tx_id: str, amount: int) -> bool:
+            return self.reverse_up
+
+    bank2 = CreditBank()
+    atm2 = ATMMachine(bank2, Dispenser(), {100: 5})
+    atm2.insert_card(Card("5", "m"))
+    atm2.authenticate("1")
+    try:
+        atm2.deposit_cash({500: 1}, idempotency_key="dep")
+    except BankOutcomeUnknownError:
+        pass
+    bank2.down = False
+    (credit_tx,) = atm2.unknown_credits()
+    atm2.retry_credit(credit_tx)
+    assert atm2.deposit_cash({500: 1}, idempotency_key="dep").tx_id == credit_tx
+    assert bank2.credits == [credit_tx]
+
+    try:
+        atm2.withdraw(100, idempotency_key="wd")
+    except BankOutcomeUnknownError:
+        pass
+    (debit_tx,) = atm2.unknown_debits()
+    atm2.reconcile_debit(debit_tx, "bank-9")  # reversal fails
+    bank2.reverse_up = True
+    assert atm2.retry_reversal(debit_tx) and not atm2.pending_reversals()
 
 
 if __name__ == "__main__":

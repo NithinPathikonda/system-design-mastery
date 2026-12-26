@@ -37,6 +37,8 @@
 - 3 wrong PINs block the card, even if it is ejected and re-inserted between tries (a real bank enforces this centrally).
 - A timed-out debit is listed in `unknown_debits()`; `reconcile_debit()` reverses it if the bank did charge, since no cash left the machine.
 - Hardware dispenser jam triggers `BankBackend.reverse_debit()` and moves ATM to `OUT_OF_SERVICE` until `reset_after_maintenance()`.
+- A timed-out deposit is settled with `retry_credit()`; the caller's retry then returns the same receipt instead of crediting twice.
+- A failed reversal stays in `pending_reversals()` until `retry_reversal()` succeeds.
 - Receipt printer raising `RuntimeError("paper jam")` does NOT fail the withdrawal or reverse the debit.
 - Concurrent withdrawal attempts on the same authenticated session: atomic `PROCESSING` transition prevents overlapping transactions.
 
