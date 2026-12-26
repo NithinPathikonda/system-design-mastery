@@ -24,7 +24,7 @@ Start with **[AI/ML Design Fundamentals](./hld/00_fundamentals/README.md)** ✅
 | 02 | Dynamic Batching Server | Condition variables, backpressure | [README](./lld/02_inference_batcher/README.md) | ✅ [solution.py](./lld/02_inference_batcher/solution.py) |
 | 03 | LLM Gateway | Circuit breaker, budgets, fallback | [README](./lld/03_llm_gateway/README.md) | ✅ [solution.py](./lld/03_llm_gateway/solution.py) |
 | 04 | Feature Store | Point-in-time joins, no skew | [README](./lld/04_feature_store/README.md) | ✅ [solution.py](./lld/04_feature_store/solution.py) |
-| 05 | Agent Tool Executor | Tool registry, limits, approvals | [README](./lld/05_agent_executor/README.md) | 📝 |
+| 05 | Agent Tool Executor | Tool registry, limits, approvals | [README](./lld/05_agent_executor/README.md) | ✅ [solution.py](./lld/05_agent_executor/solution.py) |
 | 06 | Model Registry & Canary | Lifecycle, stable traffic split | [README](./lld/06_model_registry/README.md) | 📝 |
 | 07 | ML Pipeline DAG Runner | Parallel steps, caching | [README](./lld/07_ml_pipeline_dag/README.md) | 📝 |
 | 08 | LLM Eval Harness | Scorers, regression gate | [README](./lld/08_llm_eval_harness/README.md) | 📝 |
