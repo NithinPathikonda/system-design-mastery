@@ -29,13 +29,14 @@
 ```sql
 -- Sharded by namespace_id (each user's root or shared folder is one namespace)
 files(namespace_id BIGINT, file_id UUID, path TEXT, current_rev BIGINT, deleted BOOL,
-      updated_at TIMESTAMPTZ, PRIMARY KEY (namespace_id, file_id),
-      UNIQUE (namespace_id, path))
+      updated_at TIMESTAMPTZ, PRIMARY KEY (namespace_id, file_id))
+CREATE UNIQUE INDEX files_live_path ON files (namespace_id, path) WHERE NOT deleted;
 file_revisions(namespace_id BIGINT, file_id UUID, rev BIGINT, chunk_hashes JSONB,
                size_bytes BIGINT, idem_key TEXT, created_by BIGINT, created_at TIMESTAMPTZ,
                PRIMARY KEY (namespace_id, file_id, rev),
                UNIQUE (namespace_id, created_by, idem_key))
-sync_journal(namespace_id BIGINT, seq BIGSERIAL, file_id UUID, rev BIGINT,
+namespaces(namespace_id BIGINT PK, last_seq BIGINT)
+sync_journal(namespace_id BIGINT, seq BIGINT, file_id UUID, rev BIGINT,
              created_at TIMESTAMPTZ, PRIMARY KEY (namespace_id, seq))
 -- Content-addressed block store index (scoped per tenant or encrypted with convergent keys)
 chunks(tenant_id BIGINT, sha256 BYTEA, object_key TEXT, size_bytes INT, ref_count BIGINT,
@@ -78,7 +79,7 @@ WHERE namespace_id = :ns AND file_id = :fid AND current_rev = :parent_rev;
 If 0 rows match (another device committed `rev 5` while this laptop edited `rev 4` offline), the server returns `409 Conflict` without overwriting `rev 5`. The client saves its local version as a sibling conflicted copy (`report (Alice's conflicted copy).docx`) and syncs `rev 5`, guaranteeing **zero silent data loss**.
 
 ### Real-time multi-device sync via durable `sync_journal`
-Never rely on push notifications alone to deliver changes (notifications can be dropped when a device sleeps). Every metadata commit appends a monotonically increasing `seq` to `sync_journal` in the **same transaction** as `files` and `file_revisions`. `Notification Servers` send only a lightweight wake signal (`namespace_id has seq > X`); the client then calls `GET /v1/sync/delta?cursor=last_seq` to catch up reliably even after being offline for weeks.
+Never rely on push notifications alone to deliver changes (notifications can be dropped when a device sleeps). Every metadata commit appends to `sync_journal` in the **same transaction** as `files` and `file_revisions`. `seq` comes from `UPDATE namespaces SET last_seq = last_seq + 1 ... RETURNING last_seq`. A database sequence is not safe here: numbers are handed out before commit, so `6` can become visible before `5`, and a client whose cursor passed `6` never sees `5`. The row lock makes commits in one namespace happen in `seq` order. `Notification Servers` send only a lightweight wake signal (`namespace_id has seq > X`); the client then calls `GET /v1/sync/delta?cursor=last_seq` to catch up reliably even after being offline for weeks.
 
 ### Safe chunk garbage collection
 Because revisions and copies share chunks, deleting a file must never delete its object-storage blocks immediately. Soft-delete the file (`deleted = true`), retain revisions for the recovery window (e.g., *30 days*), and run a mark-and-sweep GC (or delayed tombstones checked against live `file_revisions` + in-flight upload sessions with a grace window) so a concurrently committing upload can never reference a freshly deleted chunk.

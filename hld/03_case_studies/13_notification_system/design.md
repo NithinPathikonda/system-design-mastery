@@ -73,6 +73,7 @@ Never put OTP SMS and a 5-million-user promo blast in the same queue. Partition 
 ### Idempotent ingestion and safe provider retries
 - **Ingestion**: `Notification API` writes `notifications`, per-channel `deliveries` rows (`status = 'QUEUED'`), and `outbox` in one ACID transaction with `UNIQUE (tenant_id, idem_key)`. Retries return `202 {notification_id}` without creating a second job, and the transactional outbox eliminates DB-vs-Kafka dual writes.
 - **Provider send**: before calling an external vendor, the worker atomically transitions `deliveries` from `QUEUED` to `SENDING` (`WHERE delivery_id = :id AND status IN ('QUEUED', 'RETRYABLE')`) and passes `delivery_id` as the vendor's idempotency/dedup key where supported. If the vendor HTTP call **times out** (ambiguous outcome), mark `status = 'UNKNOWN'`: for `CRITICAL` OTPs, policy may allow one fallback send on a secondary provider; for `MARKETING`/non-idempotent SMS, hold for webhook/status reconciliation rather than spamming users.
+- **Stuck sends**: a worker can die after claiming a row. Store `claimed_at`; a sweeper moves rows left in `SENDING` too long to `UNKNOWN` and applies the same rule, otherwise they are never retried or reported.
 
 ### User preferences, quiet hours, and frequency caps
 Before sending, workers check `user_preferences` (cached in Redis with write-through invalidation):
@@ -88,7 +89,7 @@ Wrap each vendor adapter in a **circuit breaker** tracking error rate, timeout r
 | :--- | :--- |
 | Primary SMS/Email vendor outage | Circuit breaker opens; workers route to warm secondary vendor; non-critical traffic throttles if secondary nears quota |
 | Marketing burst of 10M notifications | Isolated in `marketing` topics and worker pools; `critical` OTP lane stays < 5 s P99 |
-| Worker crashes after provider call before DB update | Re-queued message checks `deliveries` status and vendor idempotency key; webhook reconciles final `DELIVERED` state |
+| Worker crashes after provider call before DB update | The row stays `SENDING`, so a re-delivered message does not send again; the sweeper marks it `UNKNOWN` and the webhook or vendor status query settles it |
 | Poison message (missing template parameter) | Permanent 4xx validation error skips retries and routes straight to DLQ with alert |
 | Preference cache (Redis) unavailable | Fall back to read replica of `user_preferences` for `TRANSACTIONAL`/`MARKETING`; `CRITICAL` OTP bypasses marketing prefs and still sends |
 

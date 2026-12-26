@@ -26,10 +26,11 @@
 - `GET /v1/jobs/{id}/runs?cursor=...`
 
 ```sql
--- Sharded by shard_id = hash(job_id) % 64
+-- Sharded by shard_id = hash(tenant_id, idem_key) % 64, so a retried create lands
+-- on the same shard and the unique constraint can catch it. job_runs lives with its job.
 jobs(shard_id SMALLINT, job_id UUID, tenant_id TEXT, idem_key TEXT, cron_expr TEXT,
      tz TEXT, state TEXT, misfire_policy TEXT, next_run_at TIMESTAMPTZ,
-     PRIMARY KEY (shard_id, job_id), UNIQUE (tenant_id, idem_key))
+     PRIMARY KEY (shard_id, job_id), UNIQUE (shard_id, tenant_id, idem_key))
 
 -- Composite index for fast due-job scans per shard:
 CREATE INDEX idx_due_jobs ON jobs (shard_id, next_run_at) WHERE state = 'ACTIVE';
@@ -49,7 +50,7 @@ graph TD
     API --> DB[(Sharded Schedule & Runs DB)]
     Coord[Shard Coordinator: etcd / ZooKeeper] -.->|assigns shards 0..63| Poll[Scheduler Pollers]
     Poll -->|claim due window + create job_runs| DB
-    Poll -->|enqueue run_id + fencing_token| Q[Kafka / Partitioned Task Queue]
+    Poll -->|enqueue run_id| Q[Kafka / Partitioned Task Queue]
     Q --> W[Worker Pool]
     W -->|heartbeat / renew lease| DB
     W -->|execute with idempotency_token| Target[Target HTTP / RPC / Handler]
@@ -61,7 +62,7 @@ graph TD
 ## 5. SDE-III Deep Dives & Bottlenecks
 ### Partitioned time-bucket polling without thundering herds
 Having every scheduler instance scan a single `jobs` table causes lock contention and duplicate dispatches. Instead:
-- Partition `jobs` into *64* (or *256*) logical shards by `shard_id = hash(job_id) % N`.
+- Partition `jobs` into *64* (or *256*) logical shards by `shard_id = hash(tenant_id, idem_key) % N`.
 - Assign each shard to **one active Scheduler Poller** via leases in etcd/ZooKeeper (or use PostgreSQL `SELECT ... FOR UPDATE SKIP LOCKED` within each shard).
 - Each poller queries `WHERE shard_id = :s AND state = 'ACTIVE' AND next_run_at <= NOW() + INTERVAL '5 seconds'` in bounded batches (e.g., *500 rows*), inserts `job_runs` with `UNIQUE (job_id, scheduled_at)`, and advances `jobs.next_run_at` to the next cron slot **in the same ACID transaction**. Because `UNIQUE (job_id, scheduled_at)` enforces uniqueness per slot, even a brief dual-poller overlap during shard failover cannot create two runs for the same cron tick.
 
@@ -73,7 +74,7 @@ A worker claiming a run sets `status = 'RUNNING'`, `lease_owner = worker_id`, `l
 
 ### Top-of-the-hour cron spikes & tenant fairness
 Because users love `0 * * * *`, load spikes 25× at `:00`. Mitigate with:
-- **Pre-fetching**: pollers materialize due runs *5–10 seconds ahead* into a Kafka buffer or Redis delayed wheel so the database never absorbs the exact-second spike.
+- **Pre-fetching**: pollers materialize due runs *5–10 seconds ahead* into a Kafka buffer or Redis delayed wheel so the database never absorbs the exact-second spike. Kafka delivers at once, so workers (or the delay wheel) must hold each run until its `scheduled_at`.
 - **Optional jitter**: allow non-strict cron jobs to opt into `jitter_s` (e.g., `0..30 s`) to spread starts smoothly.
 - **Per-tenant concurrency caps**: enforce max in-flight runs per `tenant_id` in workers so one tenant's slow jobs cannot starve other tenants.
 

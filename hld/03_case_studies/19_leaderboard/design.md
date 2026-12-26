@@ -20,7 +20,7 @@
 ---
 
 ## 3. API Contracts & Data Schema
-- `POST /v1/seasons/{season_id}/scores` `{user_id, delta_points, match_id}` + `Idempotency-Key` → `200 {new_score, rank}`
+- `POST /v1/seasons/{season_id}/scores` `{user_id, delta_points, match_id}` + `Idempotency-Key` → `200 {new_score}` (rank is read separately, since Redis is updated asynchronously)
 - `GET /v1/seasons/{season_id}/leaderboard/top?limit=100` → `{entries[{rank, user_id, display_name, score}]}`
 - `GET /v1/seasons/{season_id}/leaderboard/around/{user_id}?radius=4` → `{entries[]}`
 
@@ -61,7 +61,7 @@ graph TD
 Redis implements Sorted Sets using a **hash table** (`member -> score`, `O(1)` lookup) paired with a **skip list** (`(score, member)` ordered, `O(log N)` insert, delete, and rank via span counts):
 - `ZADD lb:{season} <score> <user_id>`: `O(log N)` idempotent absolute-score update (always write the authoritative `total_score`, NEVER `ZINCRBY` on Kafka replay, so replayed events cannot double-add!).
 - `ZREVRANGE lb:{season} 0 99 WITHSCORES`: `O(log N + 100)` top-100 fetch.
-- `ZREVRANK lb:{season} <user_id>`: `O(log N)` exact 0-based global rank, followed by `ZREVRANGE lb:{season} (rank-4) (rank+4)` for surrounding neighbors.
+- `ZREVRANK lb:{season} <user_id>`: `O(log N)` exact 0-based global rank, followed by `ZREVRANGE lb:{season} max(0, rank-4) rank+4` for neighbors (clamp the start: a negative index counts from the end). From Redis 6.2 the preferred form is `ZRANGE ... REV`. Returned scores are packed, so unpack them with `>> 26`.
 
 **Tie-breaking without float corruption**: Redis ZSET scores are IEEE-754 64-bit doubles, which represent integers **exactly only up to `2^53 − 1` (`9,007,199,254,740,991`)**. To rank whoever reached a score *earlier* higher, pack `score` and inverted seconds-since-season-start into <= 53 bits:
 - *Example*: `27 bits` for score (up to 134M points) + `26 bits` for `(MAX_SEASON_SECS − elapsed_secs)` (covers >2 years at 1-second resolution) = `53 bits` exact: `composite = (total_score << 26) | (MAX_SEASON_SECS - elapsed_secs)`.
@@ -77,7 +77,7 @@ If player count exceeds a single Redis node's memory or write throughput (>100k/
 - **Range-partitioned buckets (fixed score ranges)**: split by score ranges (e.g., `0–999`, `1000–1999`, ...), keeping a small summary count of players per bucket. Exact rank is `sum(counts of higher buckets) + ZREVRANK(own_bucket)`. Needs dynamic rebalancing if players cluster in one score range.
 
 ### Friends leaderboard & hot top-100 caching
-- **Top-100 cache**: 80%+ of reads request the same top-100 page. Cache the hydrated top-100 response in memory inside `Leaderboard Read API` for *1–2 seconds* to shield Redis replicas completely during tournament spikes.
+- **Top-100 cache**: Assume most reads request the same top-100 page. Cache the hydrated top-100 response in memory inside `Leaderboard Read API` for *1–2 seconds* to shield Redis replicas completely during tournament spikes.
 - **Friends leaderboard**: a player typically has *< 500 friends*. Fetch friend IDs from the Social Graph service, pipeline `ZMSCORE lb:{season} f1 f2 ...` on Redis, and sort those ≤500 entries in app memory in `< 2 ms`.
 
 ### Failure modes

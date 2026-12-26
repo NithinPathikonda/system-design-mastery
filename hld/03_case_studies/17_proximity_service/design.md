@@ -34,7 +34,7 @@ businesses(business_id BIGINT PK, owner_id BIGINT, name TEXT, category TEXT,
 -- Precomputed Geohash lookup table (or PostGIS GiST R-tree index on `location`)
 geohash_index(geohash VARCHAR(7), business_id BIGINT, PRIMARY KEY (geohash, business_id))
 -- Redis cache:
---   geo:{geohash_p5|p6} -> set/list of (business_id, lat, lon, category)
+--   geo:{geohash_p3..p6} -> set/list of (business_id, lat, lon, category)
 --   biz:{business_id}   -> serialized business summary JSON (TTL 1h, invalidated on update)
 ```
 
@@ -71,11 +71,16 @@ graph TD
 For a *5,000:1* read-heavy service, **Geohash (or H3) cached in Redis backed by PostGIS read replicas** gives sub-10 ms cache hits for hot city cells while handling arbitrary filters cleanly on fallback.
 
 ### Selecting Geohash precision & solving boundary edge cases
-Choose Geohash precision from the requested `radius_m` (approximate cell sizes at the equator):
-- Precision 4 (`~39.1 km × 19.5 km`) for *20 km* searches
-- Precision 5 (`~4.89 km × 4.89 km`) for *2–5 km* searches
-- Precision 6 (`~1.22 km × 0.61 km`) for *500 m–1 km* searches
-- Precision 7 (`~153 m × 153 m`) for dense hyper-local lookup
+A cell plus its neighbours is only guaranteed to cover the circle if the cell's **shorter side is at least the radius**. Approximate sizes at the equator:
+
+| Precision | Cell size | Covers radius up to |
+| :--- | :--- | :--- |
+| 6 | 1.22 km × 0.61 km | 0.6 km |
+| 5 | 4.89 km × 4.89 km | 4.8 km |
+| 4 | 39.1 km × 19.5 km | 19 km |
+| 3 | 156 km × 156 km | 150 km (use for *20 km*, or two rings at precision 4) |
+
+East-west size shrinks away from the equator (about half at 60° latitude), so compute the size at the query's latitude and go coarser if needed.
 
 **Critical boundary rule**: two places *10 meters* apart across a cell border can have completely different Geohash prefixes (e.g., `9q8yy` vs `9q8zn`). Always fetch the user's cell **plus all 8 adjacent neighbors** (9 cells total), compute the exact **Haversine** spherical distance for each candidate, filter `distance_m <= radius_m`, and sort!
 

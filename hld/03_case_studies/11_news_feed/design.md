@@ -13,7 +13,7 @@
 | Feed reads | *100M DAU × 10 loads/day* = 1B/day ÷ 86,400 | ~11,600/s avg, ~35,000/s peak (*3×*) |
 | Post writes | *50M posts/day* ÷ 86,400 | ~580/s avg, ~1,740/s peak (*3×*) |
 | Push fan-out writes | 580/s × *200 avg followers* (non-celebrities) | ~116,000/s avg, ~350,000/s peak |
-| Timeline cache RAM | *100M active users × 500 post IDs × 8 B* | 400 GB raw (~800 GB with Redis overhead) |
+| Timeline cache RAM | *100M active users × 500 post IDs × ~90 B* per sorted-set entry, assumed | ~4.5 TB (400 GB if only the 8 B IDs counted) |
 | Post metadata storage | 50M/day × *1 KB/post* | 50 GB/day (~18.25 TB/year) |
 
 **Reading the numbers**: reads outnumber writes ~20:1, and naive push fan-out for a single account with *50M followers* would take `50M ÷ 350k/s ≈ 143 seconds` of entire cluster write capacity. A hybrid push/pull architecture is mandatory.
@@ -35,7 +35,7 @@ follows(follower_id BIGINT, followee_id BIGINT, created_at TIMESTAMPTZ,
 CREATE INDEX idx_follows_followee ON follows (followee_id, follower_id);
 outbox(event_id BIGINT PK, payload JSONB, published_at TIMESTAMPTZ)
 ```
-In Redis (sharded by `user_id`): `timeline:{user_id}` sorted set storing `(score=post_id, member=post_id)` capped at the latest *500* IDs (using time-ordered Snowflake IDs), plus `post:{post_id}` cache for hydrated post payloads.
+In Redis (sharded by `user_id`): `timeline:{user_id}` sorted set storing `(score=created_at_ms, member=post_id)` capped at the latest *500* IDs. The score is a timestamp because sorted-set scores are doubles, exact only up to 2^53, and 64-bit Snowflake IDs are larger, plus `post:{post_id}` cache for hydrated post payloads.
 
 ---
 

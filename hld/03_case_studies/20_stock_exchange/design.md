@@ -90,7 +90,7 @@ Never push market data directly to thousands of TCP clients from the matching th
 ### Failure modes
 | Failure | Response |
 | :--- | :--- |
-| Primary matching engine crashes | Hot standby (already replaying the same `Sequencer` log) takes leadership via fenced epoch and resumes from exact `seq_id` with zero lost fills |
+| Primary matching engine crashes | Hot standby (already replaying the same `Sequencer` log) takes leadership via fenced epoch and resumes from exact `seq_id` with zero lost fills. It cannot know which reports reached brokers, so it resends from the last acknowledged one; brokers drop repeats by `exec_id` |
 | Broker gateway crashes mid-session | Broker reconnects to standby gateway; cancel-on-disconnect cancels resting orders if enabled; resends use `(broker_id, client_order_id)` for dedup |
 | Sequencer follower lags or dies | 3-node quorum tolerates 1 node failure with zero downtime; lagging follower catches up from replicated log |
 | UDP market data packet dropped | Subscriber detects gap in `seq_id`, requests missing range from TCP replay server (or full L2 snapshot if gap is large) |

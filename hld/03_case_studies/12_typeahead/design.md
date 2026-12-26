@@ -12,10 +12,10 @@
 | :--- | :--- | :--- |
 | Typeahead QPS | *50M DAU × 10 searches/day × 4 debounced requests* = 2B/day ÷ 86,400 | ~23,100/s avg, ~70,000/s peak (*3×*) |
 | Completed search logs | *500M searches/day × 80 B* (query + metadata) | 40 GB/day |
-| Prefix index size | *100M active prefixes × 150 B* (top 5 suggestions + scores) | 15 GB raw (~30 GB in RAM with overhead) |
+| Prefix index size | *100M active prefixes × 300 B* (top 10 suggestions + scores) | 30 GB raw (~60 GB in RAM with overhead) |
 | CDN / edge cache hit rate | Short prefixes (1–3 chars) are heavily repeated (*~40%–60%*) | Cuts origin peak QPS to ~30,000–42,000/s |
 
-**Reading the numbers**: the entire hot prefix index (~30 GB) fits in RAM on a single large node, or comfortably across a few shards with heavy read replication to serve 70,000 QPS at single-digit millisecond latency.
+**Reading the numbers**: the entire hot prefix index (~60 GB) fits in RAM on a single large node, or comfortably across a few shards with heavy read replication to serve 70,000 QPS at single-digit millisecond latency.
 
 ---
 
@@ -28,7 +28,7 @@
 Node:
   prefix_segment: bytes          -- compressed radix edge
   children: map[char -> Node]
-  top_k: list[(query_text, decayed_score)]  -- precomputed top 5, capped at prefix len <= 50
+  top_k: list[(query_text, decayed_score)]  -- precomputed top 10 (5 shown, 5 spare for filtering), capped at prefix len <= 50
 
 -- Blocklist / editorial overrides (pushed live via config store)
 blocklist(pattern_hash PK, normalized_term, locale, updated_at)
@@ -59,7 +59,7 @@ graph TD
 
 ## 5. SDE-III Deep Dives & Bottlenecks
 ### Precomputed top-K Trie (`O(p)` lookup)
-Walking every descendant below `'a'` to sort millions of leaves would blow the 20 ms budget. Instead, each Trie node stores its precomputed **top 5** completions (plus scores), and maximum indexed prefix length is capped at *50 characters*. Lookup walks at most `min(len(q), 50)` edges and returns `node.top_k` in `O(p)` time (~1 ms). Using a **compressed radix tree** collapses single-child chains and cuts pointer overhead sharply.
+Walking every descendant below `'a'` to sort millions of leaves would blow the 20 ms budget. Instead, each Trie node stores its precomputed **top 10** completions (5 are shown; the rest cover filtered terms) (plus scores), and maximum indexed prefix length is capped at *50 characters*. Lookup walks at most `min(len(q), 50)` edges and returns `node.top_k` in `O(p)` time (~1 ms). Using a **compressed radix tree** collapses single-child chains and cuts pointer overhead sharply.
 
 ### Offline rebuild + streaming trending overlay (no write locks on serving path)
 Mutating a live Trie in place under 70,000 QPS causes lock contention and reader stalls. Separate writes from reads completely:
@@ -67,11 +67,11 @@ Mutating a live Trie in place under 70,000 QPS causes lock contention and reader
 - **Trending overlay**: a streaming job (e.g., Flink with 5-minute tumbling windows and Heavy-Hitter / Count-Min Sketch filtering) publishes hot new prefixes to a small in-memory overlay merged at read time before the next full snapshot ships.
 
 ### Sharding without skew
-Sharding naively by the first letter (`a`–`z` = 26 shards) creates severe skew (`'s'` and `'c'` receive far more queries than `'x'` or `'q'`). Instead, use a **prefix-range shard map** computed from historical query volume (e.g., `aa`–`am` on shard 1, `an`–`az` on shard 2, `u`–`z` combined on one shard) stored in a small routing table cached in `Suggest API` — or, when the entire locale index is only ~30 GB, **replicate the full Trie** on every serving node per locale and scale purely horizontally with zero cross-shard routing!
+Sharding naively by the first letter (`a`–`z` = 26 shards) creates severe skew (`'s'` and `'c'` receive far more queries than `'x'` or `'q'`). Instead, use a **prefix-range shard map** computed from historical query volume (e.g., `aa`–`am` on shard 1, `an`–`az` on shard 2, `u`–`z` combined on one shard) stored in a small routing table cached in `Suggest API` — or, when the entire locale index is only ~60 GB, **replicate the full Trie** on every serving node per locale and scale purely horizontally with zero cross-shard routing!
 
 ### Client-side optimizations and safety filtering
 - **Debounce & cancel**: clients wait *50–100 ms* after a keystroke before querying, cancel in-flight requests when a newer keystroke arrives, and cache responses locally for the current session.
-- **Instant takedown**: legal or safety takedowns cannot wait for the next hourly Trie build. Apply a live `Blocklist` filter (exact + normalized substring) at `Suggest API` (post-lookup, pulling top 10 from the Trie internally so filtering still leaves 5 results) while also excluding blocked terms from the next snapshot build.
+- **Instant takedown**: legal or safety takedowns cannot wait for the next hourly Trie build. Apply a live `Blocklist` filter (exact + normalized substring) at `Suggest API` (post-lookup, pulling top 10 from the Trie internally so filtering still leaves 5 results) while also excluding blocked terms from the next snapshot build. Responses cached at the CDN would still show the term until `max-age` expires, so a takedown also purges those cache entries.
 
 ### Failure modes
 | Failure | Response |

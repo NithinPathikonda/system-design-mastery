@@ -66,8 +66,8 @@ Mobile devices frequently lose connectivity and flush click events minutes late.
 ### Exactly-once deduplication & billing accuracy
 Ad clicks can be duplicated by client retries, double-taps, or Kafka at-least-once redelivery:
 - Every ad impression issues a signed `impression_id` / `click_id` (unique per click).
-- Inside Flink, maintain a **keyed RocksDB state** (scoped to `click_id` with a *15-minute* TTL) backed by distributed checkpoints (Chandy-Lamport barriers) to suppress real-time duplicates without running out of RAM.
-- Write **idempotent window overwrites** (total count for `(ad_id, bucket_start, ...)` rather than `+= delta`) into OLAP via transactional/upsert semantics so replaying a checkpoint after a worker crash never double-counts a bucket.
+- Inside Flink, maintain a **keyed RocksDB state** (scoped to `click_id` with a *15-minute* TTL) backed by distributed checkpoints (a variant of the Chandy-Lamport snapshot) to suppress real-time duplicates without running out of RAM.
+- Write **idempotent window overwrites** (total count for `(ad_id, bucket_start, ...)` rather than `+= delta`) into OLAP via transactional/upsert semantics so replaying a checkpoint after a worker crash never double-counts a bucket. A primary key does not enforce uniqueness in every OLAP store (ClickHouse replaces duplicate rows only during background merges), so check how yours does upserts.
 
 ### Solving hot-ad partition skew (two-stage pre-aggregation)
 Partitioning Kafka and Flink solely by `ad_id` breaks when a viral campaign or live-sport ad receives *20% of all clicks* (~11,600/s on a single Flink task slot).
