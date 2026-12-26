@@ -44,6 +44,8 @@
 ## 📅 Start Here
 👉 **[Study plan with dates, starting Monday 28 December 2026](./STUDY_PLAN.md)**
 
+What is being added next: [milestones](./MILESTONES.md)
+
 ---
 
 ## 🧭 12-Week Accelerated Roadmap (For 2 YoE Engineers)
