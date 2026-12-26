@@ -41,5 +41,9 @@
 
 ---
 
-## 6. Status
-📝 Brief only. `solution.py` is assigned to Antigravity; see [WORK_SPLIT.md](../../WORK_SPLIT.md).
+## 6. Solution
+Try it yourself first, then compare with [solution.py](./solution.py).
+
+```bash
+python3 ai_ml/lld/07_ml_pipeline_dag/solution.py
+```
