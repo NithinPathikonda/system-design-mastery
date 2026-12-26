@@ -14,7 +14,7 @@ Start with **[AI/ML Design Fundamentals](./hld/00_fundamentals/README.md)** ✅
 | 03 | Feed Recommendations | Retrieval → ranking funnel, bias, cold start | [README](./hld/03_recommendation_system/README.md) | ✅ [design.md](./hld/03_recommendation_system/design.md) |
 | 04 | AI Agent Platform | Durable runs, sandboxing, approvals | [README](./hld/04_agent_platform/README.md) | ✅ [design.md](./hld/04_agent_platform/design.md) |
 | 05 | Real-Time Fraud Detection | Streaming features, delayed labels | [README](./hld/05_fraud_detection/README.md) | ✅ [design.md](./hld/05_fraud_detection/design.md) |
-| 06 | Training Platform | Gang scheduling, checkpoints | [README](./hld/06_training_platform/README.md) | 📝 |
+| 06 | Training Platform | Gang scheduling, checkpoints | [README](./hld/06_training_platform/README.md) | ✅ [design.md](./hld/06_training_platform/design.md) |
 
 ## 📐 LLD (Python, standard library only)
 

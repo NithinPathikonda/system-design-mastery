@@ -22,5 +22,5 @@
 - Input pipeline: keeping GPUs fed
 - Reproducibility: code, data, config and environment
 
-## Status
-📝 Brief only. `design.md` is assigned to Antigravity; see [WORK_SPLIT.md](../../WORK_SPLIT.md).
+## Solution
+Compare your design with [design.md](./design.md). Related LLD: [ML Pipeline DAG Runner](../../lld/07_ml_pipeline_dag/README.md), [Model Registry & Canary](../../lld/06_model_registry/README.md).
