@@ -775,7 +775,7 @@
       <!-- 3. HLD Systems Solved -->
       <div class="stat-card" style="--card-accent: var(--accent-cyan);">
         <div class="stat-title">
-          <span>HLD Case Studies</span>
+          <span>HLD Topics Solved</span>
           <span>🏛️</span>
         </div>
         <div class="stat-val-group">
@@ -816,6 +816,8 @@
           <button class="chip-btn" data-filter="patterns">SOLID & Patterns (<span id="count-patterns">0</span>)</button>
           <button class="chip-btn" data-filter="hld_cs">HLD Case Studies (<span id="count-hld_cs">0</span>)</button>
           <button class="chip-btn" data-filter="hld_blocks">HLD Blocks & Fundamentals (<span id="count-hld_blocks">0</span>)</button>
+          <button class="chip-btn" data-filter="hld_ai">AI/ML HLD (<span id="count-hld_ai">0</span>)</button>
+          <button class="chip-btn" data-filter="lld_ai">AI/ML LLD (<span id="count-lld_ai">0</span>)</button>
         </div>
       </div>
       
@@ -1440,6 +1442,218 @@
           "Mitigate single point of failure (SPOF) using DNS Round Robin and Virtual IP floating (Keepalived)",
           "Use Consistent Hashing for stateful connections and cache routing"
         ]
+      },
+
+      // AI/ML TRACK (HLD + LLD), see ai_ml/README.md
+      {
+        id: "ai_hld_fundamentals",
+        category: "hld_ai",
+        categoryLabel: "AI/ML HLD",
+        difficulty: "Medium",
+        title: "AI/ML Design Fundamentals",
+        description: "Framing, metrics, leakage, drift, safe rollout, vector search and LLM serving basics.",
+        tags: ["Metrics", "Skew & Leakage", "Drift", "Rollout"],
+        rubric: [
+          "Turn a business goal into an ML objective, a label and a baseline",
+          "Explain training-serving skew and point-in-time joins",
+          "Describe shadow, canary and A/B rollout with fast rollback"
+        ]
+      },
+      {
+        id: "ai_hld_rag",
+        category: "hld_ai",
+        categoryLabel: "AI/ML HLD",
+        difficulty: "SDE-III Bar Raiser",
+        title: "Enterprise RAG Platform",
+        description: "Answer questions with citations over 10M documents while enforcing document permissions.",
+        tags: ["RAG", "Hybrid Search", "Re-ranking", "ACL"],
+        rubric: [
+          "Permission checks during search and again before the prompt",
+          "Measure retrieval separately from generation",
+          "Change the embedding model with no downtime"
+        ]
+      },
+      {
+        id: "ai_hld_llm_serving",
+        category: "hld_ai",
+        categoryLabel: "AI/ML HLD",
+        difficulty: "SDE-III Bar Raiser",
+        title: "LLM Inference Serving",
+        description: "Serve a 70B chat model with streaming output at 500 requests/sec.",
+        tags: ["KV Cache", "Continuous Batching", "GPU", "Autoscaling"],
+        rubric: [
+          "Compute KV cache size and name the binding limit",
+          "Separate prefill (TTFT) from decode (inter-token latency)",
+          "Prefix-aware routing without hot spots"
+        ]
+      },
+      {
+        id: "ai_hld_recsys",
+        category: "hld_ai",
+        categoryLabel: "AI/ML HLD",
+        difficulty: "SDE-III Bar Raiser",
+        title: "Personalized Feed Recommendations",
+        description: "Rank 100M videos for 100M daily users in under 300 ms.",
+        tags: ["Two-Tower", "Ranking", "Cold Start", "Bias"],
+        rubric: [
+          "Justify the retrieval-to-ranking funnel with numbers",
+          "Balance several objectives with guardrails",
+          "Handle position bias, feedback loops and cold start"
+        ]
+      },
+      {
+        id: "ai_hld_agents",
+        category: "hld_ai",
+        categoryLabel: "AI/ML HLD",
+        difficulty: "SDE-III Bar Raiser",
+        title: "AI Agent Platform",
+        description: "Run tool-using agents for up to an hour, safely and with a full audit trail.",
+        tags: ["Agents", "Durable Execution", "Sandbox", "Approvals"],
+        rubric: [
+          "Resume after a crash without repeating side effects",
+          "Contain prompt injection and limit tool permissions",
+          "Wait for human approval without holding a worker"
+        ]
+      },
+      {
+        id: "ai_hld_fraud",
+        category: "hld_ai",
+        categoryLabel: "AI/ML HLD",
+        difficulty: "SDE-III Bar Raiser",
+        title: "Real-Time Fraud Detection",
+        description: "Approve, decline or challenge card payments within 100 ms.",
+        tags: ["Streaming Features", "Imbalanced Data", "Delayed Labels"],
+        rubric: [
+          "Streaming velocity features and hot keys",
+          "Threshold chosen from the cost of each error",
+          "Selection bias, since declined payments get no label"
+        ]
+      },
+      {
+        id: "ai_hld_training",
+        category: "hld_ai",
+        categoryLabel: "AI/ML HLD",
+        difficulty: "SDE-III Bar Raiser",
+        title: "Distributed Training Platform",
+        description: "Share 2,000 GPUs between 500 ML engineers.",
+        tags: ["Gang Scheduling", "Checkpointing", "Parallelism"],
+        rubric: [
+          "All-or-nothing scheduling to avoid deadlock",
+          "Checkpoint interval against lost work",
+          "Fair sharing, preemption and fragmentation"
+        ]
+      },
+      {
+        id: "ai_lld_vector_index",
+        category: "lld_ai",
+        categoryLabel: "AI/ML LLD",
+        difficulty: "SDE-III Bar Raiser",
+        title: "Vector Index (HNSW)",
+        description: "Approximate nearest-neighbour search with metadata filters and deletes.",
+        tags: ["HNSW", "Recall@k", "Strategy"],
+        rubric: [
+          "Recall@10 of at least 0.95 against brute force",
+          "Filtered search still returns k results",
+          "Tombstone deletes keep the graph navigable"
+        ]
+      },
+      {
+        id: "ai_lld_batcher",
+        category: "lld_ai",
+        categoryLabel: "AI/ML LLD",
+        difficulty: "SDE-III Bar Raiser",
+        title: "Dynamic Batching Inference Server",
+        description: "Group single requests into model batches by size or deadline.",
+        tags: ["Condition Variable", "Futures", "Backpressure"],
+        rubric: [
+          "Flush on size or oldest-request deadline",
+          "One bad input does not fail its batch",
+          "Reject when full; drain on shutdown"
+        ]
+      },
+      {
+        id: "ai_lld_gateway",
+        category: "lld_ai",
+        categoryLabel: "AI/ML LLD",
+        difficulty: "SDE-III Bar Raiser",
+        title: "Multi-Provider LLM Gateway",
+        description: "Routing, fallback, circuit breaking, token budgets and caching.",
+        tags: ["Circuit Breaker", "Facade", "Strategy", "Token Budget"],
+        rubric: [
+          "Budgets hold under parallel requests (reserve, then settle)",
+          "Never retry invalid requests",
+          "Cache never crosses tenants"
+        ]
+      },
+      {
+        id: "ai_lld_feature_store",
+        category: "lld_ai",
+        categoryLabel: "AI/ML LLD",
+        difficulty: "SDE-III Bar Raiser",
+        title: "Feature Store",
+        description: "Online lookups and leakage-free training sets from one definition.",
+        tags: ["Point-in-Time Join", "TTL", "Facade"],
+        rubric: [
+          "No future leakage, including late-arriving values",
+          "Late events do not overwrite newer online values",
+          "Online and offline agree for the same moment"
+        ]
+      },
+      {
+        id: "ai_lld_agent",
+        category: "lld_ai",
+        categoryLabel: "AI/ML LLD",
+        difficulty: "SDE-III Bar Raiser",
+        title: "LLM Agent Tool Executor",
+        description: "Agent loop with typed tools, limits, approvals and tracing.",
+        tags: ["Command", "Registry", "State"],
+        rubric: [
+          "Tool errors go back to the model, not up the stack",
+          "Step, token and time limits",
+          "Denied approval means the tool never runs"
+        ]
+      },
+      {
+        id: "ai_lld_registry",
+        category: "lld_ai",
+        categoryLabel: "AI/ML LLD",
+        difficulty: "Hard",
+        title: "Model Registry & Canary Router",
+        description: "Version lifecycle, stable traffic split, promotion and rollback.",
+        tags: ["State Pattern", "Consistent Assignment", "Observer"],
+        rubric: [
+          "Same user gets the same version",
+          "Never zero or two production versions",
+          "Automatic rollback on a guardrail breach"
+        ]
+      },
+      {
+        id: "ai_lld_dag",
+        category: "lld_ai",
+        categoryLabel: "AI/ML LLD",
+        difficulty: "Hard",
+        title: "ML Pipeline DAG Runner",
+        description: "Parallel steps with retries and content-based caching.",
+        tags: ["DAG", "Builder", "Caching"],
+        rubric: [
+          "Reject cycles before running",
+          "A failed step only skips its descendants",
+          "Re-runs execute only what changed"
+        ]
+      },
+      {
+        id: "ai_lld_eval",
+        category: "lld_ai",
+        categoryLabel: "AI/ML LLD",
+        difficulty: "Hard",
+        title: "LLM Evaluation Harness",
+        description: "Score datasets, compare versions and gate releases.",
+        tags: ["Strategy", "Composite", "Regression Gate"],
+        rubric: [
+          "Errors reported separately, never dropped",
+          "Gate catches a regression hidden by the average",
+          "Paired confidence interval with a fixed seed"
+        ]
       }
     ];
 
@@ -1541,6 +1755,8 @@
       document.getElementById("count-patterns").innerText = TOPICS_DATA.filter(t => t.category === "patterns").length;
       document.getElementById("count-hld_cs").innerText = TOPICS_DATA.filter(t => t.category === "hld_cs").length;
       document.getElementById("count-hld_blocks").innerText = TOPICS_DATA.filter(t => t.category === "hld_blocks").length;
+      document.getElementById("count-hld_ai").innerText = TOPICS_DATA.filter(t => t.category === "hld_ai").length;
+      document.getElementById("count-lld_ai").innerText = TOPICS_DATA.filter(t => t.category === "lld_ai").length;
     }
 
     // ----------------------------------------------------
@@ -1589,7 +1805,7 @@
         const hasNotes = !!(itemState.notes && itemState.notes.trim().length > 0);
 
         let catClass = "cat-lld";
-        if (topic.category === "hld_cs" || topic.category === "hld_blocks") catClass = "cat-hld";
+        if (topic.category === "hld_cs" || topic.category === "hld_blocks" || topic.category === "hld_ai") catClass = "cat-hld";
         if (topic.category === "patterns") catClass = "cat-patterns";
 
         let diffDotClass = "diff-medium";

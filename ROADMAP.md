@@ -109,6 +109,12 @@ This roadmap builds your knowledge from **first principles** up to Staff-level t
 
 ---
 
+## 🗓️ Optional Phase 6: AI/ML Systems (Weeks 13 – 16)
+
+**Focus**: HLD and LLD for AI and ML systems. Follow the week-by-week order in the [AI/ML track](./ai_ml/README.md).
+
+---
+
 ## 📊 Daily Study Routine (1.5 – 2 Hours / Day)
 
 | Time | Activity | Output |
