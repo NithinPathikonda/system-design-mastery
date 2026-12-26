@@ -71,12 +71,12 @@ Priority: **P0** = asked very often, **P1** = common, **P2** = nice to have.
 #### M4: AI/ML (in parallel)
 | Claude: `ai_ml/hld/` | Antigravity: `ai_ml/lld/` |
 |---|---|
-| [ ] P0 `00_fundamentals/llm_basics.md`, `embeddings_and_search.md` | [ ] P0 `09_rag_pipeline` (chunking, hybrid search, citations) |
-| [ ] P0 `00_fundamentals/evaluation.md`, `llm_security.md` | [ ] P0 `10_semantic_cache`, `11_conversation_memory` |
-| [ ] P1 `00_fundamentals/fine_tuning.md`, `mlops_and_monitoring.md` | [ ] P0 `12_token_rate_limiter` |
-| [ ] P0 `07_chat_assistant`, `08_semantic_search` | [ ] P1 `13_continuous_batching_scheduler` |
-| [ ] P0 `09_ads_click_prediction`, `10_content_moderation` | [ ] P1 `14_drift_detector`, `15_experiment_assignment` |
-| [ ] P1 `11_coding_assistant`, `12_image_generation` | [ ] P2 `16_prompt_registry` |
+| [x] P0 `00_fundamentals/llm_basics.md`, `embeddings_and_search.md` | [ ] P0 `09_rag_pipeline` (chunking, hybrid search, citations) |
+| [x] P0 `00_fundamentals/evaluation.md`, `llm_security.md` | [ ] P0 `10_semantic_cache`, `11_conversation_memory` |
+| [x] P1 `00_fundamentals/fine_tuning.md`, `mlops_and_monitoring.md` | [ ] P0 `12_token_rate_limiter` |
+| [x] P0 `07_chat_assistant`, `08_semantic_search` | [ ] P1 `13_continuous_batching_scheduler` |
+| [x] P0 `09_ads_click_prediction`, `10_content_moderation` | [ ] P1 `14_drift_detector`, `15_experiment_assignment` |
+| [x] P1 `11_coding_assistant`, `12_image_generation` | [ ] P2 `16_prompt_registry` |
 
 **Gate 2**: cross-review of M3 and M4, same rules as Gate 1.
 
