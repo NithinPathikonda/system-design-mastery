@@ -23,5 +23,10 @@
 
 ---
 
-## 4. Starter File
-Use `templates/lld_template.py` as your structural blueprint. Implement your solution in `solution.py`.
+## 4. Practise, Then Compare
+1. Start a 60 to 90 minute timer and write your own version in `my_solution.py`, using [the template](../../../templates/lld_template.py).
+2. Only then open [solution.py](./solution.py) and compare. Its checks at the bottom show the edge cases to cover.
+
+```bash
+python3 lld/04_machine_coding/03_rate_limiter/solution.py
+```

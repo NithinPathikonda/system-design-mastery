@@ -41,6 +41,11 @@
 
 ---
 
+## 📅 Start Here
+👉 **[Study plan with dates, starting Monday 28 December 2026](./STUDY_PLAN.md)**
+
+---
+
 ## 🧭 12-Week Accelerated Roadmap (For 2 YoE Engineers)
 If you have 1–3 years of experience, check out our customized week-by-week study plan:
 👉 **[Read the Full 12-Week SDE-3 Roadmap (ROADMAP.md)](./ROADMAP.md)**
@@ -94,9 +99,9 @@ open index.html
 
 ### 4. 15 Curated SDE-III Machine Coding Problems
 
-Each problem includes requirements, edge cases, SDE-III rubrics, and a typed Python starter file:
+Each problem includes requirements, edge cases, SDE-III rubrics, and a tested Python solution to compare with after your own attempt:
 
-| # | Problem | Difficulty | Key Patterns / Focus | Folder | Starter Code |
+| # | Problem | Difficulty | Key Patterns / Focus | Folder | Solution |
 |---|---|---|---|---|---|
 | **01** | Multilevel Parking Lot | `Hard` | Strategy (Fee & Allocation), Concurrency | [README](./lld/04_machine_coding/01_parking_lot/README.md) | [solution.py](./lld/04_machine_coding/01_parking_lot/solution.py) |
 | **02** | Splitwise / Expense Sharing | `Hard` | Strategy, Debt Simplification Graph | [README](./lld/04_machine_coding/02_splitwise/README.md) | [solution.py](./lld/04_machine_coding/02_splitwise/solution.py) |
