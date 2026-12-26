@@ -23,7 +23,7 @@ graph TD
     IngestionEngine --> TSDB[(Distributed TSDB - ClickHouse / VictoriaMetrics)]
     IngestionEngine --> Cache[(Hot Memory Cache - Redis)]
     AlertEngine[Alert Rule Evaluator] --> Cache
-    AlertEngine --> PagerDuty[Alert Dispatcher (Slack / PagerDuty)]
+    AlertEngine --> PagerDuty["Alert Dispatcher (Slack / PagerDuty)"]
     Dashboard[Grafana / UI Dashboard] --> QueryService[Distributed Query Engine]
     QueryService --> TSDB
 ```

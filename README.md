@@ -133,6 +133,18 @@ Each problem includes requirements, edge cases, SDE-III rubrics, and a tested Py
 - [Networking Protocols (TCP/UDP, HTTP/1-2-3, WebSockets, gRPC, SSE)](./hld/01_fundamentals/05_networking_protocols/README.md)
 - [Database Storage Engines (B-Tree vs LSM-Tree), Indexes & ACID Isolation](./hld/01_fundamentals/06_database_internals/README.md)
 - [Load Balancing & Reverse Proxies (L4 vs L7, Nginx/Envoy, Consistent Hashing)](./hld/01_fundamentals/07_load_balancing/README.md)
+- [Back-of-the-Envelope Estimation](./hld/01_fundamentals/08_estimation/README.md)
+- [API Design](./hld/01_fundamentals/09_api_design/README.md)
+- [SQL vs NoSQL & Data Modelling](./hld/01_fundamentals/10_sql_vs_nosql/README.md)
+- [Distributed Transactions](./hld/01_fundamentals/11_distributed_transactions/README.md)
+- [Resilience Patterns](./hld/01_fundamentals/12_resilience/README.md)
+- [Consensus, Leader Election & Clocks](./hld/01_fundamentals/13_consensus_and_clocks/README.md)
+- [Event-Driven Architecture & CQRS](./hld/01_fundamentals/14_event_driven_and_cqrs/README.md)
+- [Stream & Batch Processing](./hld/01_fundamentals/15_stream_and_batch/README.md)
+- [Observability & SLOs](./hld/01_fundamentals/16_observability_and_slo/README.md)
+- [Security for System Design](./hld/01_fundamentals/17_security/README.md)
+- [Probabilistic Data Structures](./hld/01_fundamentals/18_probabilistic_structures/README.md)
+- [Multi-Region & Safe Deployments](./hld/01_fundamentals/19_multi_region_and_deploys/README.md)
 
 ### 2. Core Building Blocks
 - [Distributed Rate Limiter](./hld/02_building_blocks/01_distributed_rate_limiter/README.md)
@@ -140,6 +152,9 @@ Each problem includes requirements, edge cases, SDE-III rubrics, and a tested Py
 - [Distributed Locks (Redlock vs ZooKeeper)](./hld/02_building_blocks/03_distributed_lock/README.md)
 - [Distributed 64-bit Unique ID Generator (Snowflake)](./hld/02_building_blocks/04_unique_id_generator/README.md)
 - [Distributed Message Queue Architecture](./hld/02_building_blocks/05_message_queue/README.md)
+- [API Gateway & Service Discovery](./hld/02_building_blocks/06_api_gateway/README.md)
+- [Search Index](./hld/02_building_blocks/07_search_index/README.md)
+- [Object Storage & CDN](./hld/02_building_blocks/08_object_storage_and_cdn/README.md)
 
 ### 3. 10 End-to-End System Design Case Studies
 

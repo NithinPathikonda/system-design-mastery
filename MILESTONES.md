@@ -25,7 +25,7 @@ No repo can promise that every possible question is covered. The aim is that you
 4. Google Docs: promises under 50 ms sync worldwide. Long-distance network travel alone can exceed that.
 5. OOP guide: `Money.amount` is a `float`. Money needs integers in the smallest unit, or `Decimal`.
 6. Isolation levels: the table shows the SQL standard only. PostgreSQL and MySQL behave differently at Repeatable Read.
-7. HTTP/2: lists server push as a feature without saying browsers have dropped it.
+7. HTTP/2: lists server push as a feature without saying Chrome has turned it off.
 
 ---
 
@@ -36,25 +36,25 @@ Priority: **P0** = asked very often, **P1** = common, **P2** = nice to have.
 ### Day 1
 
 #### M0: Corrections and checker (Claude)
-- [ ] Fix the 7 statements above
-- [ ] `tools/check.py`: runs every Python file and finds broken links, missing sections and copied text
+- [x] Fix the 7 statements above
+- [x] `tools/check.py`: runs every Python file and finds broken links, missing sections and copied text
 
 #### M1: Foundations (in parallel)
 | Claude: HLD fundamentals | Antigravity: LLD patterns |
 |---|---|
-| [ ] P0 Rewrite 01 CAP, 02 Sharding, 03 Caching, 04 Replication | [ ] P0 Expand the 8 pattern pages, 5 SOLID pages and 3 concurrency pages |
-| [ ] P0 Expand 05 Networking, 06 Databases, 07 Load balancing | [ ] P0 `09_singleton`, `10_command`, `11_template_method` |
-| [ ] P0 `08_estimation`, `09_api_design`, `10_sql_vs_nosql` | [ ] P0 `12_proxy`, `13_composite` |
-| [ ] P0 `11_distributed_transactions` (2PC, saga, outbox) | [ ] P1 `14_iterator`, `15_mediator`, `16_repository_unit_of_work` |
-| [ ] P0 `12_resilience` (timeout, retry, circuit breaker, backpressure) | [ ] P1 Concurrency `04_read_write_lock`, `05_asyncio_vs_threads`, `06_classic_problems` |
+| [x] P0 Rewrite 01 CAP, 02 Sharding, 03 Caching, 04 Replication | [ ] P0 Expand the 8 pattern pages, 5 SOLID pages and 3 concurrency pages |
+| [x] P0 Expand 05 Networking, 06 Databases, 07 Load balancing | [ ] P0 `09_singleton`, `10_command`, `11_template_method` |
+| [x] P0 `08_estimation`, `09_api_design`, `10_sql_vs_nosql` | [ ] P0 `12_proxy`, `13_composite` |
+| [x] P0 `11_distributed_transactions` (2PC, saga, outbox) | [ ] P1 `14_iterator`, `15_mediator`, `16_repository_unit_of_work` |
+| [x] P0 `12_resilience` (timeout, retry, circuit breaker, backpressure) | [ ] P1 Concurrency `04_read_write_lock`, `05_asyncio_vs_threads`, `06_classic_problems` |
 
 #### M2: Building blocks and machine coding (in parallel)
 | Claude: HLD | Antigravity: `lld/04_machine_coding/` |
 |---|---|
-| [ ] P0 Rewrite building blocks 01–05 | [ ] P0 `16_tic_tac_toe`, `17_kv_store_transactions`, `18_file_system` |
-| [ ] P0 Blocks `06_api_gateway`, `07_search_index`, `08_object_storage_and_cdn` | [ ] P0 `19_meeting_scheduler`, `20_food_delivery`, `21_ride_matching` |
-| [ ] P1 Fundamentals `13_consensus_and_clocks`, `14_event_driven_and_cqrs`, `15_stream_and_batch` | [ ] P1 `22_digital_wallet`, `23_shopping_cart_coupons` |
-| [ ] P1 Fundamentals `16_observability_and_slo`, `17_security`, `18_probabilistic_structures`, `19_multi_region_and_deploys` | [ ] P1 `24_connection_pool`, `25_atm` |
+| [x] P0 Rewrite building blocks 01–05 | [ ] P0 `16_tic_tac_toe`, `17_kv_store_transactions`, `18_file_system` |
+| [x] P0 Blocks `06_api_gateway`, `07_search_index`, `08_object_storage_and_cdn` | [ ] P0 `19_meeting_scheduler`, `20_food_delivery`, `21_ride_matching` |
+| [x] P1 Fundamentals `13_consensus_and_clocks`, `14_event_driven_and_cqrs`, `15_stream_and_batch` | [ ] P1 `22_digital_wallet`, `23_shopping_cart_coupons` |
+| [x] P1 Fundamentals `16_observability_and_slo`, `17_security`, `18_probabilistic_structures`, `19_multi_region_and_deploys` | [ ] P1 `24_connection_pool`, `25_atm` |
 
 **Gate 1**: Claude reviews M1 and M2 from Antigravity; Antigravity reviews Claude's pages. Day 2 starts when all confirmed mistakes are fixed.
 

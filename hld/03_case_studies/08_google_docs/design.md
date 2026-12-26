@@ -37,8 +37,8 @@ Operation Log:
 ## 4. High-Level System Architecture
 ```mermaid
 graph TD
-    UserA[Alice (WebSocket)] --> DocServer[Collaboration Gateway]
-    UserB[Bob (WebSocket)] --> DocServer
+    UserA["Alice (WebSocket)"] --> DocServer[Collaboration Gateway]
+    UserB["Bob (WebSocket)"] --> DocServer
     DocServer --> OT_Engine[OT Transform Engine & Sequencer]
     OT_Engine --> MemoryBuffer[In-Memory Doc Revision State]
     MemoryBuffer --> OpLog[(Operation Log - Redis/Cassandra)]

@@ -18,7 +18,7 @@ Three ideas explain most database behaviour:
 
 **Indexes**
 - InnoDB stores rows **inside** the primary key index. Secondary indexes hold the primary key, so a lookup may read two trees. PostgreSQL keeps rows in a separate heap and all its indexes point there.
-- An index on `(user_id, status, created_at)` helps filters on `user_id`, or `user_id` + `status`. A filter on `status` alone usually cannot use it well. Some versions offer a "skip scan" for this, so check the query plan.
+- An index on `(user_id, status, created_at)` helps filters on `user_id`, or `user_id` + `status`. A filter on `status` alone usually cannot use it well. Some versions can still use it through a "skip scan" ([PostgreSQL added one in version 18](https://www.postgresql.org/docs/release/18/)), so check the query plan.
 - Order columns: equality filters first, then the range or sort column.
 - A **covering index** contains every column the query needs, so the table itself need not be read.
 

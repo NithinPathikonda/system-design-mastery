@@ -18,7 +18,7 @@ Pick the simplest protocol that fits the direction of data. **HTTP request/respo
 | HTTP/2 | Many streams on one connection, smaller headers | One lost TCP packet stalls every stream |
 | HTTP/3 | Runs on QUIC over UDP; streams are independent | Some networks block UDP, so clients need a fallback |
 
-HTTP/2 also defined server push, but major browsers have dropped it. Use preload hints or `103 Early Hints` instead.
+HTTP/2 also defined server push, but [Chrome turned it off by default from version 106](https://developer.chrome.com/blog/removing-push). Use preload hints or `103 Early Hints` instead.
 
 | Pattern | Direction | Notes |
 |---|---|---|

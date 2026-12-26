@@ -45,7 +45,7 @@ Table: trips
 graph TD
     Driver[Driver App] -->|WebSocket GPS Ping| Gateway[Location Gateway]
     Gateway --> Kafka[Kafka Location Queue]
-    Kafka --> GeoService[Geospatial Service (H3 Ring)]
+    Kafka --> GeoService["Geospatial Service (H3 Ring)"]
     GeoService --> GeoRedis[(In-Memory Geospatial Cache)]
 
     Rider[Rider App] -->|HTTP Request Ride| DispatchService[Dispatch & Matching Engine]
