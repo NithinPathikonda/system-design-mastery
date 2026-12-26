@@ -1,0 +1,45 @@
+# 🤖 AI/ML System Design Track (HLD + LLD)
+
+System design and machine coding specifically for AI and ML systems. Finish the core [LLD](../lld/) and [HLD](../hld/) basics first; this track builds on them.
+
+**Status**: ✅ complete · 📝 brief ready, solution pending
+
+## 🏛️ HLD
+Start with **[AI/ML Design Fundamentals](./hld/00_fundamentals/README.md)** ✅
+
+| # | System | Focus | Brief | Design |
+|---|---|---|---|---|
+| 01 | Enterprise RAG Platform | Permissions, hybrid search, evaluation | [README](./hld/01_rag_platform/README.md) | ✅ [design.md](./hld/01_rag_platform/design.md) |
+| 02 | LLM Inference Serving | KV cache, continuous batching, routing | [README](./hld/02_llm_inference_serving/README.md) | ✅ [design.md](./hld/02_llm_inference_serving/design.md) |
+| 03 | Feed Recommendations | Retrieval → ranking funnel, bias, cold start | [README](./hld/03_recommendation_system/README.md) | ✅ [design.md](./hld/03_recommendation_system/design.md) |
+| 04 | AI Agent Platform | Durable runs, sandboxing, approvals | [README](./hld/04_agent_platform/README.md) | ✅ [design.md](./hld/04_agent_platform/design.md) |
+| 05 | Real-Time Fraud Detection | Streaming features, delayed labels | [README](./hld/05_fraud_detection/README.md) | ✅ [design.md](./hld/05_fraud_detection/design.md) |
+| 06 | Training Platform | Gang scheduling, checkpoints | [README](./hld/06_training_platform/README.md) | ✅ [design.md](./hld/06_training_platform/design.md) |
+
+## 📐 LLD (Python, standard library only)
+
+| # | Problem | Focus | Brief | Solution |
+|---|---|---|---|---|
+| 01 | Vector Index (HNSW) | Graph search, recall, filters | [README](./lld/01_vector_index/README.md) | ✅ [solution.py](./lld/01_vector_index/solution.py) |
+| 02 | Dynamic Batching Server | Condition variables, backpressure | [README](./lld/02_inference_batcher/README.md) | ✅ [solution.py](./lld/02_inference_batcher/solution.py) |
+| 03 | LLM Gateway | Circuit breaker, budgets, fallback | [README](./lld/03_llm_gateway/README.md) | ✅ [solution.py](./lld/03_llm_gateway/solution.py) |
+| 04 | Feature Store | Point-in-time joins, no skew | [README](./lld/04_feature_store/README.md) | ✅ [solution.py](./lld/04_feature_store/solution.py) |
+| 05 | Agent Tool Executor | Tool registry, limits, approvals | [README](./lld/05_agent_executor/README.md) | ✅ [solution.py](./lld/05_agent_executor/solution.py) |
+| 06 | Model Registry & Canary | Lifecycle, stable traffic split | [README](./lld/06_model_registry/README.md) | ✅ [solution.py](./lld/06_model_registry/solution.py) |
+| 07 | ML Pipeline DAG Runner | Parallel steps, caching | [README](./lld/07_ml_pipeline_dag/README.md) | ✅ [solution.py](./lld/07_ml_pipeline_dag/solution.py) |
+| 08 | LLM Eval Harness | Scorers, regression gate | [README](./lld/08_llm_eval_harness/README.md) | ✅ [solution.py](./lld/08_llm_eval_harness/solution.py) |
+
+## 🗓️ Suggested 4-week order
+| Week | HLD | LLD |
+|---|---|---|
+| 1 | Fundamentals, RAG | Vector Index |
+| 2 | LLM Serving | Dynamic Batcher, LLM Gateway |
+| 3 | Recommendations, Fraud | Feature Store, Model Registry |
+| 4 | Agent Platform, Training Platform | Agent Executor, DAG Runner, Eval Harness |
+
+Run every finished solution's self-check:
+```bash
+for f in ai_ml/lld/*/solution.py; do python3 "$f" || echo "FAILED: $f"; done
+```
+
+Work is shared between Claude and Antigravity: see [WORK_SPLIT.md](./WORK_SPLIT.md).

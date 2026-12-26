@@ -23,8 +23,9 @@
    - [Distributed Systems Fundamentals](#1-distributed-fundamentals)
    - [Core Building Blocks](#2-core-building-blocks)
    - [10 End-to-End System Design Case Studies](#3-10-end-to-end-system-design-case-studies)
-6. [SDE-III Python Engineering Standards](#-sde-iii-python-engineering-standards)
-7. [Interactive Mentorship Workflow](#-interactive-mentorship-workflow)
+6. [AI/ML System Design Track (HLD + LLD)](#-aiml-system-design-track)
+7. [SDE-III Python Engineering Standards](#-sde-iii-python-engineering-standards)
+8. [Interactive Mentorship Workflow](#-interactive-mentorship-workflow)
 
 ---
 
@@ -149,6 +150,15 @@ Each case study contains an architectural blueprint (`design.md`) with capacity 
 | **08** | Collaborative Docs (Google Docs) | Multi-editor real-time sync | Operational Transformation vs CRDT, vector clocks, snapshots | [design.md](./hld/03_case_studies/08_google_docs/design.md) |
 | **09** | Distributed Web Crawler | 1B pages/month | URL Frontier politeness queues, Bloom filter & SimHash deduplication | [design.md](./hld/03_case_studies/09_web_crawler/design.md) |
 | **10** | Distributed Metrics (Datadog) | 10M metrics/sec | Time-Series DB, Gorilla delta-of-delta compression, rollups | [design.md](./hld/03_case_studies/10_monitoring_datadog/design.md) |
+
+---
+
+## 🤖 AI/ML System Design Track
+
+HLD and LLD specifically for AI and ML systems. 👉 **[Open the AI/ML track](./ai_ml/README.md)**
+
+- **HLD**: [Fundamentals](./ai_ml/hld/00_fundamentals/README.md), [RAG Platform](./ai_ml/hld/01_rag_platform/design.md), [LLM Inference Serving](./ai_ml/hld/02_llm_inference_serving/design.md), [Feed Recommendations](./ai_ml/hld/03_recommendation_system/design.md), [Agent Platform](./ai_ml/hld/04_agent_platform/design.md), [Fraud Detection](./ai_ml/hld/05_fraud_detection/design.md), [Training Platform](./ai_ml/hld/06_training_platform/design.md)
+- **LLD**: [Vector Index](./ai_ml/lld/01_vector_index/README.md), [Dynamic Batcher](./ai_ml/lld/02_inference_batcher/README.md), [LLM Gateway](./ai_ml/lld/03_llm_gateway/README.md), [Feature Store](./ai_ml/lld/04_feature_store/README.md), [Agent Executor](./ai_ml/lld/05_agent_executor/README.md), [Model Registry](./ai_ml/lld/06_model_registry/README.md), [Pipeline DAG Runner](./ai_ml/lld/07_ml_pipeline_dag/README.md), [Eval Harness](./ai_ml/lld/08_llm_eval_harness/README.md)
 
 ---
 
