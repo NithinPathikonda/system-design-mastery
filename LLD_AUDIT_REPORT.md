@@ -40,7 +40,16 @@ All foundational gaps have now been rectified. Below is the itemized inventory, 
 | | `03_rate_limiter` | `solution.py` | ✅ Verified (Exit Code 0) | Token Bucket & Sliding Window Log with thread-safe client tracking. |
 | | `04_lru_lfu_cache` | `solution.py` | ✅ Verified (Exit Code 0) | Strict O(1) LRU & LFU with Doubly Linked List and Frequency maps. |
 | | `05_elevator_system` | `solution.py` | ✅ Verified (Exit Code 0) | Multicar Elevator controller with LOOK/SCAN dispatch algorithm. |
-| | `06_notification_service` to `15_pub_sub` | `solution.py` | ⏳ Starter stubs ready | Requirements and blueprints prepared for progressive coding rounds. |
+| | `06_notification_service` | `solution.py` | ✅ Verified (Exit Code 0) | Retry and rate-limit decorators, opt-outs, templates, idempotency keys. |
+| | `07_bookmyshow` | `solution.py` | ✅ Verified (Exit Code 0) | All-or-nothing seat holds with expiry, payment outside the lock, no double booking. |
+| | `08_cricbuzz` | `solution.py` | ✅ Verified (Exit Code 0) | Ball-by-ball rules, extras, strike rotation, T20/ODI/Test results, observers. |
+| | `09_task_scheduler` | `solution.py` | ✅ Verified (Exit Code 0) | Heap and condition variable, cron parser, no self-overlap, graceful shutdown. |
+| | `10_logging_framework` | `solution.py` | ✅ Verified (Exit Code 0) | Async bounded queue, handler chain, console/file/network sinks. |
+| | `11_chess` | `solution.py` | ✅ Verified (Exit Code 0) | Full legal moves checked against published perft counts, command undo/redo. |
+| | `12_vending_machine` | `solution.py` | ✅ Verified (Exit Code 0) | State pattern, limited-coin change checked against brute force. |
+| | `13_auction_system` | `solution.py` | ✅ Verified (Exit Code 0) | Atomic bids, snipe extension, reserve price, safe repeated closing. |
+| | `14_snake_ladder` | `solution.py` | ✅ Verified (Exit Code 0) | Cycle detection, pluggable dice, turn limit for unwinnable boards. |
+| | `15_pub_sub` | `solution.py` | ✅ Verified (Exit Code 0) | Consumer groups, safe commits, retries, dead letters, lag. |
 
 ---
 
@@ -61,10 +70,9 @@ for f in lld/02_design_patterns/*/pattern.py; do echo "=== $f ==="; python3 "$f"
 # 4. Test Concurrency Drills
 for f in lld/03_concurrency/*/demo.py; do echo "=== $f ==="; python3 "$f"; done
 
-# 5. Test Flagship Machine Coding Systems
-python3 lld/04_machine_coding/01_parking_lot/solution.py
-python3 lld/04_machine_coding/02_splitwise/solution.py
-python3 lld/04_machine_coding/03_rate_limiter/solution.py
-python3 lld/04_machine_coding/04_lru_lfu_cache/solution.py
-python3 lld/04_machine_coding/05_elevator_system/solution.py
+# 5. Test All Machine Coding Solutions
+for f in lld/04_machine_coding/*/solution.py; do echo "=== $f ==="; python3 "$f" || echo "FAILED: $f"; done
+
+# 6. Test All AI/ML Solutions
+for f in ai_ml/lld/*/solution.py; do echo "=== $f ==="; python3 "$f" || echo "FAILED: $f"; done
 ```

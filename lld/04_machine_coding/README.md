@@ -11,8 +11,8 @@ These 15 machine coding problems represent 95%+ of all LLD interview scenarios a
 | **01** | [Parking Lot](./01_parking_lot/) | Strategy (Fee, Spot allocation), Factory | Multi-floor concurrency, vehicle-spot size compatibility |
 | **02** | [Splitwise / Expense Sharing](./02_splitwise/) | Strategy (Equal, Exact, % split), Graph | Debt simplification algorithm, currency handling |
 | **03** | [Distributed Rate Limiter](./03_rate_limiter/) | Token Bucket, Leaky Bucket, Sliding Window Log | High throughput, atomic increment, window eviction |
-| **04** | [In-Memory Cache (LRU / LFU)](./04_cache/) | Doubly Linked List + HashMap, Min-Heap | $O(1)$ operations, thread-safe eviction policies |
-| **05** | [Elevator Control System](./05_elevator/) | State Pattern, Strategy (LOOK/SCAN dispatch) | Multiple elevators, direction scheduling, overload safety |
+| **04** | [In-Memory Cache (LRU / LFU)](./04_lru_lfu_cache/) | Doubly Linked List + HashMap, Min-Heap | $O(1)$ operations, thread-safe eviction policies |
+| **05** | [Elevator Control System](./05_elevator_system/) | State Pattern, Strategy (LOOK/SCAN dispatch) | Multiple elevators, direction scheduling, overload safety |
 | **06** | [Notification Service](./06_notification_service/) | Observer, Strategy, Decorator (Rate-limiting, Retry) | Channel abstraction (Email/SMS/Push), batching, idempotency |
 | **07** | [BookMyShow / Movie Booking](./07_bookmyshow/) | Concurrency Lock, State Pattern | Race condition on seat locks with 10-min reservation timeout |
 | **08** | [Cricbuzz / Live Score Tracker](./08_cricbuzz/) | Observer Pattern, Strategy | Real-time event streaming, ball-by-ball state machine |
