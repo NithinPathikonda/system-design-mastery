@@ -31,7 +31,7 @@ flowchart LR
 ```
 
 ### Python GIL & Version Accuracy
-- **Standard CPython (3.12 and default builds of 3.13 / 3.14)**: the Global Interpreter Lock (GIL) allows only one OS thread to execute Python bytecode at a time (switching periodically, default `sys.getswitchinterval() == 0.005` s, or on I/O). **The GIL does NOT protect your invariants**: `x += 1`, check-then-act (`if k not in d: d[k] = v`), and two-account transfers span multiple bytecodes and still suffer race conditions without locks.
+- **Standard CPython (default builds, including 3.13, 3.14 and 3.15)**: the Global Interpreter Lock (GIL) allows only one OS thread to execute Python bytecode at a time (switching periodically, default `sys.getswitchinterval() == 0.005` s, or on I/O). **The GIL does NOT protect your invariants**: `x += 1`, check-then-act (`if k not in d: d[k] = v`), and two-account transfers span multiple bytecodes and still suffer race conditions without locks.
 - **Free-threaded CPython**: introduced as an **experimental** optional build in **Python 3.13** (PEP 703) and promoted to an **officially supported optional build** in **Python 3.14** (PEP 779, e.g., `python3.14t`). Removing the GIL enables true multi-core Python thread execution—and makes missing locks break even faster under real parallel execution.
 
 Run the reference demo:

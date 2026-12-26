@@ -1,6 +1,6 @@
 # SDE-III LLD & HLD Mastery: Personalized Mentor & Tracker
 
-[![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-blue.svg)](https://www.python.org/)
+[![Python 3.15](https://img.shields.io/badge/Python-3.15-blue.svg)](https://www.python.org/)
 [![Track Progress](https://img.shields.io/badge/Interactive%20Tracker-index.html-brightgreen)](./index.html)
 [![Target Role](https://img.shields.io/badge/Level-SDE--III%20%2F%20Staff%20Engineer-purple.svg)](#)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)

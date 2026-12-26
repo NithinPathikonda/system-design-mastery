@@ -16,7 +16,7 @@ Each tool owns whole folders, so the two never edit the same file.
 
 ## Definition of done
 **LLD `solution.py`**
-- Python 3.10+, standard library only, no network calls, no API keys.
+- Python 3.15, standard library only, no network calls, no API keys.
 - Meets every item in the folder's README sections 1, 2 and 4.
 - Type hints, frozen dataclasses for value objects, domain-specific exceptions.
 - The `__main__` block uses `assert`, finishes in a few seconds, and passes 3 times in a row.

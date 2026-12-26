@@ -1,6 +1,6 @@
 # Object-Oriented Programming (OOP) Foundations in Python
 
-> **For Engineers with 1–3 Years of Experience**: Master the first-principles of OOP in modern Python 3.10+ so you write production-grade, extensible code instead of simple scripting.
+> **For Engineers with 1–3 Years of Experience**: Master the first-principles of OOP in modern Python 3.15 so you write production-grade, extensible code instead of simple scripting.
 
 ---
 

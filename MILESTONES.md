@@ -107,6 +107,7 @@ Priority: **P0** = asked very often, **P1** = common, **P2** = nice to have.
 **Every LLD solution** follows [BookMyShow](./lld/04_machine_coding/07_bookmyshow/solution.py): standard library only, typed, domain errors, checks in `__main__`, passing 3 runs in a row. Each needs a README with requirements, patterns, edge cases and follow-up questions.
 
 **Accuracy rules**
+- Use **Python 3.15** and test code on it.
 - Do not invent numbers, benchmarks, quotes or claims about how a company works.
 - Mark assumptions in *italics* and show the arithmetic.
 - If behaviour depends on a product or version, name it.

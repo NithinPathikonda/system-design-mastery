@@ -24,7 +24,7 @@ flowchart LR
 ```
 
 ### Exact Python Version & GIL Facts
-- **Standard CPython (3.12 and default builds of 3.13 & 3.14)**: The GIL allows only one thread to execute Python bytecode at a time, but is released during blocking I/O syscalls and GIL-releasing C extensions (`hashlib`, `zlib`, NumPy).
+- **Standard CPython (default builds, including 3.13, 3.14 and 3.15)**: The GIL allows only one thread to execute Python bytecode at a time, but is released during blocking I/O syscalls and GIL-releasing C extensions (`hashlib`, `zlib`, NumPy).
 - **Free-threaded CPython**: Shipped as an **experimental** optional build in **Python 3.13** (PEP 703) and promoted to an **officially supported optional build** in **Python 3.14** (PEP 779, `python3.14t`; the standard GIL build remains default). Note that importing a C extension that does not declare free-threading support re-enables the GIL at runtime (`sys._is_gil_enabled()`).
 - **`asyncio` version milestones**: `asyncio.CancelledError` changed from `Exception` to `BaseException` in **Python 3.8**; `asyncio.to_thread()` was added in **Python 3.9**; `asyncio.TaskGroup` and `asyncio.timeout()` were added in **Python 3.11**.
 

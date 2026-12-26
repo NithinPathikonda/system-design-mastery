@@ -26,7 +26,7 @@ flowchart LR
 ### Python Standard Library Note (`ThreadPoolExecutor`)
 In real Python applications, use `concurrent.futures.ThreadPoolExecutor`—remembering two subtle behaviors verified in Python's official `concurrent.futures` documentation:
 1. **`ThreadPoolExecutor` uses an unbounded internal work queue**: submitting 1,000,000 tasks does not block `submit()` and can exhaust RAM unless you bound in-flight submissions yourself (e.g., with a `threading.Semaphore`).
-2. **CPU-bound vs. I/O-bound**: Under standard CPython with the GIL (default build in Python 3.12, 3.13, and 3.14), `ThreadPoolExecutor` speeds up **I/O-bound** work and GIL-releasing C extensions, not pure-Python CPU loops—for CPU-bound pure Python on standard builds, use `ProcessPoolExecutor` (or test the optional free-threaded build officially supported in Python 3.14 via PEP 779).
+2. **CPU-bound vs. I/O-bound**: Under standard CPython with the GIL (default build, including Python 3.13, 3.14 and 3.15), `ThreadPoolExecutor` speeds up **I/O-bound** work and GIL-releasing C extensions, not pure-Python CPU loops—for CPU-bound pure Python on standard builds, use `ProcessPoolExecutor` (or test the optional free-threaded build officially supported in Python 3.14 via PEP 779).
 
 Run the reference demo:
 ```bash

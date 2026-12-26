@@ -1,5 +1,5 @@
 # Machine Coding: Multi-Channel Notification Service
-**Difficulty**: `Medium` | **Language**: `Python 3.10+`
+**Difficulty**: `Medium` | **Language**: `Python 3.15`
 
 ---
 

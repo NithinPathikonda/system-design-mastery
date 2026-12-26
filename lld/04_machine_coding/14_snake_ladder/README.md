@@ -1,5 +1,5 @@
 # Machine Coding: Snake and Ladder Game
-**Difficulty**: `Medium` | **Language**: `Python 3.10+`
+**Difficulty**: `Medium` | **Language**: `Python 3.15`
 
 ---
 

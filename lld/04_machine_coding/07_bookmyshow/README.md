@@ -1,5 +1,5 @@
 # Machine Coding: BookMyShow / Movie Booking System
-**Difficulty**: `SDE-III Bar Raiser` | **Language**: `Python 3.10+`
+**Difficulty**: `SDE-III Bar Raiser` | **Language**: `Python 3.15`
 
 ---
 

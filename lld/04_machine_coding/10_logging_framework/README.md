@@ -1,5 +1,5 @@
 # Machine Coding: Logging Framework (Log4j-lite)
-**Difficulty**: `Medium` | **Language**: `Python 3.10+`
+**Difficulty**: `Medium` | **Language**: `Python 3.15`
 
 ---
 
