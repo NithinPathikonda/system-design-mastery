@@ -29,6 +29,9 @@ CONCEPT_GLOBS = (
 SECTIONS = ("in one minute", "how it works", "use cases", "when not to use it",
             "trade-offs", "what goes wrong", "interview questions")
 MIN_QUESTIONS = 5
+CASE_STUDY_GLOB = "hld/03_case_studies/*/design.md"
+CASE_PARTS = ("## 1.", "## 2.", "## 3.", "## 4.", "## 5.", "## 6.", "```mermaid", "### Failure modes")
+MIN_DEEP_DIVES = 4
 LINK = re.compile(r"\]\(([^)#\s]+)[^)]*\)")
 
 
@@ -94,6 +97,21 @@ def check_sections() -> List[str]:
     return problems
 
 
+def check_case_studies() -> List[str]:
+    problems = []
+    for page in sorted(ROOT.glob(CASE_STUDY_GLOB)):
+        text = page.read_text()
+        missing = [part for part in CASE_PARTS if part not in text]
+        deep = text.split("## 5.")[-1].split("## 6.")[0].count("\n### ") - ("### Failure modes" in text)
+        if deep < MIN_DEEP_DIVES:
+            missing.append(f"{MIN_DEEP_DIVES} deep dives (found {deep})")
+        if "Core user workflows and contracts" in text:
+            missing.append("specific requirements")
+        if missing:
+            problems.append(f"{rel(page)}: missing {', '.join(missing)}")
+    return problems
+
+
 def main() -> int:
     strict = "--strict" in sys.argv[1:]
     checks: Tuple[Tuple[str, List[str], bool], ...] = (
@@ -101,6 +119,7 @@ def main() -> int:
         ("Broken links", check_links(), True),
         ("Copied text", check_copied_text(), True),
         ("Incomplete concept pages", check_sections(), strict),
+        ("Incomplete case studies", check_case_studies(), True),
     )
     failed = False
     for name, problems, is_fatal in checks:

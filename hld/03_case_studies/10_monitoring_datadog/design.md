@@ -15,7 +15,7 @@
 | Compressed | 10M × *~1.4 B per point* | ~1.2 TB/day |
 | Active series | 100,000 × *1,000* | 100M series |
 
-**Reading the numbers**: 1.4 bytes per point is about what Facebook's Gorilla paper reported (1.37) for its data; yours may differ. The **number of series** (cardinality) is often a harder limit than bytes, because each needs index memory.
+**Reading the numbers**: 1.4 bytes per point is about what [Facebook's Gorilla paper](https://doi.org/10.14778/2824032.2824078) reported (1.37) for its data; yours may differ. The **number of series** (cardinality) is often a harder limit than bytes, because each needs index memory.
 
 ---
 

@@ -1214,7 +1214,7 @@
         rubric: [
           "Base62 hashing vs Token Range ID generator to prevent hash collisions",
           "301 Permanent Redirect (client caches) vs 302 Temporary (server logs click metrics)",
-          "Cache-Aside pattern with Redis: 80-20 rule to achieve <10ms P99 read latency"
+          "Cache-Aside pattern with Redis: 80-20 rule to keep redirects fast"
         ]
       },
       {
@@ -1256,7 +1256,7 @@
         rubric: [
           "Maintaining millions of persistent WebSocket connections with Gateway routing tables",
           "Handling offline users: Temporary storage in queue with push notifications",
-          "Message ordering guarantees across network partitions"
+          "Server-assigned sequence numbers give one message order per conversation"
         ]
       },
       {
@@ -1296,7 +1296,7 @@
         description: "Design a mission-critical payment processing system guaranteeing zero double-spending, exactly-once processing, and reconciliation.",
         tags: ["Idempotency Keys", "Distributed Transactions", "Saga Pattern", "Double-Entry Ledger"],
         rubric: [
-          "Idempotency key enforcement using distributed locks and atomic state transitions",
+          "Idempotency key enforced by a unique constraint, with atomic state transitions",
           "Double-entry bookkeeping ledger: Sum of credits must always equal debits",
           "Handling partial payment failures using Saga pattern with compensating transactions"
         ]
@@ -1325,7 +1325,7 @@
         tags: ["Operational Transformation", "CRDT", "Vector Clocks", "WebSockets"],
         rubric: [
           "Operational Transformation (OT) vs Conflict-Free Replicated Data Types (CRDTs)",
-          "Vector clocks and Lamport timestamps to establish deterministic ordering",
+          "A single owner per document assigns version numbers to order operations",
           "Handling transient network disconnections with local operation buffer replay"
         ]
       },

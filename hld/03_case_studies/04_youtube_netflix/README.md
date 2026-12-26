@@ -1,7 +1,7 @@
 # System Design: Design Video Streaming Service (YouTube / Netflix)
 
 ## 1. Scale & Back-of-the-Envelope
-- **Traffic / Volume**: 2 Billion active users, 500 hours of video uploaded every minute.
+- **Traffic / Volume**: *500 hours of video uploaded every minute, 1 Billion watch hours a day*.
 
 ## 2. SDE-III Deep-Dive & Architecture Focus
 Asynchronous DAG video transcoding pipeline. Adaptive Bitrate Streaming (HLS / MPEG-DASH). Multi-tier edge CDN caching, origin shielding, and blob storage.

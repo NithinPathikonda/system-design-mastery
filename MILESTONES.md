@@ -63,10 +63,10 @@ Priority: **P0** = asked very often, **P1** = common, **P2** = nice to have.
 #### M3: HLD case studies (in parallel)
 | Claude: rewrite existing | Antigravity: add new in `hld/03_case_studies/` |
 |---|---|
-| [ ] P0 01 TinyURL, 02 Uber, 03 WhatsApp | [ ] P0 `11_news_feed`, `12_typeahead`, `13_notification_system` |
-| [ ] P0 04 YouTube, 05 Kafka, 06 Payments | [ ] P0 `14_key_value_store`, `15_file_storage_dropbox` |
-| [ ] P0 07 Flash Sale, 08 Google Docs | [ ] P1 `16_job_scheduler`, `17_proximity_service`, `18_ad_click_aggregation` |
-| [ ] P0 09 Web Crawler, 10 Monitoring | [ ] P2 `19_leaderboard`, `20_stock_exchange` |
+| [x] P0 01 TinyURL, 02 Uber, 03 WhatsApp | [ ] P0 `11_news_feed`, `12_typeahead`, `13_notification_system` |
+| [x] P0 04 YouTube, 05 Kafka, 06 Payments | [ ] P0 `14_key_value_store`, `15_file_storage_dropbox` |
+| [x] P0 07 Flash Sale, 08 Google Docs | [ ] P1 `16_job_scheduler`, `17_proximity_service`, `18_ad_click_aggregation` |
+| [x] P0 09 Web Crawler, 10 Monitoring | [ ] P2 `19_leaderboard`, `20_stock_exchange` |
 
 #### M4: AI/ML (in parallel)
 | Claude: `ai_ml/hld/` | Antigravity: `ai_ml/lld/` |
