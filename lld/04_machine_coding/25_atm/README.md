@@ -1,0 +1,63 @@
+# Machine Coding: ATM Machine (State Machine & Cash Dispenser)
+**Difficulty**: `SDE-II / SDE-III` | **Language**: `Python 3.15`
+
+---
+
+## 1. Functional Requirements (FR)
+- Full ATM session lifecycle via explicit states: `IDLE` -> `CARD_INSERTED` -> `AUTHENTICATED` -> `PROCESSING` -> `AUTHENTICATED` / `IDLE` (plus `OUT_OF_SERVICE` on physical hardware jam).
+- Card insertion, PIN verification against a remote `BankBackend` with configurable max PIN retries (card ejected after 3 consecutive failures), and automatic session inactivity expiry.
+- Operations for authenticated customers: `check_balance()`, `withdraw(amount, idempotency_key=...)`, `deposit_cash(notes, idempotency_key=...)`, and `eject_card()`.
+- Cash cassette inventory tracking and exact-change note dispensing that handles non-greedy denomination combinations (e.g., dispensing `600` as `3 x 200` when cassettes hold `{500: 1, 200: 3}`).
+- Idempotent withdrawals and deposits, safe handling of bank network timeouts, automatic debit reversal if the physical dispenser jams, and fault-isolated receipt printing / audit notifications.
+
+---
+
+## 2. Non-Functional Requirements (NFR) & SDE-III Bar
+- **Atomic session & cassette reservation**: checking authentication, transitioning to `PROCESSING`, and reserving exact bills from the cash cassettes must occur in one locked step so concurrent requests cannot double-allocate notes or overlap transactions on one terminal.
+- **No external I/O or hardware calls under lock**: `BankBackend`, `HardwareDispenser`, and `ReceiptPrinter` all execute strictly outside the ATM lock.
+- **Safe bank timeout without wedging the ATM**: if `BankBackend.debit()` times out, no cash is dispensed, the reserved bills are returned to the cassette, the `idempotency_key` stays locked in `UNKNOWN` state (`BankOutcomeUnknownError`) to block blind double-debits, and the ATM returns cleanly from `PROCESSING` to `AUTHENTICATED` so later operations and customers are not wedged.
+- **Dispenser jam compensation**: if the bank debits successfully and physical dispensing fails, the ATM invokes `BankBackend.reverse_debit()` outside the lock and moves the terminal to `OUT_OF_SERVICE` until technician reset.
+- **Fault-isolated receipt printer & listeners**: running out of receipt paper or failing metrics callbacks never fails or reverses a completed cash withdrawal.
+
+---
+
+## 3. Recommended Design Patterns
+- **State Machine**: explicit `ATMState` guards prevent out-of-order actions (e.g., withdrawing before PIN entry or inserting a second card mid-session).
+- **Strategy / Exact-Change Planner**: `plan_exact_change()` prefers larger denominations first while backtracking cleanly when greedy fails (e.g., `600` from `{500: 1, 200: 3}`).
+- **Saga / Compensating Action**: debits are reversed when downstream physical dispensing fails.
+- **Observer Pattern**: the receipt printer hook executes lock-free after commit with exception isolation.
+
+---
+
+## 4. Edge Cases to Cover
+- Non-greedy exact change: cassettes `{500: 1, 200: 3}`, withdraw `600` succeeds with `{200: 3}` (where naive greedy Chain of Responsibility fails).
+- Retrying `withdraw(600, idempotency_key="w-1")` returns the original `WithdrawalReceipt` without debiting the bank or dispensing cash a second time; reusing `"w-1"` with a different amount raises `IdempotencyConflictError`.
+- `BankBackend.debit()` raising `TimeoutError`: raises `BankOutcomeUnknownError`, dispenses 0 notes, keeps cassette cash intact, blocks blind retry on `"w-1"`, and restores ATM state to `AUTHENTICATED` so the customer (or next customer) can continue cleanly.
+- Session inactivity timeout automatically ejects the card back to `IDLE` so the terminal is ready for the next customer.
+- 3 wrong PINs block the card, even if it is ejected and re-inserted between tries (a real bank enforces this centrally).
+- A timed-out debit is listed in `unknown_debits()`; `reconcile_debit()` reverses it if the bank did charge, since no cash left the machine.
+- Hardware dispenser jam triggers `BankBackend.reverse_debit()` and moves ATM to `OUT_OF_SERVICE` until `reset_after_maintenance()`.
+- Receipt printer raising `RuntimeError("paper jam")` does NOT fail the withdrawal or reverse the debit.
+- Concurrent withdrawal attempts on the same authenticated session: atomic `PROCESSING` transition prevents overlapping transactions.
+
+---
+
+## 5. Follow-Up Interview Questions
+1. **Why does a naive Chain of Responsibility (`2000 -> 500 -> 200 -> 100`) fail on real ATMs?**
+   Greedy denomination selection fails whenever a larger bill leaves an unmakeable remainder—for example, requesting `600` from `{500: 1, 200: 3}` takes `500` and fails on the leftover `100`, even though `3 x 200` is exact. Backtracking over the small set of denominations finds an exact answer if one exists. It tries larger notes first, which does **not** guarantee the fewest notes (from `400, 300, 100`, `600` comes out as `400+100+100`, not `300+300`); use dynamic programming if you must minimise the count.
+2. **Why must the ATM reserve bills *before* calling `BankBackend.debit()`, yet return them on a bank timeout?**
+   Reserving bills first ensures you never debit a customer's account for an amount the ATM cannot physically dispense. If `debit()` times out, no physical bills left the dispenser, so returning the logical reservation to the cassette keeps physical and logical cash counts aligned while locking the `idempotency_key` as `UNKNOWN` prevents double-debits during reconciliation.
+3. **What if `HardwareDispenser.dispense()` jams *and* `BankBackend.reverse_debit()` also times out?**
+   You must NEVER silently swallow the failed reversal or tell the user the funds were restored. Record a pending reversal entry (the code raises `DispenserHardwareError` and lists it in `pending_reversals()` for reconciliation) and put the ATM in `OUT_OF_SERVICE`.
+4. **Why should `ReceiptPrinter` failure never fail `withdraw()`?**
+   Once the bank debit succeeded and physical cash was handed to the customer, the financial transaction is irreversible. Failing the operation over missing paper would misreport a completed withdrawal (and worse, could trigger a bogus reversal).
+
+---
+
+## 6. Practise, Then Compare
+1. Start a 60 to 90 minute timer and write your own version in `my_solution.py`, using [the template](../../../templates/lld_template.py).
+2. Only then open [solution.py](./solution.py) and compare. Its checks at the bottom show the edge cases to cover.
+
+```bash
+python3 lld/04_machine_coding/25_atm/solution.py
+```

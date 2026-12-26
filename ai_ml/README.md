@@ -7,6 +7,8 @@ System design and machine coding specifically for AI and ML systems. Finish the 
 ## 🏛️ HLD
 Start with **[AI/ML Design Fundamentals](./hld/00_fundamentals/README.md)** ✅
 
+Guides: [LLM Basics](./hld/00_fundamentals/llm_basics.md) · [Embeddings & Vector Search](./hld/00_fundamentals/embeddings_and_search.md) · [Evaluating ML & LLM Systems](./hld/00_fundamentals/evaluation.md) · [LLM Application Security](./hld/00_fundamentals/llm_security.md) · [Prompting, RAG & Fine-Tuning](./hld/00_fundamentals/fine_tuning.md) · [MLOps & Monitoring](./hld/00_fundamentals/mlops_and_monitoring.md)
+
 | # | System | Focus | Brief | Design |
 |---|---|---|---|---|
 | 01 | Enterprise RAG Platform | Permissions, hybrid search, evaluation | [README](./hld/01_rag_platform/README.md) | ✅ [design.md](./hld/01_rag_platform/design.md) |
@@ -15,6 +17,12 @@ Start with **[AI/ML Design Fundamentals](./hld/00_fundamentals/README.md)** ✅
 | 04 | AI Agent Platform | Durable runs, sandboxing, approvals | [README](./hld/04_agent_platform/README.md) | ✅ [design.md](./hld/04_agent_platform/design.md) |
 | 05 | Real-Time Fraud Detection | Streaming features, delayed labels | [README](./hld/05_fraud_detection/README.md) | ✅ [design.md](./hld/05_fraud_detection/design.md) |
 | 06 | Training Platform | Gang scheduling, checkpoints | [README](./hld/06_training_platform/README.md) | ✅ [design.md](./hld/06_training_platform/design.md) |
+| 07 | LLM Chat Assistant | Context window, streaming, GPU capacity | [README](./hld/07_chat_assistant/README.md) | ✅ [design.md](./hld/07_chat_assistant/design.md) |
+| 08 | Semantic Product Search | Two-tower retrieval, hybrid, filters | [README](./hld/08_semantic_search/README.md) | ✅ [design.md](./hld/08_semantic_search/design.md) |
+| 09 | Ad Click Prediction | Calibration, delayed labels, exploration | [README](./hld/09_ads_click_prediction/README.md) | ✅ [design.md](./hld/09_ads_click_prediction/design.md) |
+| 10 | Content Moderation | Cascade, base rates, human review | [README](./hld/10_content_moderation/README.md) | ✅ [design.md](./hld/10_content_moderation/design.md) |
+| 11 | AI Coding Assistant | Context selection, latency, privacy | [README](./hld/11_coding_assistant/README.md) | ✅ [design.md](./hld/11_coding_assistant/design.md) |
+| 12 | Image Generation Service | GPU queues, fairness, safety | [README](./hld/12_image_generation/README.md) | ✅ [design.md](./hld/12_image_generation/design.md) |
 
 ## 📐 LLD (Python, standard library only)
 
