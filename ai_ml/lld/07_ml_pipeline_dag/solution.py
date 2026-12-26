@@ -10,16 +10,18 @@ caches outputs by (code_version, params, inputs) hash, and emits run events.
 from __future__ import annotations
 from collections import deque
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import Enum
 import hashlib
-import json
+import logging
+import pickle
 import threading
 import time
 from types import MappingProxyType
 from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Protocol, Sequence, Set, Tuple
 
 Clock = Callable[[], float]
+logger = logging.getLogger(__name__)
 Sleeper = Callable[[float], None]
 StepFn = Callable[[Mapping[str, Any], Mapping[str, Any]], Any]
 
@@ -90,6 +92,7 @@ class StepResult:
     attempts: int = 0
     cache_key: Optional[str] = None
     error: Optional[str] = None
+    blob: Optional[bytes] = field(default=None, repr=False)  # serialized output handed to children
 
 
 @dataclass(frozen=True)
@@ -118,36 +121,50 @@ class PipelineRunResult:
 # --- Cache strategy -----------------------------------------------------------
 
 class StepCache(Protocol):
-    def get(self, key: str) -> Tuple[bool, Any]: ...
-    def put(self, key: str, value: Any) -> None: ...
+    def get(self, key: str) -> Optional[bytes]: ...
+    def put(self, key: str, blob: bytes) -> None: ...
 
 
 class InMemoryStepCache:
-    """Thread-safe content-addressed step cache."""
+    """
+    Thread-safe content-addressed step cache. It holds serialized bytes, not live objects,
+    so a step that mutates its input cannot corrupt the cache or a sibling step.
+    """
 
     def __init__(self) -> None:
-        self._store: Dict[str, Any] = {}
+        self._store: Dict[str, bytes] = {}
         self._lock = threading.Lock()
 
-    def get(self, key: str) -> Tuple[bool, Any]:
+    def get(self, key: str) -> Optional[bytes]:
         with self._lock:
-            if key in self._store:
-                return True, self._store[key]
-            return False, None
+            return self._store.get(key)
 
-    def put(self, key: str, value: Any) -> None:
+    def put(self, key: str, blob: bytes) -> None:
         with self._lock:
-            self._store[key] = value
+            self._store[key] = blob
 
 
-def compute_cache_key(step: StepSpec, inputs: Mapping[str, Any]) -> str:
-    payload = {
-        "step": step.name,
-        "code_version": step.code_version,
-        "params": dict(step.params),
-        "inputs": dict(inputs),
-    }
-    raw = json.dumps(payload, sort_keys=True, default=repr)
+def canonical(value: Any) -> str:
+    """
+    Stable text form of a parameter. Types are kept, so 1 and "1" stay different.
+    Unknown objects are rejected: their repr may shorten or hide the data, and two
+    different values with one repr would silently share a cache entry.
+    """
+    if value is None or isinstance(value, (bool, int, float, str, bytes)):
+        return f"{type(value).__name__}:{value!r}"
+    if isinstance(value, (list, tuple)):
+        return f"{type(value).__name__}[{','.join(canonical(v) for v in value)}]"
+    if isinstance(value, (set, frozenset)):
+        return f"set[{','.join(sorted(canonical(v) for v in value))}]"
+    if isinstance(value, Mapping):
+        pairs = sorted(f"{canonical(k)}={canonical(v)}" for k, v in value.items())
+        return f"map[{','.join(pairs)}]"
+    raise InvalidConfigError(f"parameter type '{type(value).__name__}' cannot be hashed safely")
+
+
+def compute_cache_key(step: StepSpec, input_blobs: Mapping[str, bytes]) -> str:
+    digests = {name: hashlib.sha256(blob).hexdigest() for name, blob in input_blobs.items()}
+    raw = canonical([step.name, step.code_version, step.params, digests])
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 
@@ -179,6 +196,7 @@ class PipelineBuilder:
             raise InvalidConfigError("step name must be non-empty")
         if name in self._steps:
             raise DuplicateStepError(f"duplicate step '{name}'")
+        canonical(params or {})  # reject unhashable parameters now, not in the middle of a run
         dep_tuple = tuple(dict.fromkeys(deps))
         self._steps[name] = StepSpec(
             name=name,
@@ -255,41 +273,37 @@ class DAGRunner:
         with self._lock:
             self._listeners.append(listener)
 
-    def _notify(self, event: RunEvent, event_log: List[RunEvent]) -> None:
-        event_log.append(event)
-        with self._lock:
-            listeners = tuple(self._listeners)
-        for listener in listeners:
-            listener(event)
-
     def _run_single_step(
         self,
         step: StepSpec,
-        inputs: Mapping[str, Any],
+        input_blobs: Mapping[str, bytes],
         emit: Callable[[StepStatus, int, str], None],
     ) -> StepResult:
-        cache_key = compute_cache_key(step, inputs)
-        hit, cached_val = self._cache.get(cache_key)
-        if hit:
+        cache_key = compute_cache_key(step, input_blobs)
+        blob = self._cache.get(cache_key)
+        if blob is not None:
             emit(StepStatus.CACHED, 0, f"cache hit {cache_key[:12]}")
-            return StepResult(step.name, StepStatus.CACHED, output=cached_val, attempts=0, cache_key=cache_key)
+            return StepResult(step.name, StepStatus.CACHED, output=pickle.loads(blob), cache_key=cache_key, blob=blob)
 
         last_err = ""
         for attempt in range(1, step.retry.max_attempts + 1):
             emit(StepStatus.RUNNING, attempt, f"attempt {attempt}/{step.retry.max_attempts}")
             try:
-                # Step function executes completely outside all locks.
+                # Runs outside all locks. Every attempt gets its own fresh copy of the inputs.
+                # Pickle is only safe for data this pipeline wrote itself.
+                inputs = MappingProxyType({name: pickle.loads(b) for name, b in input_blobs.items()})
                 output = step.fn(inputs, step.params)
+                blob = pickle.dumps(output)
             except Exception as err:
                 last_err = str(err)
                 if attempt < step.retry.max_attempts:
                     delay = step.retry.backoff_s * (step.retry.backoff_multiplier ** (attempt - 1))
                     self._sleep(delay)
             else:
-                self._cache.put(cache_key, output)
+                self._cache.put(cache_key, blob)
                 emit(StepStatus.SUCCEEDED, attempt, f"cached under {cache_key[:12]}")
                 return StepResult(
-                    step.name, StepStatus.SUCCEEDED, output=output, attempts=attempt, cache_key=cache_key
+                    step.name, StepStatus.SUCCEEDED, output=output, attempts=attempt, cache_key=cache_key, blob=blob
                 )
 
         emit(StepStatus.FAILED, step.retry.max_attempts, last_err)
@@ -317,7 +331,10 @@ class DAGRunner:
             with self._lock:
                 listeners = tuple(self._listeners)
             for listener in listeners:
-                listener(event)
+                try:
+                    listener(event)
+                except Exception:
+                    logger.exception("run event listener failed")  # observers must not stop the run
 
         def mark_descendants_skipped(failed_step: str) -> None:
             queue = deque(pipeline.children[failed_step])
@@ -340,11 +357,11 @@ class DAGRunner:
                     if name in skipped or name in results:
                         continue
                     spec = pipeline.steps[name]
-                    inputs = MappingProxyType({dep: results[dep].output for dep in spec.deps})
+                    input_blobs = {dep: results[dep].blob for dep in spec.deps}
                     fut = pool.submit(
                         self._run_single_step,
                         spec,
-                        inputs,
+                        input_blobs,
                         lambda st, att, det, n=name: emit_threadsafe(n, st, att, det),
                     )
                     pending[fut] = name
@@ -553,5 +570,49 @@ if __name__ == "__main__":
     assert r3.results["train"].status is StepStatus.SUCCEEDED
     assert r3.results["eval"].status is StepStatus.SUCCEEDED
     assert exec_counts == {"load": 1, "featurize": 2, "train": 2, "eval": 2, "side": 1}
+
+    print("=== 5. Cache never mixes up look-alike data and is safe from mutation ===")
+    def two_step(first: StepFn, second: StepFn, params: Mapping[str, Any]) -> Pipeline:
+        return (
+            PipelineBuilder()
+            .add_step("load", first, params=params)
+            .add_step("use", second, deps=("load",))
+            .build()
+        )
+
+    class Table:
+        """Like a large array: its repr hides the data."""
+
+        def __init__(self, value: int) -> None:
+            self.value = value
+
+        def __repr__(self) -> str:
+            return "<Table ...>"
+
+    lookalike = DAGRunner()
+    for value in (1, 2):
+        out = lookalike.run(two_step(lambda _i, p: Table(p["v"]), lambda i, _p: i["load"].value * 10, {"v": value}))
+        assert out.results["use"].output == value * 10
+
+    mutating = two_step(lambda _i, _p: [1, 2], lambda i, _p: i["load"].append(9), {})
+    mut_runner = DAGRunner()
+    for _ in range(2):
+        assert mut_runner.run(mutating).results["load"].output == [1, 2]
+
+    assert canonical({1: 0}) != canonical({"1": 0})
+    try:
+        PipelineBuilder().add_step("x", should_not_run, params={"t": Table(1)})
+        raise AssertionError("expected InvalidConfigError")
+    except InvalidConfigError:
+        pass
+
+    logger.disabled = True  # keep the expected error out of the demo output
+
+    def broken_listener(_event: RunEvent) -> None:
+        raise RuntimeError("metrics sink is down")
+
+    noisy = DAGRunner()
+    noisy.add_listener(broken_listener)
+    assert noisy.run(mutating).succeeded
 
     print("ML pipeline DAG runner verified!")

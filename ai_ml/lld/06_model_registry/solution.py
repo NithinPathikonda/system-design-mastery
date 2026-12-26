@@ -11,12 +11,14 @@ from __future__ import annotations
 from dataclasses import dataclass
 from enum import Enum
 import hashlib
+import logging
 import threading
 import time
 from types import MappingProxyType
 from typing import Callable, Dict, List, Mapping, Optional, Protocol, Sequence, Tuple
 
 Clock = Callable[[], float]
+logger = logging.getLogger(__name__)
 
 
 # --- Exceptions ---------------------------------------------------------------
@@ -259,7 +261,12 @@ class ModelRegistry:
             listeners = tuple(self._listeners)
         for event in events:
             for listener in listeners:
-                listener(event)
+                try:
+                    listener(event)
+                except Exception:
+                    # The stage change is already committed. Raising here would tell the
+                    # caller it failed, and would hide the event from later listeners.
+                    logger.exception("audit listener failed for %s", event.action)
 
     def _get_model_locked(self, model_name: str) -> _ModelState:
         state = self._models.get(model_name)
@@ -677,5 +684,19 @@ if __name__ == "__main__":
     assert len(promoted_versions) >= 1
     assert any(e.action == "rollback_canary" for e in audit_log)
     assert any(e.action == "promote_canary" for e in audit_log)
+
+    print("=== 5. A broken audit listener cannot make a committed change look failed ===")
+    logger.disabled = True  # keep the expected error out of the demo output
+    isolated = ModelRegistry()
+    received: List[AuditEvent] = []
+
+    def broken_listener(_event: AuditEvent) -> None:
+        raise RuntimeError("audit sink is down")
+
+    isolated.add_listener(broken_listener)
+    isolated.add_listener(received.append)
+    isolated.register("m", "v1", "uri", {}, Lineage("data", "commit"))
+    assert isolated.start_canary("m", "v1", 10.0).stage is ModelStage.CANARY
+    assert [e.action for e in received] == ["register", "start_canary"]
 
     print("Model registry & canary router verified!")

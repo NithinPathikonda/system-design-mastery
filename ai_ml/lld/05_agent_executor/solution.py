@@ -271,9 +271,13 @@ class IdempotencyStore:
 
 
 def derive_idempotency_key(run_id: str, call: ToolCall, args: Mapping[str, Any]) -> str:
-    if call.idempotency_key:
-        return call.idempotency_key
-    canonical = json.dumps([run_id, call.call_id, call.tool_name, args], sort_keys=True, default=str)
+    """
+    A key from the model is only a hint. Models repeat values like "1", so the key is
+    always scoped to the run, tool and arguments. Otherwise one user's action could be
+    skipped and answered with another user's result.
+    """
+    hint = call.idempotency_key or call.call_id
+    canonical = json.dumps([run_id, hint, call.tool_name, args], sort_keys=True, default=str)
     return hashlib.sha256(canonical.encode()).hexdigest()[:24]
 
 
@@ -421,7 +425,9 @@ class AgentExecutor:
                     tool_name=call.tool_name,
                 )
             )
-            tool_result = self._execute_tool_call(rid, call, record)
+            tool_result = self._execute_tool_call(
+                rid, call, record, lambda: elapsed() >= self._limits.max_duration_s
+            )
             observation = json.dumps(
                 {
                     "ok": tool_result.ok,
@@ -446,6 +452,7 @@ class AgentExecutor:
         run_id: str,
         call: ToolCall,
         record: Callable[[str, str, Optional[str]], None],
+        is_expired: Callable[[], bool],
     ) -> ToolResult:
         try:
             spec = self._registry.get(call.tool_name)
@@ -469,6 +476,11 @@ class AgentExecutor:
                     idempotency_key=idem_key,
                 )
             record("approval_granted", f"{spec.name} approved", idem_key)
+            if is_expired():
+                # A human may approve after the deadline. Do not act on a run that is already over.
+                msg = f"run deadline passed while waiting for approval of '{spec.name}'"
+                record("approval_too_late", msg, idem_key)
+                return ToolResult(call.call_id, spec.name, ok=False, error=msg, idempotency_key=idem_key)
 
             cached, should_run = self._idempotency.begin(idem_key)
             if not should_run and cached is not None:
@@ -521,8 +533,8 @@ class AgentExecutor:
         )
         try:
             return bool(self._approval_callback(annotated_call, spec))
-        except ApprovalDeniedError:
-            return False
+        except Exception:
+            return False  # denied, or the approval system is broken: fail closed either way
 
 
 # --- Scripted fake model ------------------------------------------------------
@@ -618,9 +630,9 @@ if __name__ == "__main__":
     assert result.state is RunState.COMPLETED
     assert result.answer == "Refunded order ord-9 for 4200 cents."
     assert result.steps_taken == 4 and result.tokens_used == 70
-    assert refund_keys == ["refund-ord-9"]  # executed once, replayed on duplicate key
-    assert seen_approvals[0] == ("issue_refund", "refund-ord-9")
-    assert any(s.event == "tool_replayed" and s.idempotency_key == "refund-ord-9" for s in result.trace)
+    assert len(refund_keys) == 1  # executed once, replayed on duplicate key
+    assert seen_approvals[0] == ("issue_refund", refund_keys[0])
+    assert any(s.event == "tool_replayed" and s.idempotency_key == refund_keys[0] for s in result.trace)
     assert executor.get_run("run-1") == result
 
     print("=== 2. Unknown tool, bad arguments, and a raising tool are all recoverable ===")
@@ -776,5 +788,47 @@ if __name__ == "__main__":
     release_slow.set()
     t_slow.join(timeout=2.0)
     assert fast_finished_while_slow_blocked and slow_out[0].answer == "slow-done"
+
+    print("=== 6. Keys never collide across runs or tools; approval problems fail closed ===")
+    sent: List[str] = []
+    mail_registry = ToolRegistry()
+    for tool in ("email", "sms"):
+        mail_registry.register(
+            ToolSpec(tool, "send", (ArgSpec("to", str),),
+                     lambda args, _key, tool=tool: sent.append(f"{tool}:{args['to']}"), has_side_effects=True)
+        )
+
+    def send(tool: str, to: str) -> ModelResponse:
+        return ModelResponse(1, tool_call=ToolCall("1", tool, {"to": to}, idempotency_key="1"))
+
+    done = ModelResponse(1, final_answer="done")
+    mailer = AgentExecutor(
+        ScriptedModel([send("email", "ann"), send("sms", "ann"), done, send("email", "bob"), done]),
+        mail_registry,
+        approval_callback=lambda _call, _spec: True,
+    )
+    mailer.run("first user")
+    mailer.run("second user")
+    assert sent == ["email:ann", "sms:ann", "email:bob"]
+
+    def broken_approver(_call: ToolCall, _spec: ToolSpec) -> bool:
+        raise RuntimeError("approval service is down")
+
+    sent.clear()
+    res = AgentExecutor(ScriptedModel([send("email", "ann"), done]), mail_registry, broken_approver).run("x")
+    assert res.state is RunState.COMPLETED and sent == []
+
+    late_clock = [0.0]
+
+    def late_approver(_call: ToolCall, _spec: ToolSpec) -> bool:
+        late_clock[0] = 100.0
+        return True
+
+    try:
+        AgentExecutor(ScriptedModel([send("email", "ann"), done]), mail_registry, late_approver,
+                      clock=lambda: late_clock[0]).run("x")
+        raise AssertionError("expected TimeoutExceededError")
+    except TimeoutExceededError:
+        assert sent == []
 
     print("Agent tool executor verified!")

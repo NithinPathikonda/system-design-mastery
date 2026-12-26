@@ -157,8 +157,8 @@ Each case study contains an architectural blueprint (`design.md`) with capacity 
 
 HLD and LLD specifically for AI and ML systems. 👉 **[Open the AI/ML track](./ai_ml/README.md)**
 
-- **HLD**: [Fundamentals](./ai_ml/hld/00_fundamentals/README.md), [RAG Platform](./ai_ml/hld/01_rag_platform/design.md), [LLM Inference Serving](./ai_ml/hld/02_llm_inference_serving/design.md), [Feed Recommendations](./ai_ml/hld/03_recommendation_system/design.md), plus briefs for agents, fraud detection and training platforms
-- **LLD**: [Vector Index](./ai_ml/lld/01_vector_index/README.md), [Dynamic Batcher](./ai_ml/lld/02_inference_batcher/README.md), [LLM Gateway](./ai_ml/lld/03_llm_gateway/README.md), [Feature Store](./ai_ml/lld/04_feature_store/README.md), plus briefs for four more
+- **HLD**: [Fundamentals](./ai_ml/hld/00_fundamentals/README.md), [RAG Platform](./ai_ml/hld/01_rag_platform/design.md), [LLM Inference Serving](./ai_ml/hld/02_llm_inference_serving/design.md), [Feed Recommendations](./ai_ml/hld/03_recommendation_system/design.md), [Agent Platform](./ai_ml/hld/04_agent_platform/design.md), [Fraud Detection](./ai_ml/hld/05_fraud_detection/design.md), [Training Platform](./ai_ml/hld/06_training_platform/design.md)
+- **LLD**: [Vector Index](./ai_ml/lld/01_vector_index/README.md), [Dynamic Batcher](./ai_ml/lld/02_inference_batcher/README.md), [LLM Gateway](./ai_ml/lld/03_llm_gateway/README.md), [Feature Store](./ai_ml/lld/04_feature_store/README.md), [Agent Executor](./ai_ml/lld/05_agent_executor/README.md), [Model Registry](./ai_ml/lld/06_model_registry/README.md), [Pipeline DAG Runner](./ai_ml/lld/07_ml_pipeline_dag/README.md), [Eval Harness](./ai_ml/lld/08_llm_eval_harness/README.md)
 
 ---
 

@@ -98,7 +98,7 @@ With *0.1% fraud*, a trivial model predicting "legit" achieves 99.9% accuracy, a
 - **Cost-based thresholds**: never default to `0.5`. Each error has asymmetric dollar cost:
   - Missing fraud (`FN`) costs roughly `amount + chargeback_fee`.
   - Falsely declining a legitimate buyer (`FP`) costs the transaction margin plus future customer churn risk.
-  - Decline when `P(fraud) × C_FN > C_FP`, i.e., `P(fraud) > C_FP / (C_FN + C_FP)`. Because `C_FN` scales with payment amount, a `$5,000` swipe uses a much lower probability threshold than a `$5` swipe. Between approve and decline sits a **CHALLENGE (3DS/OTP)** band where step-up friction costs less than either a hard decline or a chargeback.
+  - Decline when the expected loss from approving is larger: `P(fraud) × C_FN > (1 − P(fraud)) × C_FP`, i.e., `P(fraud) > C_FP / (C_FN + C_FP)`. `C_FN` grows with the full amount while `C_FP` grows only with the margin plus a roughly fixed churn cost, so a `$5,000` swipe uses a much lower probability threshold than a `$5` swipe. Between approve and decline sits a **CHALLENGE (3DS/OTP)** band where step-up friction costs less than either a hard decline or a chargeback.
 
 ### Delayed labels and selection bias
 - **Delayed labels (30–90 days)**: waiting 90 days before training makes the model blind to recent attack patterns; labeling yesterday's un-disputed transactions as "non-fraud" contaminates negatives with fraud that has not yet been reported.

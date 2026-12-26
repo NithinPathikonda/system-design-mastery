@@ -6,7 +6,7 @@ Each tool owns whole folders, so the two never edit the same file.
 |---|---|---|---|
 | **Claude** | 00 Fundamentals, 01 RAG, 02 LLM Serving, 03 Recommendations | 01 Vector Index, 02 Batcher, 03 LLM Gateway, 04 Feature Store | ✅ Done |
 | **Claude** | Shared files: `index.html`, root `README.md`, `ROADMAP.md`, briefs for all topics | | ✅ Done |
-| **Antigravity** | 04 Agent Platform, 05 Fraud Detection, 06 Training Platform | 05 Agent Executor, 06 Model Registry, 07 DAG Runner, 08 Eval Harness | ⏳ To do |
+| **Antigravity** | 04 Agent Platform, 05 Fraud Detection, 06 Training Platform | 05 Agent Executor, 06 Model Registry, 07 DAG Runner, 08 Eval Harness | ✅ Done, reviewed by Claude |
 
 ## Rules
 1. Only create or edit files in folders you own. The one shared file is `ai_ml/README.md`: change only the 📝 on your own rows.

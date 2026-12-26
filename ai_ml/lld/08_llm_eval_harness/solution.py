@@ -411,15 +411,20 @@ class EvalHarness:
         rules: Sequence[GateRule],
         seed: int = 42,
         n_resamples: int = 1000,
+        max_error_rate_increase: float = 0.0,
     ) -> ComparisonReport:
-        base_ids = [r.case_id for r in baseline.results]
-        cand_ids = [r.case_id for r in candidate.results]
+        base_ids = [(r.case_id, r.tags) for r in baseline.results]
+        cand_ids = [(r.case_id, r.tags) for r in candidate.results]
         if base_ids != cand_ids:
             raise ComparisonMismatchError("baseline and candidate reports must cover the same dataset")
 
         scorer_names = sorted(baseline.overall.keys())
         if sorted(candidate.overall.keys()) != scorer_names:
             raise ComparisonMismatchError("baseline and candidate reports must use the same scorers")
+
+        for rule in rules:
+            if rule.scorer_name not in scorer_names:
+                raise InvalidScorerConfigError(f"gate rule uses unknown scorer '{rule.scorer_name}'")
 
         def build_scope(
             scope_label: str,
@@ -466,7 +471,31 @@ class EvalHarness:
             )
 
         violations: List[GateViolation] = []
+
+        # Errors are left out of the means, so the means alone would pass a candidate that
+        # crashes on its hardest cases. Gate the error rate too, overall and for each tag.
+        scopes = {"overall": (baseline.results, candidate.results)}
+        for tag in by_tag_cmp:
+            scopes[f"tag:{tag}"] = (
+                [r for r in baseline.results if tag in r.tags],
+                [r for r in candidate.results if tag in r.tags],
+            )
+        for scope, (b_rows, c_rows) in scopes.items():
+            b_errors, c_errors = (sum(r.status is CaseStatus.ERROR for r in rows) for rows in (b_rows, c_rows))
+            increase = (c_errors - b_errors) / len(b_rows)
+            if increase > max_error_rate_increase:
+                violations.append(
+                    GateViolation("error_rate", scope, increase, max_error_rate_increase,
+                                  f"{scope} errors rose from {b_errors} to {c_errors} of {len(b_rows)}")
+                )
         for rule in rules:
+            for cmp in (overall_cmp, *by_tag_cmp.values()):
+                metric = cmp[rule.scorer_name]
+                if metric.paired_count == 0:
+                    violations.append(
+                        GateViolation(rule.scorer_name, metric.scope, 0.0, 0.0,
+                                      f"{metric.scope} has no comparable cases, so nothing was proven")
+                    )
             ov = overall_cmp[rule.scorer_name]
             if ov.delta is not None and ov.delta < -rule.max_overall_drop:
                 violations.append(
@@ -637,5 +666,18 @@ if __name__ == "__main__":
     ov = cmp_a.overall["exact_match"]
     assert ov.ci_low is not None and ov.ci_high is not None and ov.delta is not None
     assert ov.ci_low <= ov.delta <= ov.ci_high
+
+    print("=== 5. Crashing is a regression, and a mistyped rule is an error ===")
+    for failing in ({"safety-0", "safety-1"}, set(base_answers)):
+        crashing = harness.run(FakeSystem("v3", cand_answers, failing_prompts=failing), gate_dataset)
+        blocked = EvalHarness.compare(base_rep, crashing, rules=rules)
+        assert not blocked.gate_passed
+        assert any(v.scorer_name == "error_rate" and v.scope == "tag:safety" for v in blocked.violations)
+    assert EvalHarness.compare(base_rep, base_rep, rules=rules).gate_passed
+    try:
+        EvalHarness.compare(base_rep, base_rep, rules=[GateRule("exact_mtch")])
+        raise AssertionError("expected InvalidScorerConfigError")
+    except InvalidScorerConfigError:
+        pass
 
     print("LLM evaluation harness verified!")
