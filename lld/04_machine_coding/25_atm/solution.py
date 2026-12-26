@@ -241,6 +241,9 @@ class ATMMachine:
         self._last_activity: float | None = None
         self._idem: dict[str, _IdemRecord] = {}
         self._pending_reversals: list[tuple[str, str, int]] = []  # (tx_id, bank_tx_id, amount)
+        self._unknown_debits: dict[str, tuple[int, str | None]] = {}
+        self._unknown_credits: dict[str, tuple[str, int, str | None]] = {}
+        self._pin_failures: dict[str, int] = {}
         self._seq = itertools.count(1)
         self._lock = threading.Lock()
 
@@ -296,8 +299,10 @@ class ATMMachine:
             self._expire_session_if_needed_locked()
             if self._state is not ATMState.IDLE:
                 raise InvalidStateError(f"cannot insert card in state {self._state.name}")
+            if self._pin_failures.get(card.card_number, 0) >= self._max_pin_attempts:
+                raise AuthenticationError("card is blocked after too many wrong PINs")
             self._card = card
-            self._failed_pins = 0
+            self._failed_pins = self._pin_failures.get(card.card_number, 0)
             self._last_activity = self._clock()
             self._state = ATMState.CARD_INSERTED
 
@@ -322,6 +327,12 @@ class ATMMachine:
             self._card = None
             self._failed_pins = 0
             self._last_activity = None
+
+
+    def unblock_card(self, card_number: str) -> None:
+        """Called once the bank has unblocked the card. Ejecting it does not."""
+        with self._lock:
+            self._pin_failures.pop(card_number, None)
 
     def authenticate(self, pin: str) -> None:
         if not isinstance(pin, str) or not pin:
@@ -348,9 +359,11 @@ class ATMMachine:
             self._last_activity = self._clock()
             if ok:
                 self._failed_pins = 0
+                self._pin_failures.pop(card_num, None)
                 self._state = ATMState.AUTHENTICATED
                 return
             self._failed_pins += 1
+            self._pin_failures[card_num] = self._failed_pins
             if self._failed_pins >= self._max_pin_attempts:
                 self._reset_session_locked()
                 raise AuthenticationError("max PIN attempts exceeded; card ejected")
@@ -376,6 +389,52 @@ class ATMMachine:
                     self._state = ATMState.AUTHENTICATED
                     self._last_activity = self._clock()
         return bal
+
+
+    def unknown_debits(self) -> list[str]:
+        with self._lock:
+            return list(self._unknown_debits)
+
+    def reconcile_debit(self, tx_id: str, bank_tx_id: str | None) -> None:
+        """No cash left the machine, so any debit the bank did make must be reversed.
+
+        Pass the bank's transaction id if it debited the account, or None if it did not.
+        """
+        with self._lock:
+            pending = self._unknown_debits.pop(tx_id, None)
+        if pending is None:
+            raise InvalidStateError(f"debit '{tx_id}' is not pending reconciliation")
+        amount, key = pending
+        reversed_ok = True
+        if bank_tx_id is not None:
+            try:
+                reversed_ok = bool(self._bank.reverse_debit(bank_tx_id, amount))
+            except Exception:
+                reversed_ok = False
+        with self._lock:
+            if not reversed_ok:
+                self._pending_reversals.append((tx_id, str(bank_tx_id), amount))
+            elif key is not None:
+                self._idem.pop(key, None)
+
+    def retry_credit(self, tx_id: str) -> None:
+        """The cash is in the deposit bin. The bank must treat tx_id as idempotent."""
+        with self._lock:
+            pending = self._unknown_credits.pop(tx_id, None)
+        if pending is None:
+            raise InvalidStateError(f"credit '{tx_id}' is not pending reconciliation")
+        card_num, amount, key = pending
+        try:
+            result = self._bank.credit(tx_id, card_num, amount)
+            if not result.ok or not result.bank_tx_id:
+                raise BankOutcomeUnknownError(f"credit '{tx_id}' still unresolved")
+        except Exception:
+            with self._lock:
+                self._unknown_credits[tx_id] = pending
+            raise
+        with self._lock:
+            if key is not None:
+                self._idem.pop(key, None)
 
     def withdraw(self, amount: int, idempotency_key: str | None = None) -> WithdrawalReceipt:
         if isinstance(amount, bool) or not isinstance(amount, int) or amount <= 0:
@@ -427,6 +486,7 @@ class ATMMachine:
             with self._lock:
                 for denom, cnt in plan.items():
                     self._cassettes[denom] += cnt
+                self._unknown_debits[tx_id] = (amount, idempotency_key)
                 if idempotency_key is not None and idempotency_key in self._idem:
                     self._idem[idempotency_key].status = "UNKNOWN"
                 self._state = ATMState.AUTHENTICATED
@@ -449,6 +509,7 @@ class ATMMachine:
             with self._lock:
                 for denom, cnt in plan.items():
                     self._cassettes[denom] += cnt
+                self._unknown_debits[tx_id] = (amount, idempotency_key)
                 if idempotency_key is not None and idempotency_key in self._idem:
                     self._idem[idempotency_key].status = "UNKNOWN"
                 self._state = ATMState.AUTHENTICATED
@@ -550,6 +611,7 @@ class ATMMachine:
             with self._lock:
                 for d, c in notes.items():
                     self._deposit_bin[d] = self._deposit_bin.get(d, 0) + c
+                self._unknown_credits[tx_id] = (card_num, amount, idempotency_key)
                 if idempotency_key is not None and idempotency_key in self._idem:
                     self._idem[idempotency_key].status = "UNKNOWN"
                 self._state = ATMState.AUTHENTICATED
@@ -570,6 +632,7 @@ class ATMMachine:
             with self._lock:
                 for d, c in notes.items():
                     self._deposit_bin[d] = self._deposit_bin.get(d, 0) + c
+                self._unknown_credits[tx_id] = (card_num, amount, idempotency_key)
                 if idempotency_key is not None and idempotency_key in self._idem:
                     self._idem[idempotency_key].status = "UNKNOWN"
                 self._state = ATMState.AUTHENTICATED
@@ -600,6 +663,61 @@ class ATMMachine:
 # ---------------------------------------------------------------------------
 # Verification Suite
 # ---------------------------------------------------------------------------
+
+
+def _check_review_fixes() -> None:
+    class Bank:
+        def __init__(self) -> None:
+            self.reversed: list[str] = []
+
+        def verify_pin(self, card_number: str, pin: str) -> bool:
+            return pin == "1"
+
+        def get_balance(self, card_number: str) -> int:
+            return 0
+
+        def debit(self, tx_id: str, card_number: str, amount: int) -> BankResponse:
+            raise TimeoutError("no answer")
+
+        def credit(self, tx_id: str, card_number: str, amount: int) -> BankResponse:
+            return BankResponse(ok=True, bank_tx_id="b1")
+
+        def reverse_debit(self, bank_tx_id: str, amount: int) -> bool:
+            self.reversed.append(bank_tx_id)
+            return True
+
+    class Dispenser:
+        def dispense(self, notes: Mapping[int, int]) -> None:
+            raise AssertionError("must not dispense on an unknown debit")
+
+    bank = Bank()
+    atm = ATMMachine(bank, Dispenser(), {100: 5})
+    card = Card("4", "n")
+    atm.insert_card(card)
+    atm.authenticate("1")
+    try:
+        atm.withdraw(100)
+    except BankOutcomeUnknownError:
+        pass
+    (pending_tx,) = atm.unknown_debits()
+    atm.reconcile_debit(pending_tx, "bank-7")
+    assert bank.reversed == ["bank-7"] and not atm.unknown_debits()
+    atm.eject_card()
+
+    wrong = 0
+    for _ in range(5):
+        try:
+            atm.insert_card(card)
+            atm.authenticate("9")
+        except AuthenticationError:
+            wrong += 1
+        atm.eject_card()
+    assert wrong == 5
+    try:
+        atm.insert_card(card)
+        raise AssertionError("card must stay blocked")
+    except AuthenticationError:
+        pass
 
 
 if __name__ == "__main__":
@@ -730,6 +848,8 @@ if __name__ == "__main__":
     rejects(AuthenticationError, lambda: atm.authenticate("8888"))
     rejects(AuthenticationError, lambda: atm.authenticate("7777"))  # 3rd failure ejects card
     assert atm.state is ATMState.IDLE
+    rejects(AuthenticationError, lambda: atm.insert_card(card2))  # still blocked
+    atm.unblock_card(card2.card_number)
 
     print("=== 4. Hardware dispenser jam triggers debit reversal & OUT_OF_SERVICE, then resets cleanly ===")
     atm.reset_after_maintenance({500: 2})
@@ -796,3 +916,4 @@ if __name__ == "__main__":
     assert ok_count[0] == 1 and atm.state is ATMState.AUTHENTICATED
 
     print("ATM Machine verified!")
+    _check_review_fixes()

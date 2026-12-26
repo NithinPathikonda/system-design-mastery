@@ -47,7 +47,7 @@
 3. **Why does POSIX separate inodes from directory entries?**
    Separating metadata/data blocks (inode) from filenames (dentry) makes hard links possible, lets open file descriptors continue reading a deleted file until the last handle closes, and makes `rename()` within the same filesystem an `O(1)` directory-pointer swap.
 4. **How would you support symbolic links without infinite loops during `search()` or path resolution?**
-   Track symlink dereference count per resolution (e.g., POSIX `SYMLOOP_MAX` / `ELOOP` after 40 hops) and track visited inode IDs during recursive traversal.
+   Track symlink dereference count per resolution (Linux fails with `ELOOP` after 40) and track visited inode IDs during recursive traversal.
 
 ---
 

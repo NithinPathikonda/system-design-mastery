@@ -373,6 +373,8 @@ class RideMatchingService:
             ride = self._rides.get(ride_id)
             if ride is None:
                 raise NotFoundError(f"ride '{ride_id}' not found")
+            if ride.state is RideState.OFFERED and ride.driver_id is not None:
+                self._expire_driver_offer_if_needed_locked(self._drivers[ride.driver_id])
             return ride.snapshot()
 
     def get_driver(self, driver_id: str) -> DriverSnapshot:
@@ -689,6 +691,58 @@ class RideMatchingService:
             raise FarePaymentUnknownError(f"malformed charge response for ride '{ride_id}'")
         return snap
 
+
+    def reconcile_fare(self, ride_id: str, actually_paid: bool, tx_id: str | None = None) -> Ride:
+        """Settle an UNKNOWN fare after checking with the payment provider."""
+        with self._lock:
+            ride = self._rides.get(ride_id)
+            if ride is None:
+                raise NotFoundError(f"ride '{ride_id}' not found")
+            if ride.payment_state is not PaymentState.UNKNOWN:
+                raise InvalidStateError(f"ride '{ride_id}' has no unknown fare")
+            if actually_paid and not tx_id:
+                raise InvalidInputError("tx_id is required when actually_paid=True")
+            ride.payment_state = PaymentState.PAID if actually_paid else PaymentState.DECLINED
+            ride.payment_tx_id = tx_id if actually_paid else None
+            snap = ride.snapshot()
+            listeners = list(self._listeners)
+        self._notify(snap, listeners)
+        return snap
+
+    def retry_fare(self, ride_id: str) -> Ride:
+        """Charge again after a definite decline, for example with a new card."""
+        with self._lock:
+            ride = self._rides.get(ride_id)
+            if ride is None:
+                raise NotFoundError(f"ride '{ride_id}' not found")
+            if ride.payment_state is not PaymentState.DECLINED or self._payment is None:
+                raise InvalidStateError(f"ride '{ride_id}' has no declined fare")
+            ride.payment_state = PaymentState.CHARGING  # blocks a concurrent retry
+            rider_id, amount = ride.rider_id, ride.estimated_fare_minor
+        try:
+            result = self._payment.charge(ride_id, rider_id, amount)
+        except Exception as exc:
+            with self._lock:
+                ride.payment_state = PaymentState.UNKNOWN
+            raise FarePaymentUnknownError(f"fare for ride '{ride_id}' is unknown") from exc
+        with self._lock:
+            if result.ok and result.tx_id:
+                ride.payment_state = PaymentState.PAID
+                ride.payment_tx_id = result.tx_id
+            elif not result.ok:
+                ride.payment_state = PaymentState.DECLINED
+            else:
+                ride.payment_state = PaymentState.UNKNOWN
+            state = ride.payment_state
+            snap = ride.snapshot()
+            listeners = list(self._listeners)
+        self._notify(snap, listeners)
+        if state is PaymentState.DECLINED:
+            raise FarePaymentDeclinedError(result.reason or "fare declined")
+        if state is PaymentState.UNKNOWN:
+            raise FarePaymentUnknownError(f"fare for ride '{ride_id}' is unknown")
+        return snap
+
     def cancel_ride(self, ride_id: str) -> Ride:
         with self._lock:
             ride = self._rides.get(ride_id)
@@ -716,6 +770,35 @@ class RideMatchingService:
 # ---------------------------------------------------------------------------
 # Verification Suite
 # ---------------------------------------------------------------------------
+
+
+def _check_review_fixes() -> None:
+    class Gateway:
+        calls = 0
+
+        def charge(self, ride_id: str, rider_id: str, amount_minor: int) -> ChargeResult:
+            self.calls += 1
+            if self.calls == 1:
+                raise TimeoutError("no answer")
+            return ChargeResult(ok=True, tx_id="t2")
+
+    now = [0.0]
+    service = RideMatchingService(payment_gateway=Gateway(), clock=lambda: now[0])
+    vehicle = next(iter(VehicleType))
+    service.register_driver("d", "D", vehicle, Location(0, 0))
+    ride_id = service.request_ride("u", Location(0, 0), Location(1, 1), vehicle).ride_id
+    service.offer_to_driver(ride_id)
+    now[0] += 100
+    assert service.get_ride(ride_id).state is RideState.SEARCHING  # offer expired
+    service.offer_to_driver(ride_id)
+    service.accept_offer(ride_id, "d")
+    service.start_ride(ride_id, "d")
+    try:
+        service.complete_ride(ride_id, "d")
+    except FarePaymentUnknownError:
+        pass
+    assert service.reconcile_fare(ride_id, False).payment_state is PaymentState.DECLINED
+    assert service.retry_fare(ride_id).payment_state is PaymentState.PAID
 
 
 if __name__ == "__main__":
@@ -856,3 +939,4 @@ if __name__ == "__main__":
     assert len(matched) == 1 and matched[0].driver_id == "only"
 
     print("Ride Matching & Dispatch verified!")
+    _check_review_fixes()

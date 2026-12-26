@@ -40,6 +40,7 @@
 - 25 concurrent users checking out with a coupon limited to `max_total_uses=5`: exactly 5 succeed and 20 fail with `CouponExhaustedError`.
 - Retrying `checkout(user_id, idempotency_key="chk-1")` charges the payment gateway once and consumes only 1 coupon use; reusing `"chk-1"` after changing cart items raises `IdempotencyConflictError`.
 - Payment timeout holds the coupon redemption in `UNKNOWN` state (blocking blind retry), leaves the service healthy for other shoppers, and `reconcile_checkout(order_id, actually_paid=False)` releases the held coupon redemption.
+- A second checkout while the first is paying cannot charge for the same items.
 - Custom `CouponRule` raising an error runs outside the lock and leaves the cart intact.
 - Crashing checkout listener does not fail checkout.
 
@@ -53,7 +54,7 @@
 3. **Why keep coupon redemptions reserved when payment times out?**
    If the bank actually captured the charge, releasing the coupon on timeout would allow the user (or another shopper) to reuse a single-use coupon before reconciliation discovers the payment succeeded.
 4. **How would you prevent a user from racing `add_item()` against their own `checkout()`?**
-   Attach a monotonic `version` to each cart. `checkout()` snapshots `(lines, coupons, version)`, computes prices outside the lock, then re-acquires the lock and checks `cart.version == snap_version` before reserving budgets (retrying if the cart mutated in flight).
+   Attach a `version` to each cart. `checkout()` prices a snapshot outside the lock, then re-acquires it, checks the version (retrying if the cart changed) and **moves the items out of the cart into the order** before charging. A second checkout therefore cannot pay for the same items, and items added during payment stay for next time. If payment is declined the items go back.
 
 ---
 

@@ -36,6 +36,7 @@
 - Self-transfer (`src == dst`), negative/zero/bool amounts, and cross-currency transfers are rejected cleanly.
 - Bank payout timeout raises `BankOutcomeUnknownError`, keeps `amount_minor` held in `held_minor` (preventing double-spend of those funds), blocks blind retry on the same `idempotency_key`, and still allows spending the remaining available balance.
 - `reconcile_withdrawal(tx_id, actually_paid=False)` releases `held_minor` back to available; `actually_paid=True` settles the hold and posts the balanced ledger entries.
+- A timed-out deposit is settled with `reconcile_deposit(tx_id, actually_pulled)`, so money taken from the bank is never lost.
 - Listener throwing `RuntimeError` during `transfer()` or `deposit()` is isolated and does not fail the transaction.
 
 ---

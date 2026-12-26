@@ -34,7 +34,7 @@
 - `reconcile_payment(order_id, actually_paid=False)` releases reserved stock; `actually_paid=True` transitions `PAYMENT_UNKNOWN` -> `CONFIRMED`.
 - Definitive payment decline (`ok=False`) immediately releases stock and transitions to `FAILED`.
 - Retrying `place_order` with the same `idempotency_key` returns the original order and invokes `PaymentGateway.charge()` only once.
-- Cancel after `PICKED_UP` is rejected; cancel during `CONFIRMED` restocks items and refunds; refund timeout marks `REFUND_PENDING` rather than silently succeeding.
+- Cancel after `PICKED_UP` is rejected; cancel during `CONFIRMED` restocks items and refunds; refund timeout marks `REFUND_PENDING` rather than silently succeeding, and `retry_refund()` finishes it later.
 - 30 concurrent orders competing for 10 units of a popular dish: at most 10 succeed, stock never goes negative.
 - 20 concurrent `assign_courier()` calls competing for 1 available courier: exactly 1 order gets the courier.
 - Broken metrics/notification listener raises `RuntimeError` without failing order placement or delivery.

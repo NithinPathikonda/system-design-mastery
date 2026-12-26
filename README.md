@@ -120,6 +120,16 @@ Each problem includes requirements, edge cases, SDE-III rubrics, and a tested Py
 | **13** | Online Auction / Bidding | `Hard` | Observer, Concurrency Lock, Timer Snipe | [README](./lld/04_machine_coding/13_auction_system/README.md) | [solution.py](./lld/04_machine_coding/13_auction_system/solution.py) |
 | **14** | Snake and Ladder Game | `Medium` | Strategy (Dice), Circular Queue | [README](./lld/04_machine_coding/14_snake_ladder/README.md) | [solution.py](./lld/04_machine_coding/14_snake_ladder/solution.py) |
 | **15** | Pub-Sub Messaging Broker | `SDE-III Bar Raiser` | Consumer Groups, Topic Offsets, Async Workers | [README](./lld/04_machine_coding/15_pub_sub/README.md) | [solution.py](./lld/04_machine_coding/15_pub_sub/solution.py) |
+| **16** | Tic-Tac-Toe | `Medium` | O(1) win check, idempotent moves | [README](./lld/04_machine_coding/16_tic_tac_toe/README.md) | [solution.py](./lld/04_machine_coding/16_tic_tac_toe/solution.py) |
+| **17** | Key-Value Store with Transactions | `SDE-III Bar Raiser` | Snapshot isolation, nested transactions | [README](./lld/04_machine_coding/17_kv_store_transactions/README.md) | [solution.py](./lld/04_machine_coding/17_kv_store_transactions/solution.py) |
+| **18** | In-Memory File System | `Hard` | Composite tree, quotas, watchers | [README](./lld/04_machine_coding/18_file_system/README.md) | [solution.py](./lld/04_machine_coding/18_file_system/solution.py) |
+| **19** | Meeting Scheduler | `Hard` | Interval conflicts, recurring booking | [README](./lld/04_machine_coding/19_meeting_scheduler/README.md) | [solution.py](./lld/04_machine_coding/19_meeting_scheduler/solution.py) |
+| **20** | Food Delivery Platform | `SDE-III Bar Raiser` | Order states, stock, payment outcomes | [README](./lld/04_machine_coding/20_food_delivery/README.md) | [solution.py](./lld/04_machine_coding/20_food_delivery/solution.py) |
+| **21** | Ride Matching | `SDE-III Bar Raiser` | Offers, expiry, spatial grid | [README](./lld/04_machine_coding/21_ride_matching/README.md) | [solution.py](./lld/04_machine_coding/21_ride_matching/solution.py) |
+| **22** | Digital Wallet | `SDE-III Bar Raiser` | Double-entry ledger, holds | [README](./lld/04_machine_coding/22_digital_wallet/README.md) | [solution.py](./lld/04_machine_coding/22_digital_wallet/solution.py) |
+| **23** | Shopping Cart and Coupons | `Hard` | Coupon strategy, idempotent checkout | [README](./lld/04_machine_coding/23_shopping_cart_coupons/README.md) | [solution.py](./lld/04_machine_coding/23_shopping_cart_coupons/solution.py) |
+| **24** | Connection Pool | `Hard` | Bounded pool, leases, health checks | [README](./lld/04_machine_coding/24_connection_pool/README.md) | [solution.py](./lld/04_machine_coding/24_connection_pool/solution.py) |
+| **25** | ATM Machine | `Hard` | State machine, exact change, reversal | [README](./lld/04_machine_coding/25_atm/README.md) | [solution.py](./lld/04_machine_coding/25_atm/solution.py) |
 
 ---
 

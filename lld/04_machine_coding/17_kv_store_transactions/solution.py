@@ -292,6 +292,7 @@ class TransactionalKVStore:
         # idempotency_key -> (write_fingerprint, CommitResult)
         self._idempotency: dict[str, tuple[str, CommitResult]] = {}
         self._listeners: list[CommitListener] = []
+        self._run_outputs: dict[str, tuple[Any, CommitResult]] = {}
 
     def add_commit_listener(self, listener: CommitListener) -> None:
         with self._lock:
@@ -350,15 +351,34 @@ class TransactionalKVStore:
         idempotency_key: str | None = None,
     ) -> tuple[T, CommitResult]:
         """Run user callback outside store lock, commit on success, roll back on error."""
+        if idempotency_key is not None:
+            with self._lock:
+                done = self._run_outputs.get(idempotency_key)
+            if done is not None:
+                return (copy.deepcopy(done[0]), done[1])
         tx = self.begin(isolation=isolation, timeout_s=timeout_s)
         try:
             output = fn(tx)
             commit_res = tx.commit(idempotency_key=idempotency_key)
             assert commit_res is not None
-            return output, commit_res
-        except Exception:
+            if idempotency_key is not None:
+                with self._lock:
+                    saved = self._run_outputs.setdefault(
+                        idempotency_key, (copy.deepcopy(output), commit_res)
+                    )
+                return (copy.deepcopy(saved[0]), saved[1])
+            return (output, commit_res)
+        except Exception as exc:
             if tx.state is TxState.ACTIVE:
                 tx.rollback()
+            if idempotency_key is not None and isinstance(
+                exc, (IdempotencyConflictError, WriteConflictError)
+            ):
+                # A concurrent call with the same key may have won.
+                with self._lock:
+                    done = self._run_outputs.get(idempotency_key)
+                if done is not None:
+                    return (copy.deepcopy(done[0]), done[1])
             raise
 
     def _lookup_idempotent_commit(
@@ -448,6 +468,20 @@ class TransactionalKVStore:
 # ---------------------------------------------------------------------------
 # Verification Suite
 # ---------------------------------------------------------------------------
+
+
+def _check_review_fixes() -> None:
+    store = TransactionalKVStore()
+    store.set("n", 0)
+
+    def increment(tx: Transaction) -> int:
+        value = tx.get("n") + 1
+        tx.set("n", value)
+        return value
+
+    first = store.run_in_tx(increment, idempotency_key="k")
+    assert store.run_in_tx(increment, idempotency_key="k") == first
+    assert store.get("n") == 1
 
 
 if __name__ == "__main__":
@@ -605,3 +639,4 @@ if __name__ == "__main__":
     assert store.get("counter") == 40
 
     print("Transactional KV Store verified!")
+    _check_review_fixes()

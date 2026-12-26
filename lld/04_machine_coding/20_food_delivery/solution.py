@@ -630,6 +630,30 @@ class FoodDeliveryService:
             raise RefundPendingError(f"order '{order_id}' cancelled locally; refund is pending")
         return snap
 
+
+    def retry_refund(self, order_id: str) -> Order:
+        """Retry a refund that failed. The gateway must treat tx_id as idempotent."""
+        with self._lock:
+            rec = self._orders.get(order_id)
+            if rec is None:
+                raise NotFoundError(f"order '{order_id}' not found")
+            if rec.state is not OrderState.REFUND_PENDING or rec.payment_tx_id is None:
+                raise InvalidStateError(f"order '{order_id}' has no refund pending")
+            rec.state = OrderState.CANCELLING
+            tx_id, amount = rec.payment_tx_id, rec.total_minor
+        try:
+            refunded = bool(self._payment.refund(tx_id, amount))
+        except Exception:
+            refunded = False
+        with self._lock:
+            rec.state = OrderState.CANCELLED if refunded else OrderState.REFUND_PENDING
+            snap = rec.snapshot()
+            listeners = list(self._listeners)
+        self._notify(snap, listeners)
+        if not refunded:
+            raise RefundPendingError(f"order '{order_id}' refund is still pending")
+        return snap
+
     def _transition(
         self,
         order_id: str,
@@ -652,6 +676,30 @@ class FoodDeliveryService:
 # ---------------------------------------------------------------------------
 # Verification Suite
 # ---------------------------------------------------------------------------
+
+
+def _check_review_fixes() -> None:
+    class Gateway:
+        up = False
+
+        def charge(self, order_id: str, customer_id: str, amount_minor: int) -> PaymentResult:
+            return PaymentResult(ok=True, tx_id="t1")
+
+        def refund(self, tx_id: str, amount_minor: int) -> bool:
+            if not self.up:
+                raise TimeoutError("refund down")
+            return True
+
+    gateway = Gateway()
+    service = FoodDeliveryService(gateway)
+    service.add_restaurant("r", "R", Location(0, 0), [MenuItemSpec("i", "I", 100, 5)])
+    order = service.place_order("u", "r", {"i": 1}, Location(1, 1))
+    try:
+        service.cancel_order(order.order_id)
+    except RefundPendingError:
+        pass
+    gateway.up = True
+    assert service.retry_refund(order.order_id).state is OrderState.CANCELLED
 
 
 if __name__ == "__main__":
@@ -827,3 +875,4 @@ if __name__ == "__main__":
     assert len(assigned_winners) == 1 and assigned_winners[0].courier_id == "solo"
 
     print("Food Delivery Platform verified!")
+    _check_review_fixes()

@@ -221,6 +221,7 @@ class _MeetingRecord:
     participants: frozenset[str]
     rsvps: dict[str, RSVPStatus]
     state: MeetingState = MeetingState.CONFIRMED
+    required_amenities: frozenset[str] = frozenset()
 
     def snapshot(self) -> Meeting:
         return Meeting(
@@ -396,6 +397,7 @@ class MeetingScheduler:
             participants=participants,
             rsvps=rsvps,
         )
+        rec.required_amenities = fingerprint[4] if fingerprint else frozenset()
         cal.add(interval, mid)
         self._meetings[mid] = rec
         snap = rec.snapshot()
@@ -475,6 +477,8 @@ class MeetingScheduler:
             if new_cal.room.capacity < len(rec.participants):
                 raise RoomUnavailableError(f"room '{target_room_id}' capacity too small")
 
+            if not rec.required_amenities <= new_cal.room.amenities:
+                raise RoomUnavailableError(f"room \'{target_room_id}\' lacks required amenities")
             ignore_id = meeting_id if new_cal is old_cal else None
             if not new_cal.is_free(new_interval, ignore_meeting_id=ignore_id):
                 raise RoomUnavailableError(f"room '{target_room_id}' is busy during {new_interval}")
@@ -561,6 +565,18 @@ class MeetingScheduler:
 # ---------------------------------------------------------------------------
 # Verification Suite
 # ---------------------------------------------------------------------------
+
+
+def _check_review_fixes() -> None:
+    scheduler = MeetingScheduler()
+    scheduler.add_room(Room("tv", "T", 4, frozenset({"video"})))
+    scheduler.add_room(Room("plain", "P", 4, frozenset()))
+    meeting = scheduler.book("t", "o", TimeInterval(0, 10), [], frozenset({"video"}))
+    try:
+        scheduler.reschedule(meeting.meeting_id, "o", TimeInterval(0, 10), "plain")
+        raise AssertionError("moved to a room without video")
+    except RoomUnavailableError:
+        pass
 
 
 if __name__ == "__main__":
@@ -691,3 +707,4 @@ if __name__ == "__main__":
     assert len(winners) == 1
 
     print("Meeting Scheduler verified!")
+    _check_review_fixes()

@@ -23,7 +23,7 @@
 ---
 
 ## 3. Recommended Design Patterns
-- **Strategy Pattern**: `RoomSelectionStrategy` (`SmallestFitStrategy` minimizes wasted capacity) runs outside the lock and is validated atomically on commit.
+- **Strategy Pattern**: `RoomSelectionStrategy` (`SmallestFitRoomStrategy` minimizes wasted capacity) runs outside the lock and is validated atomically on commit.
 - **Observer / Notification Channel**: pluggable `NotificationChannel` delivers invites outside the lock with error isolation.
 - **Sorted Interval Index (`bisect`)**: per-room sorted intervals give `O(log M)` conflict detection instead of `O(M)` linear scans.
 
@@ -46,7 +46,7 @@
 2. **How do you handle race conditions if a `RoomSelectionStrategy` runs outside the lock?**
    Snapshot currently free eligible rooms under lock, invoke the strategy outside the lock to pick a room, then re-acquire the lock and verify the chosen room is still free before inserting. If another thread grabbed that room in the meantime, loop and re-snapshot remaining candidates until one succeeds or none remain.
 3. **How would you implement room bookings durably in PostgreSQL?**
-   Use a PostgreSQL `tstzrange` column with a GiST `EXCLUDE USING gist (room_id WITH =, slot WITH &&) WHERE (status = 'CONFIRMED')` constraint so the database itself enforces zero overlapping active bookings per room even across distributed app servers.
+   Use a PostgreSQL `tstzrange` column with a GiST `EXCLUDE USING gist (room_id WITH =, slot WITH &&) WHERE (status = 'CONFIRMED')` constraint (with the `btree_gist` extension, needed for `room_id WITH =`) so the database itself enforces zero overlapping active bookings per room even across distributed app servers.
 4. **How does `find_common_free_slots()` work at scale?**
    Collect all busy intervals for the target participants (and rooms) clipped to the query window, sort by start time, merge overlapping busy intervals in `O(K log K)`, and emit the complementary gaps whose duration is at least `duration_s`.
 

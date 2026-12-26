@@ -296,11 +296,14 @@ class InMemoryFileSystem:
             version=node.version,
         )
 
-    def _collect_watchers_locked(self, path: str, old_path: str | None = None) -> list[Watcher]:
+    def _collect_watchers_locked(
+        self, path: str, old_path: str | None = None, removed: str | None = None
+    ) -> list[Watcher]:
         matched: list[Watcher] = []
         for prefix, watcher in self._watchers:
             if self._prefix_matches(prefix, path) or (
                 old_path is not None and self._prefix_matches(prefix, old_path)
+                or (removed is not None and self._prefix_matches(removed, prefix))
             ):
                 matched.append(watcher)
         return matched
@@ -481,7 +484,7 @@ class InMemoryFileSystem:
             parent.version += 1
             self._used_bytes -= reclaimed
             event = FSEvent(EventType.DELETED, canonical, size=reclaimed)
-            watchers = self._collect_watchers_locked(canonical)
+            watchers = self._collect_watchers_locked(canonical, removed=canonical)
 
         self._dispatch(event, watchers)
 
@@ -532,7 +535,7 @@ class InMemoryFileSystem:
                 old_path=src_canon,
                 size=_subtree_bytes(node),
             )
-            watchers = self._collect_watchers_locked(dst_canon, old_path=src_canon)
+            watchers = self._collect_watchers_locked(dst_canon, old_path=src_canon, removed=src_canon)
 
         self._dispatch(event, watchers)
         return stat
@@ -561,6 +564,18 @@ class InMemoryFileSystem:
 # ---------------------------------------------------------------------------
 # Verification Suite
 # ---------------------------------------------------------------------------
+
+
+def _check_review_fixes() -> None:
+    fs = InMemoryFileSystem()
+    fs.mkdir("/a/b", parents=True)
+    seen: list[FSEvent] = []
+    fs.watch("/a/b", seen.append)
+    fs.move("/a", "/z")
+    fs.mkdir("/a/b", parents=True)
+    fs.delete("/a", recursive=True)
+    assert seen[0].event_type is EventType.MOVED
+    assert seen[-1].event_type is EventType.DELETED
 
 
 if __name__ == "__main__":
@@ -681,3 +696,4 @@ if __name__ == "__main__":
     assert qfs.used_bytes == 100
 
     print("In-Memory File System verified!")
+    _check_review_fixes()

@@ -215,6 +215,7 @@ class DigitalWalletService:
         self._registry_lock = threading.Lock()
         self._idem: dict[str, _IdemRecord] = {}
         self._pending_withdrawals: dict[str, _PendingWithdrawal] = {}
+        self._pending_deposits: dict[str, tuple[str, int, str | None]] = {}
         self._idem_lock = threading.Lock()
         self._ledger: list[LedgerEntry] = []
         self._ledger_lock = threading.Lock()
@@ -363,6 +364,8 @@ class DigitalWalletService:
                 try:
                     res = self._bank.pull_funds(tx_id, account_id, amount_minor, acct.currency)
                 except Exception as exc:
+                    with self._idem_lock:
+                        self._pending_deposits[tx_id] = (account_id, amount_minor, idempotency_key)
                     self._mark_idem_unknown(idempotency_key, tx_id)
                     raise BankOutcomeUnknownError(
                         f"deposit '{tx_id}' bank outcome unknown; do not retry blindly"
@@ -394,6 +397,33 @@ class DigitalWalletService:
             self._release_idem(idempotency_key, tx_id)
             raise
 
+        self._notify(receipt)
+        return receipt
+
+
+    def reconcile_deposit(self, tx_id: str, actually_pulled: bool) -> TransactionReceipt | None:
+        """Settle a deposit whose bank call timed out, after checking with the bank."""
+        with self._idem_lock:
+            pending = self._pending_deposits.pop(tx_id, None)
+        if pending is None:
+            raise InvalidStateError(f"deposit '{tx_id}' is not pending reconciliation")
+        account_id, amount_minor, key = pending
+        if not actually_pulled:
+            self._release_idem(key, tx_id)
+            return None
+        acct = self._get_account_obj(account_id)
+        ts = self._clock()
+        clearing = f"SYSTEM_BANK:{acct.currency}"
+        with acct.lock:
+            acct.available_minor += amount_minor
+            self._append_double_entry(
+                tx_id, clearing, account_id, acct.currency, amount_minor, TxKind.DEPOSIT, ts
+            )
+        receipt = TransactionReceipt(
+            tx_id=tx_id, kind=TxKind.DEPOSIT, currency=acct.currency, amount_minor=amount_minor,
+            from_account=clearing, to_account=account_id, timestamp=ts,
+        )
+        self._complete_idem(key, receipt)
         self._notify(receipt)
         return receipt
 
@@ -570,6 +600,29 @@ class DigitalWalletService:
 # ---------------------------------------------------------------------------
 
 
+def _check_review_fixes() -> None:
+    class Bank:
+        def pull_funds(self, tx_id: str, account_id: str, amount_minor: int, currency: str) -> BankResult:
+            raise TimeoutError("no answer")
+
+        def payout(
+            self, tx_id: str, account_id: str, amount_minor: int, currency: str, bank_ref: str
+        ) -> BankResult:
+            return BankResult(ok=True)
+
+    wallet = DigitalWalletService(Bank())
+    wallet.create_account("a")
+    try:
+        wallet.deposit("a", 5, "k")
+    except BankOutcomeUnknownError:
+        pass
+    (pending_tx,) = wallet._pending_deposits
+    wallet.reconcile_deposit(pending_tx, actually_pulled=True)
+    assert wallet.deposit("a", 5, "k").tx_id == pending_tx  # retry is now safe
+    assert wallet.get_account("a").available_minor == 5
+    assert wallet.verify_ledger_invariant("USD")
+
+
 if __name__ == "__main__":
     def rejects(error: type[Exception], action: Callable[[], object]) -> None:
         try:
@@ -708,3 +761,4 @@ if __name__ == "__main__":
     assert sum(e.delta_minor for e in w_conc.statement("A")) == 100_000
 
     print("Digital Wallet & Double-Entry Ledger verified!")
+    _check_review_fixes()

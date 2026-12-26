@@ -51,10 +51,10 @@ Priority: **P0** = asked very often, **P1** = common, **P2** = nice to have.
 #### M2: Building blocks and machine coding (in parallel)
 | Claude: HLD | Antigravity: `lld/04_machine_coding/` |
 |---|---|
-| [x] P0 Rewrite building blocks 01–05 | [ ] P0 `16_tic_tac_toe`, `17_kv_store_transactions`, `18_file_system` |
-| [x] P0 Blocks `06_api_gateway`, `07_search_index`, `08_object_storage_and_cdn` | [ ] P0 `19_meeting_scheduler`, `20_food_delivery`, `21_ride_matching` |
-| [x] P1 Fundamentals `13_consensus_and_clocks`, `14_event_driven_and_cqrs`, `15_stream_and_batch` | [ ] P1 `22_digital_wallet`, `23_shopping_cart_coupons` |
-| [x] P1 Fundamentals `16_observability_and_slo`, `17_security`, `18_probabilistic_structures`, `19_multi_region_and_deploys` | [ ] P1 `24_connection_pool`, `25_atm` |
+| [x] P0 Rewrite building blocks 01–05 | [x] P0 `16_tic_tac_toe`, `17_kv_store_transactions`, `18_file_system` |
+| [x] P0 Blocks `06_api_gateway`, `07_search_index`, `08_object_storage_and_cdn` | [x] P0 `19_meeting_scheduler`, `20_food_delivery`, `21_ride_matching` |
+| [x] P1 Fundamentals `13_consensus_and_clocks`, `14_event_driven_and_cqrs`, `15_stream_and_batch` | [x] P1 `22_digital_wallet`, `23_shopping_cart_coupons` |
+| [x] P1 Fundamentals `16_observability_and_slo`, `17_security`, `18_probabilistic_structures`, `19_multi_region_and_deploys` | [x] P1 `24_connection_pool`, `25_atm` |
 
 **Gate 1**: Claude reviews M1 and M2 from Antigravity; Antigravity reviews Claude's pages. Day 2 starts when all confirmed mistakes are fixed.
 

@@ -30,12 +30,13 @@
 ---
 
 ## 4. Edge Cases to Cover
-- Accept-vs-timeout race: if a driver accepts an offer and an expiry sweep runs concurrently (or right after), `expire_offer()` sees `driver.status is ON_TRIP` (not `OFFERED`) and does nothing—preventing a second ride from double-booking the driver.
+- Accept-vs-timeout race: if a driver accepts an offer and an expiry check runs right after, it sees `driver.status is ON_TRIP` (not `OFFERED`) and does nothing—preventing a second ride from double-booking the driver.
 - Expired offer cannot be accepted (`OfferExpiredError`), and automatically releases the driver so another ride can immediately match with them.
 - 30 concurrent ride requests competing for 1 nearby driver: exactly 1 gets the offer.
 - Retrying `request_ride(..., idempotency_key="r-1")` returns the same `Ride` without creating duplicate trips; reusing `"r-1"` with different pickup/dropoff raises `IdempotencyConflictError`.
 - `MatchingStrategy` raising `TimeoutError` runs outside the lock and leaves the ride and driver pool healthy.
 - Fare charge timing out at `complete_ride()` raises `FarePaymentUnknownError`, marks `PaymentState.UNKNOWN`, still frees the driver to accept new rides, and refuses blind double-charging on retry.
+- An `UNKNOWN` fare is settled with `reconcile_fare()`; a declined one can be charged again with `retry_fare()`.
 - Crashing notification listener does not fail ride creation, acceptance, or completion.
 
 ---

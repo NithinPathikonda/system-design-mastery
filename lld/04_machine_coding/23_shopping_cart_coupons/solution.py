@@ -332,6 +332,8 @@ class _PendingCheckout:
     breakdown: PriceBreakdown
     reserved_coupons: tuple[str, ...]
     idempotency_key: str | None
+    items: dict[str, int]
+    coupons: set[str]
 
 
 @dataclass
@@ -531,6 +533,19 @@ class ShoppingCartService:
             else:
                 st.uses_by_user[user_id] = prev - 1
 
+
+    def _restore_cart_locked(self, user_id: str, items: dict[str, int], coupons: set[str]) -> None:
+        """Payment did not happen: put the order's items back, keeping newer additions."""
+        cart = self._get_cart_locked(user_id)
+        for sku, quantity in items.items():
+            cart.items[sku] = cart.items.get(sku, 0) + quantity
+        for code in coupons:
+            stackable = self._coupons[code].spec.stackable
+            others = all(self._coupons[c].spec.stackable for c in cart.coupons)
+            if not cart.coupons or (stackable and others):
+                cart.coupons.add(code)
+        cart.version += 1
+
     def _check_idem_locked(
         self,
         idempotency_key: str,
@@ -544,6 +559,10 @@ class ShoppingCartService:
         if seen.user_id != user_id:
             raise IdempotencyConflictError(
                 f"idempotency_key '{idempotency_key}' belongs to a different user"
+            )
+        if seen.status != "COMPLETED" and not lines:
+            raise PaymentOutcomeUnknownError(
+                f"checkout '{seen.order_id}' is {seen.status}; reconcile before retrying"
             )
         if seen.status == "COMPLETED" and seen.receipt is not None:
             # After a successful checkout the cart is cleared; an empty-cart retry from the
@@ -603,6 +622,12 @@ class ShoppingCartService:
                     st.uses_by_user[user_id] = st.uses_by_user.get(user_id, 0) + 1
 
                 order_id = f"chk-{next(self._seq)}"
+                # The order now owns these items, so they cannot be bought twice.
+                taken_items = dict(cart.items)
+                taken_coupons = set(cart.coupons)
+                cart.items.clear()
+                cart.coupons.clear()
+                cart.version += 1
                 reserved_codes = tuple(s.code for s in specs)
                 if idempotency_key is not None:
                     self._idem[idempotency_key] = _IdemEntry(
@@ -619,9 +644,7 @@ class ShoppingCartService:
                 # Ambiguous timeout/error: keep coupons reserved & mark idempotency UNKNOWN,
                 # while keeping the user's cart unlocked for future orders.
                 with self._lock:
-                    self._pending[order_id] = _PendingCheckout(
-                        order_id, user_id, breakdown, reserved_codes, idempotency_key
-                    )
+                    self._pending[order_id] = _PendingCheckout(order_id, user_id, breakdown, reserved_codes, idempotency_key, taken_items, taken_coupons)
                     if idempotency_key is not None and idempotency_key in self._idem:
                         self._idem[idempotency_key].status = "UNKNOWN"
                 raise PaymentOutcomeUnknownError(
@@ -631,15 +654,14 @@ class ShoppingCartService:
             if not pay_res.ok:
                 with self._lock:
                     self._release_coupons_locked(reserved_codes, user_id)
+                    self._restore_cart_locked(user_id, taken_items, taken_coupons)
                     if idempotency_key is not None and idempotency_key in self._idem:
                         del self._idem[idempotency_key]
                 raise PaymentDeclinedError(pay_res.reason or "payment declined")
 
             if not pay_res.tx_id:
                 with self._lock:
-                    self._pending[order_id] = _PendingCheckout(
-                        order_id, user_id, breakdown, reserved_codes, idempotency_key
-                    )
+                    self._pending[order_id] = _PendingCheckout(order_id, user_id, breakdown, reserved_codes, idempotency_key, taken_items, taken_coupons)
                     if idempotency_key is not None and idempotency_key in self._idem:
                         self._idem[idempotency_key].status = "UNKNOWN"
                 raise PaymentOutcomeUnknownError(
@@ -649,11 +671,6 @@ class ShoppingCartService:
 
         receipt = OrderReceipt(order_id, user_id, breakdown, tx_id)
         with self._lock:
-            cart = self._get_cart_locked(user_id)
-            if cart.version == snap_version:
-                cart.items.clear()
-                cart.coupons.clear()
-                cart.version += 1
             if idempotency_key is not None and idempotency_key in self._idem:
                 self._idem[idempotency_key].status = "COMPLETED"
                 self._idem[idempotency_key].receipt = receipt
@@ -674,6 +691,7 @@ class ShoppingCartService:
                 raise InvalidStateError(f"checkout '{order_id}' is not pending reconciliation")
             if not actually_paid:
                 self._release_coupons_locked(pending.reserved_coupons, pending.user_id)
+                self._restore_cart_locked(pending.user_id, pending.items, pending.coupons)
                 if pending.idempotency_key is not None and pending.idempotency_key in self._idem:
                     del self._idem[pending.idempotency_key]
                 return None
@@ -693,6 +711,38 @@ class ShoppingCartService:
 # ---------------------------------------------------------------------------
 # Verification Suite
 # ---------------------------------------------------------------------------
+
+
+def _check_review_fixes() -> None:
+    class Gateway:
+        def __init__(self) -> None:
+            self.calls = 0
+            self.during: Callable[[], None] | None = None
+
+        def charge(self, order_id: str, user_id: str, amount_minor: int) -> ChargeResult:
+            self.calls += 1
+            if self.during is not None:
+                self.during()
+            return ChargeResult(ok=True, tx_id=f"t{self.calls}")
+
+    gateway = Gateway()
+    cart = ShoppingCartService(gateway)
+    cart.add_product(Product("a", "A", "x", 100))
+    cart.add_item("u", "a")
+
+    def while_paying() -> None:
+        gateway.during = None
+        try:
+            cart.checkout("u")
+            raise AssertionError("same items must not be charged twice")
+        except EmptyCartError:
+            pass
+        cart.add_item("u", "a")
+
+    gateway.during = while_paying
+    cart.checkout("u")
+    assert gateway.calls == 1
+    assert cart.quote("u").subtotal_minor == 100  # only the item added later
 
 
 if __name__ == "__main__":
@@ -850,3 +900,4 @@ if __name__ == "__main__":
     assert len(winners) == 5 and svc.coupon_uses("FLASH5") == 5
 
     print("Shopping Cart & Coupon Engine verified!")
+    _check_review_fixes()

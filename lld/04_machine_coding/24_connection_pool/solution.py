@@ -180,6 +180,7 @@ class ConnectionPool(Generic[T]):
                     self._total -= 1
                     self._creating -= 1
                     self._cond.notify()
+                self.close()  # do not leak the connections already opened
                 raise
             now = self._clock()
             slot = _PooledSlot(next(self._slot_seq), conn, created_at=now, last_used_at=now)
@@ -242,6 +243,7 @@ class ConnectionPool(Generic[T]):
         while True:
             slot_to_validate: _PooledSlot[T] | None = None
             should_create = False
+            timed_out = False
             expired_to_close: list[T] = []
 
             with self._cond:
@@ -278,13 +280,6 @@ class ConnectionPool(Generic[T]):
                         self._cond.wait(timeout=remaining)
                     else:
                         self._cond.wait()
-                else:  # pragma: no cover
-                    timed_out = False
-
-                if slot_to_validate is None and not should_create:
-                    timed_out = True
-                else:
-                    timed_out = False
 
             for dead_conn in expired_to_close:
                 self._safe_close(dead_conn)
@@ -427,6 +422,23 @@ class ConnectionPool(Generic[T]):
 # ---------------------------------------------------------------------------
 # Verification Suite
 # ---------------------------------------------------------------------------
+
+
+def _check_review_fixes() -> None:
+    opened: list[object] = []
+    closed: list[object] = []
+
+    def factory() -> object:
+        if len(opened) == 2:
+            raise OSError("server refused")
+        opened.append(object())
+        return opened[-1]
+
+    try:
+        ConnectionPool(factory, max_size=5, min_idle=3, close_fn=closed.append)
+    except OSError:
+        pass
+    assert len(closed) == 2
 
 
 if __name__ == "__main__":
@@ -604,3 +616,4 @@ if __name__ == "__main__":
     other_pool.close()
 
     print("Connection Pool verified!")
+    _check_review_fixes()
