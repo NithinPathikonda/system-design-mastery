@@ -12,7 +12,7 @@ Start with **[AI/ML Design Fundamentals](./hld/00_fundamentals/README.md)** ✅
 | 01 | Enterprise RAG Platform | Permissions, hybrid search, evaluation | [README](./hld/01_rag_platform/README.md) | ✅ [design.md](./hld/01_rag_platform/design.md) |
 | 02 | LLM Inference Serving | KV cache, continuous batching, routing | [README](./hld/02_llm_inference_serving/README.md) | ✅ [design.md](./hld/02_llm_inference_serving/design.md) |
 | 03 | Feed Recommendations | Retrieval → ranking funnel, bias, cold start | [README](./hld/03_recommendation_system/README.md) | ✅ [design.md](./hld/03_recommendation_system/design.md) |
-| 04 | AI Agent Platform | Durable runs, sandboxing, approvals | [README](./hld/04_agent_platform/README.md) | 📝 |
+| 04 | AI Agent Platform | Durable runs, sandboxing, approvals | [README](./hld/04_agent_platform/README.md) | ✅ [design.md](./hld/04_agent_platform/design.md) |
 | 05 | Real-Time Fraud Detection | Streaming features, delayed labels | [README](./hld/05_fraud_detection/README.md) | 📝 |
 | 06 | Training Platform | Gang scheduling, checkpoints | [README](./hld/06_training_platform/README.md) | 📝 |
 

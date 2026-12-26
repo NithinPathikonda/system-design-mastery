@@ -22,5 +22,5 @@
 - Context growth: summarizing, memory, and prefix caching
 - Cost and step limits, tracing, and evaluation
 
-## Status
-📝 Brief only. `design.md` is assigned to Antigravity; see [WORK_SPLIT.md](../../WORK_SPLIT.md).
+## Solution
+Compare your design with [design.md](./design.md). Related LLD: [Agent Tool Executor](../../lld/05_agent_executor/README.md), [LLM Eval Harness](../../lld/08_llm_eval_harness/README.md).
