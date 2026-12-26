@@ -1,0 +1,99 @@
+# System Design: News Feed (Twitter / Instagram Home Timeline)
+
+## 1. Requirements & Scope
+- **Functional**: publish posts (text + media references), follow/unfollow users, fetch a paginated home feed (chronological or ranked) of posts from followed accounts, delete posts.
+- **Non-functional**: feed read P99 < 200 ms; new post visible to followers within *5 seconds* (eventual consistency); 99.95% read availability; no duplicate posts on publish retry.
+- **Out of scope**: direct messaging, ad auctions, live video streaming, content moderation pipeline.
+
+---
+
+## 2. Scale & Back-of-the-Envelope Estimation
+| Item | Calculation | Result |
+| :--- | :--- | :--- |
+| Feed reads | *100M DAU × 10 loads/day* = 1B/day ÷ 86,400 | ~11,600/s avg, ~35,000/s peak (*3×*) |
+| Post writes | *50M posts/day* ÷ 86,400 | ~580/s avg, ~1,740/s peak (*3×*) |
+| Push fan-out writes | 580/s × *200 avg followers* (non-celebrities) | ~116,000/s avg, ~350,000/s peak |
+| Timeline cache RAM | *100M active users × 500 post IDs × 8 B* | 400 GB raw (~800 GB with Redis overhead) |
+| Post metadata storage | 50M/day × *1 KB/post* | 50 GB/day (~18.25 TB/year) |
+
+**Reading the numbers**: reads outnumber writes ~20:1, and naive push fan-out for a single account with *50M followers* would take `50M ÷ 350k/s ≈ 143 seconds` of entire cluster write capacity. A hybrid push/pull architecture is mandatory.
+
+---
+
+## 3. API Contracts & Data Schema
+- `POST /v1/posts` `{text, media_keys[]}` + `Idempotency-Key` → `201 {post_id, created_at}`
+- `DELETE /v1/posts/{post_id}` → `204`
+- `POST /v1/users/{id}/follow` / `DELETE /v1/users/{id}/follow`
+- `GET /v1/feed?cursor=<opaque_token>&limit=20` → `{items[], next_cursor}`
+
+```sql
+posts(post_id BIGINT PK, author_id BIGINT, idem_key TEXT, text TEXT, media_keys JSONB,
+      deleted_at TIMESTAMPTZ, created_at TIMESTAMPTZ, UNIQUE (author_id, idem_key))
+follows(follower_id BIGINT, followee_id BIGINT, created_at TIMESTAMPTZ,
+        PRIMARY KEY (follower_id, followee_id))
+-- Reverse index for fan-out lookup:
+CREATE INDEX idx_follows_followee ON follows (followee_id, follower_id);
+outbox(event_id BIGINT PK, payload JSONB, published_at TIMESTAMPTZ)
+```
+In Redis (sharded by `user_id`): `timeline:{user_id}` sorted set storing `(score=post_id, member=post_id)` capped at the latest *500* IDs (using time-ordered Snowflake IDs), plus `post:{post_id}` cache for hydrated post payloads.
+
+---
+
+## 4. High-Level System Architecture
+```mermaid
+graph TD
+    U[User] --> GW[API Gateway]
+    GW --> PostSvc[Post Service]
+    GW --> FeedSvc[Feed Service]
+    PostSvc --> PostDB[(Posts + Outbox DB)]
+    PostDB --> Relay[Outbox Relay] --> Q[Kafka: post.created]
+    Q --> Fanout[Fan-out Workers]
+    Fanout --> Graph[(Follow Graph DB)]
+    Fanout --> Cache[(Redis Timelines)]
+    FeedSvc --> Cache
+    FeedSvc --> CelebCache[(Celebrity Outbox Cache)]
+    FeedSvc --> Hydrate[(Post Cache / DB)]
+    FeedSvc --> Ranker[Ranking Service]
+    Ranker --> GW
+```
+
+---
+
+## 5. SDE-III Deep Dives & Bottlenecks
+### Hybrid fan-out (push + pull)
+Classify authors by follower count (e.g., *threshold = 100,000 followers*):
+- **Normal accounts (push / fan-out-on-write)**: when a post commits to `Posts` + `Outbox`, Kafka workers fetch followers in batches from `Follow Graph DB` and insert `post_id` into each active follower's `timeline:{user_id}` in Redis (skipping users inactive for *> 30 days*, who rebuild on login).
+- **Celebrity accounts (pull / fan-out-on-read)**: do NOT push to millions of follower caches. Write `post_id` only to `celeb_posts:{author_id}`. At read time, `Feed Service` fetches the user's pre-materialized `timeline:{user_id}` plus recent posts from the few celebrities they follow, k-way merges them, and passes the top ~200 candidates to `Ranker`.
+
+### Idempotent publishing and transactional outbox
+Writing `posts` and pushing to Kafka separately risks lost fan-out on crash. Insert the post and an `outbox` event in one database transaction, with `UNIQUE (author_id, idem_key)` so client retries return the original `post_id` without creating duplicate posts or duplicate fan-out events.
+
+### Cursor pagination vs. OFFSET
+`OFFSET 20` breaks on a live feed: if 5 new posts arrive while the user reads page 1, page 2 repeats 5 posts. Use **keyset / cursor pagination** (`post_id < cursor_post_id` for chronological feeds; opaque signed cursor carrying `(session_snapshot_id, offset)` or seen-ID Bloom filter for ranked feeds).
+
+### Deletes, unfollows, and cache hydration
+Store only `post_id` (8 bytes) in `timeline:{user_id}`, never full post JSON. On read, batch-hydrate `post:{post_id}` from Redis/DB:
+- Deleted posts have `deleted_at IS NOT NULL` (or a tombstone in `post:{post_id}`) and are dropped during hydration immediately without scanning millions of follower timelines.
+- Unfollows either remove that author's IDs lazily during hydration (checking a cached set of followed/muted authors) or trigger an async trim of `timeline:{user_id}`.
+
+### Ranking and hot-key protection
+For ranked feeds, retrieve ~200–500 recent candidate IDs (from push cache + celebrity pull), score with a lightweight ML ranker using cached engagement features, and fall back to reverse-chronological order if `Ranker` exceeds its *50 ms* budget. Replicate hot celebrity keys (`celeb_posts:{author_id}`) across multiple cache replicas or local in-process caches on `Feed Service` (short TTL *2–5 s*) to prevent single-shard Redis hotspots.
+
+### Failure modes
+| Failure | Response |
+| :--- | :--- |
+| Redis timeline cache miss or shard crash | Rebuild `timeline:{user_id}` on demand via bounded pull from `Follow Graph DB` + `Posts DB` (latest 100 posts), then warm cache |
+| Fan-out worker backlog / Kafka lag | Prioritize recently active users; shed inactive-user fan-out; celebrity pull path remains unaffected |
+| Ranker service slow or down | Timeout at *50 ms* and fall back to chronological order |
+| Outbox relay restarts and republishes event | `ZADD` on `timeline:{user_id}` with `post_id` is idempotent, so replayed fan-out events produce no duplicates |
+| Post DB primary fails over | Promote synchronous/quorum replica; read traffic continues from cache replicas |
+
+---
+
+## 6. Interview Checklist
+- [ ] Read/write ratio and celebrity fan-out arithmetic shown
+- [ ] Hybrid push + pull threshold and merge path explained
+- [ ] Transactional outbox + `UNIQUE (author_id, idem_key)` prevents lost fan-out and duplicate posts
+- [ ] Keyset/cursor pagination vs. broken `OFFSET`
+- [ ] Store IDs only in timelines so edits, deletes, and unfollows stay consistent
+- [ ] Graceful degradation on Ranker timeout or Redis loss
