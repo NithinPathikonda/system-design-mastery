@@ -40,7 +40,7 @@ from dataclasses import dataclass
 # Value Object (Immutable)
 @dataclass(frozen=True)
 class Money:
-    amount: float
+    amount_minor: int  # paise or cents. Never float: 0.1 + 0.2 != 0.3
     currency: str
 
 # Protocol (Interface via structural typing)

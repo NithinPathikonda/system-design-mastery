@@ -46,7 +46,7 @@ graph TD
 ---
 
 ## 5. SDE-III Deep Dives & Bottlenecks
-### **Redis Atomic Decrement with Lua Script**: Never do `SELECT stock FROM db` followed by `UPDATE stock SET stock = stock - 1`. Under 500k QPS, this causes dirty reads and race conditions. Run an atomic Redis Lua script: if stock > 0, decrement and return success; else return sold out instantly.
+### **Redis Atomic Decrement with Lua Script**: Never do `SELECT stock FROM db` followed by `UPDATE stock SET stock = stock - 1`. Two requests can read the same stock and both sell it: a **lost update** race. A single conditional `UPDATE ... SET stock = stock - 1 WHERE stock > 0` is correct, but 500k QPS on one row overwhelms the database. Run an atomic Redis Lua script: if stock > 0, decrement and return success; else return sold out instantly.
 
 ### **Virtual Waiting Room / Queue**: Front the flash sale with Cloudflare Waiting Room or custom Redis token bucket. Only allow 10,000 users per minute into checkout flow to protect relational databases.
 

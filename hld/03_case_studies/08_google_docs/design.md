@@ -8,7 +8,7 @@
 
 ## 2. Scale & Back-of-the-Envelope Estimation
 - **SCALE**: 50 active concurrent editors on the same document, typing 10 keystrokes/sec each
-- **LATENCY**: Real-time sync latency < 50ms across global participants
+- **LATENCY**: Local typing appears instantly; other editors see it in *under 200 ms* in the same region. Across continents, network travel time alone can add *100 to 300 ms*
 - **OFFLINE**: Support offline editing with seamless reconciliation on reconnect
 
 ---

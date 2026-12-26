@@ -8,8 +8,8 @@
 
 ## 2. Scale & Back-of-the-Envelope Estimation
 - **THROUGHPUT**: Millions of events/sec per cluster, multi-gigabyte/sec write & read throughput
-- **LATENCY**: Sub-millisecond produce latency with batching
-- **DURABILITY**: Zero data loss with In-Sync Replicas (ISR) and distributed commit log
+- **LATENCY**: *Low-millisecond* produce latency; batching raises throughput but adds a little waiting time
+- **DURABILITY**: No loss of committed records while at least one in-sync replica survives
 
 ---
 
@@ -43,11 +43,11 @@ graph TD
 ---
 
 ## 5. SDE-III Deep Dives & Bottlenecks
-### **Sequential Disk I/O & Page Cache**: Kafka relies on OS page cache and linear disk appending. Sequential disk writes are as fast as RAM (hundreds of MB/s) compared to random disk seeks.
+### **Sequential Disk I/O & Page Cache**: Kafka relies on OS page cache and linear disk appending. Sequential disk writes are far faster than random ones because the disk does not have to seek. They are still slower than RAM; most reads of recent data are fast because they come from the page cache.
 
 ### **Zero-Copy Read via `sendfile()`**: Traditional servers read from disk to OS cache, copy to user-space buffer, then write to socket buffer. Kafka issues Linux `sendfile()` system call, streaming bytes directly from OS Page Cache to NIC (Network Card) with zero CPU buffer copies.
 
-### **Partitioning & In-Sync Replicas (ISR)**: Producers write to Partition Leader. Followers fetch log entries. When Leader crashes, Controller promotes an in-sync follower without losing uncommitted transactions.
+### **Partitioning & In-Sync Replicas (ISR)**: Producers write to Partition Leader. Followers fetch log entries. When Leader crashes, the Controller promotes an in-sync follower. **Committed** records (those copied to every in-sync replica) survive. Records that were not yet committed can be lost, so producers that need durability use `acks=all` with `min.insync.replicas=2` or more.
 
 ---
 

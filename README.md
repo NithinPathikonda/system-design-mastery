@@ -153,7 +153,7 @@ Each case study contains an architectural blueprint (`design.md`) with capacity 
 | **04** | Video Streaming (YouTube) | 500 hrs uploaded/min | Asynchronous DAG transcoding, HLS adaptive bitrate, Multi-tier CDN | [design.md](./hld/03_case_studies/04_youtube_netflix/design.md) |
 | **05** | Distributed Commit Log (Kafka) | Millions events/sec | Page cache sequential append, `sendfile` zero-copy, ISR replication | [design.md](./hld/03_case_studies/05_kafka/design.md) |
 | **06** | Payment Gateway (Stripe) | 100% financial correctness | Idempotency keys, Double-entry ledger, Saga orchestrator | [design.md](./hld/03_case_studies/06_payment_gateway/design.md) |
-| **07** | Flash Sale (Amazon/Flipkart) | 500k QPS, 1000 items | Atomic Redis Lua decrement, virtual waiting room, async orders | [design.md](./hld/03_case_studies/07_flash_sale/design.md) |
+| **07** | Flash Sale (Amazon/Flipkart) | 500k QPS, 10,000 items | Atomic Redis Lua decrement, virtual waiting room, async orders | [design.md](./hld/03_case_studies/07_flash_sale/design.md) |
 | **08** | Collaborative Docs (Google Docs) | Multi-editor real-time sync | Operational Transformation vs CRDT, vector clocks, snapshots | [design.md](./hld/03_case_studies/08_google_docs/design.md) |
 | **09** | Distributed Web Crawler | 1B pages/month | URL Frontier politeness queues, Bloom filter & SimHash deduplication | [design.md](./hld/03_case_studies/09_web_crawler/design.md) |
 | **10** | Distributed Metrics (Datadog) | 10M metrics/sec | Time-Series DB, Gorilla delta-of-delta compression, rollups | [design.md](./hld/03_case_studies/10_monitoring_datadog/design.md) |
