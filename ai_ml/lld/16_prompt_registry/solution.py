@@ -516,10 +516,12 @@ def _check_review_fixes() -> None:
     except InvalidStateError:
         pass
     assert registry.get_version("p", alias="production").version == 1
+    ungated = PromptRegistry()
+    ungated.register_version("p", "one")
     try:
-        PromptRegistry().promote("p", 1)
-        raise AssertionError("must not promote")
-    except (InvalidStateError, PromptNotFoundError):
+        ungated.promote("p", 1)
+        raise AssertionError("must not promote without the required gate")
+    except InvalidStateError:
         pass
 
 

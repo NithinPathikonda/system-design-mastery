@@ -467,11 +467,7 @@ class RAGPipeline:
 
         fp: tuple[object, ...] = (tenant_id, user_id, query, top_k)
 
-        with self._lock:
-            done = self._idem.get(idempotency_key) if idempotency_key is not None else None
-        if done is not None and done.fingerprint == fp and done.answer is not None:
-            self._require_access(tenant_id, user_id, done.answer)
-
+        replay: RAGAnswer | None = None
         # Phase 1: atomic idempotency reservation
         with self._lock:
             if idempotency_key is not None:
@@ -482,15 +478,21 @@ class RAGPipeline:
                             f"idempotency_key '{idempotency_key}' reused with different query/user"
                         )
                     if seen.status is GenStatus.COMPLETED and seen.answer is not None:
-                        return seen.answer
-                    if seen.status is GenStatus.UNKNOWN:
+                        replay = seen.answer  # checked below, outside the lock
+                    elif seen.status is GenStatus.UNKNOWN:
                         raise GenerationOutcomeUnknownError(
                             f"request '{seen.request_id}' is UNKNOWN; reconcile before retrying"
                         )
-                    raise RequestInProgressError(f"request '{seen.request_id}' is already in progress")
-            req_id = f"rag-{next(self._seq)}"
-            if idempotency_key is not None:
-                self._idem[idempotency_key] = _IdemRecord(fp, GenStatus.IN_PROGRESS, req_id)
+                    else:
+                        raise RequestInProgressError(f"request '{seen.request_id}' is already in progress")
+            if replay is None:
+                req_id = f"rag-{next(self._seq)}"
+                if idempotency_key is not None:
+                    self._idem[idempotency_key] = _IdemRecord(fp, GenStatus.IN_PROGRESS, req_id)
+
+        if replay is not None:
+            self._require_access(tenant_id, user_id, replay)
+            return replay
 
         # Phase 2: retrieval + live ACL outside lock
         try:

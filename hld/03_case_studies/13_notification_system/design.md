@@ -31,8 +31,10 @@ notifications(notification_id UUID PK, tenant_id TEXT, user_id BIGINT, idem_key 
               priority SMALLINT, template_id TEXT, payload JSONB, created_at TIMESTAMPTZ,
               UNIQUE (tenant_id, idem_key))
 deliveries(delivery_id UUID PK, notification_id UUID, channel TEXT, status TEXT,
-           provider TEXT, provider_msg_id TEXT, attempts INT, updated_at TIMESTAMPTZ,
-           UNIQUE (notification_id, channel))
+           provider TEXT, provider_msg_id TEXT, attempts INT, claimed_at TIMESTAMPTZ,
+           updated_at TIMESTAMPTZ, UNIQUE (notification_id, channel))
+-- Lets the sweeper find stuck sends without scanning every delivery:
+CREATE INDEX idx_deliveries_sending ON deliveries (claimed_at) WHERE status = 'SENDING';
 user_preferences(user_id BIGINT PK, opt_ins JSONB, quiet_start TIME, quiet_end TIME, tz TEXT)
 device_tokens(user_id BIGINT, device_id TEXT, platform TEXT, token TEXT, active BOOL,
               PRIMARY KEY (user_id, device_id))

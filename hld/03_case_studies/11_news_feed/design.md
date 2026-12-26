@@ -69,7 +69,9 @@ Classify authors by follower count (e.g., *threshold = 100,000 followers*):
 Writing `posts` and pushing to Kafka separately risks lost fan-out on crash. Insert the post and an `outbox` event in one database transaction, with `UNIQUE (author_id, idem_key)` so client retries return the original `post_id` without creating duplicate posts or duplicate fan-out events.
 
 ### Cursor pagination vs. OFFSET
-`OFFSET 20` breaks on a live feed: if 5 new posts arrive while the user reads page 1, page 2 repeats 5 posts. Use **keyset / cursor pagination** (`post_id < cursor_post_id` for chronological feeds; opaque signed cursor carrying `(session_snapshot_id, offset)` or seen-ID Bloom filter for ranked feeds).
+`OFFSET 20` breaks on a live feed: if 5 new posts arrive while the user reads page 1, page 2 repeats 5 posts. Use **keyset / cursor pagination** (for chronological feeds a cursor holding `(created_at_ms, post_id)`, described below; opaque signed cursor carrying `(session_snapshot_id, offset)` or seen-ID Bloom filter for ranked feeds).
+
+The timeline set is scored by `created_at_ms`, so the next page runs `ZRANGE timeline:{user_id} <cursor_ms> -inf BYSCORE REV LIMIT 0 <n>`. The cursor time is included, then entries with that same time and `post_id >= cursor_post_id` are skipped, fetching further if needed. This keeps posts that share a millisecond. Redis orders equal scores by member text, so store IDs zero-padded to a fixed width.
 
 ### Deletes, unfollows, and cache hydration
 Store only `post_id` (8 bytes) in `timeline:{user_id}`, never full post JSON. On read, batch-hydrate `post:{post_id}` from Redis/DB:

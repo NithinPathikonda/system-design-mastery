@@ -433,20 +433,21 @@ class ConversationMemoryManager:
 
         # Phase 4: atomically trim ONLY turns with seq <= through_seq (preserves turns added mid-flight!)
         with conv.lock:
-            if through_seq > conv.summarized_through_seq:
+            applied = through_seq > conv.summarized_through_seq
+            if applied:
                 conv.turns = [t for t in conv.turns if t.seq > through_seq]
                 conv.summary_text = new_summary
                 conv.summary_tokens = new_tokens
                 conv.summarized_through_seq = through_seq
             conv.summarizing = False
-
-        result = CompactionResult(
-            job_id=job_id,
-            compacted_turns=len(turns_to_compact),
-            through_seq=through_seq,
-            summary_text=new_summary,
-            summary_tokens=new_tokens,
-        )
+            # Report what the conversation holds: a newer summary may have won.
+            result = CompactionResult(
+                job_id=job_id,
+                compacted_turns=len(turns_to_compact) if applied else 0,
+                through_seq=conv.summarized_through_seq,
+                summary_text=conv.summary_text,
+                summary_tokens=conv.summary_tokens,
+            )
         if idempotency_key is not None:
             with self._registry_lock:
                 if idempotency_key in self._idem:
@@ -477,19 +478,20 @@ class ConversationMemoryManager:
         new_tokens = max(1, self._token_counter(new_summary)) if new_summary else 0
         conv = self._get_conv(pending.conv_key[0], pending.conv_key[1])
         with conv.lock:
-            if pending.through_seq > conv.summarized_through_seq:
+            applied = pending.through_seq > conv.summarized_through_seq
+            if applied:
                 conv.turns = [t for t in conv.turns if t.seq > pending.through_seq]
                 conv.summary_text = new_summary
                 conv.summary_tokens = new_tokens
                 conv.summarized_through_seq = pending.through_seq
+            result = CompactionResult(
+                job_id=job_id,
+                compacted_turns=pending.compacted_count if applied else 0,
+                through_seq=conv.summarized_through_seq,
+                summary_text=conv.summary_text,
+                summary_tokens=conv.summary_tokens,
+            )
 
-        result = CompactionResult(
-            job_id=job_id,
-            compacted_turns=pending.compacted_count,
-            through_seq=pending.through_seq,
-            summary_text=new_summary,
-            summary_tokens=new_tokens,
-        )
         if pending.idempotency_key is not None:
             with self._registry_lock:
                 if pending.idempotency_key in self._idem:
@@ -530,7 +532,9 @@ def _check_review_fixes() -> None:
     (job,) = memory.unknown_summaries()
     late = SummaryResponse(ok=True, summary_text="w0 w1 w2 w3 w4")
     summ.during = lambda: memory.reconcile_summary(job, late)
-    memory.compact_history("t", "c", keep_recent_turns=3)
+    stale = memory.compact_history("t", "c", keep_recent_turns=3, idempotency_key="stale")
+    assert stale.compacted_turns == 0 and stale.summary_text == late.summary_text
+    assert memory.compact_history("t", "c", keep_recent_turns=3, idempotency_key="stale") == stale
     text = " ".join(m.content for m in memory.build_context("t", "c").messages)
     assert all(f"w{i}" in text for i in range(6))
 

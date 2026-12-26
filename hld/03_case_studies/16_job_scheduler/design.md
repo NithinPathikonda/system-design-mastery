@@ -26,19 +26,22 @@
 - `GET /v1/jobs/{id}/runs?cursor=...`
 
 ```sql
--- Sharded by shard_id = hash(tenant_id, idem_key) % 64, so a retried create lands
--- on the same shard and the unique constraint can catch it. job_runs lives with its job.
-jobs(shard_id SMALLINT, job_id UUID, tenant_id TEXT, idem_key TEXT, cron_expr TEXT,
-     tz TEXT, state TEXT, misfire_policy TEXT, next_run_at TIMESTAMPTZ,
+-- shard_id = hash(tenant_id, idem_key) % 64, so a retried create lands on the same
+-- shard and the unique constraint can catch it. Idempotency-Key is required.
+-- job_id and run_id carry the shard_id (for example "17-<uuid>"), so requests that
+-- have only an id can be routed without asking every shard.
+jobs(shard_id SMALLINT, job_id TEXT, tenant_id TEXT, idem_key TEXT NOT NULL,
+     cron_expr TEXT, tz TEXT, state TEXT, misfire_policy TEXT, next_run_at TIMESTAMPTZ,
      PRIMARY KEY (shard_id, job_id), UNIQUE (shard_id, tenant_id, idem_key))
 
 -- Composite index for fast due-job scans per shard:
 CREATE INDEX idx_due_jobs ON jobs (shard_id, next_run_at) WHERE state = 'ACTIVE';
 
-job_runs(run_id UUID PK, job_id UUID, scheduled_at TIMESTAMPTZ, status TEXT,
-         attempt INT, lease_owner TEXT, lease_expires_at TIMESTAMPTZ,
+job_runs(shard_id SMALLINT, run_id TEXT, job_id TEXT, scheduled_at TIMESTAMPTZ,
+         status TEXT, attempt INT, lease_owner TEXT, lease_expires_at TIMESTAMPTZ,
          fencing_token BIGINT, idempotency_token TEXT,
-         UNIQUE (job_id, scheduled_at))   -- guarantees 1 logical run per cron slot
+         PRIMARY KEY (shard_id, run_id),
+         UNIQUE (shard_id, job_id, scheduled_at))   -- one logical run per cron slot
 ```
 
 ---
@@ -64,7 +67,7 @@ graph TD
 Having every scheduler instance scan a single `jobs` table causes lock contention and duplicate dispatches. Instead:
 - Partition `jobs` into *64* (or *256*) logical shards by `shard_id = hash(tenant_id, idem_key) % N`.
 - Assign each shard to **one active Scheduler Poller** via leases in etcd/ZooKeeper (or use PostgreSQL `SELECT ... FOR UPDATE SKIP LOCKED` within each shard).
-- Each poller queries `WHERE shard_id = :s AND state = 'ACTIVE' AND next_run_at <= NOW() + INTERVAL '5 seconds'` in bounded batches (e.g., *500 rows*), inserts `job_runs` with `UNIQUE (job_id, scheduled_at)`, and advances `jobs.next_run_at` to the next cron slot **in the same ACID transaction**. Because `UNIQUE (job_id, scheduled_at)` enforces uniqueness per slot, even a brief dual-poller overlap during shard failover cannot create two runs for the same cron tick.
+- Each poller queries `WHERE shard_id = :s AND state = 'ACTIVE' AND next_run_at <= NOW() + INTERVAL '5 seconds'` in bounded batches (e.g., *500 rows*), inserts `job_runs` with `UNIQUE (shard_id, job_id, scheduled_at)`, and advances `jobs.next_run_at` to the next cron slot **in the same ACID transaction**. Because `UNIQUE (shard_id, job_id, scheduled_at)` enforces uniqueness per slot, even a brief dual-poller overlap during shard failover cannot create two runs for the same cron tick.
 
 ### Leases, heartbeats, and fencing tokens (preventing split-brain)
 A worker claiming a run sets `status = 'RUNNING'`, `lease_owner = worker_id`, `lease_expires_at = NOW() + 30s`, and increments a monotonic **`fencing_token`** (`fencing_token = fencing_token + 1`).
