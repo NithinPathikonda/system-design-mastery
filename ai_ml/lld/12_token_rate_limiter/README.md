@@ -1,0 +1,52 @@
+# AI/ML Machine Coding: LLM Token Rate Limiter (RPM + TPM + Concurrency)
+**Difficulty**: `SDE-III Bar Raiser` | **Language**: `Python 3.15` (standard library only)
+
+---
+
+## 1. Functional Requirements (FR)
+- Enforce per-tenant multi-dimensional LLM limits atomically: **RPM** (requests per minute), **TPM** (tokens per minute), and **max concurrent in-flight requests**.
+- Implement **reserve-before-call, settle-after-call**: reserve `input_tokens + max_output_tokens` upfront, then refund unused output tokens once actual usage is known (or debit overage if `actual > reserved`).
+- Compute accurate `retry_after_s` when rejecting a request over limit.
+- Expire leaked concurrency leases lazily after `lease_ttl_s` so a crashed caller never permanently starves a tenant.
+- Wrap external LLM calls via `execute_with_limit()` with full timeout, decline, retry/idempotency, and concurrent duplicate protection, plus `unknown_reservations()` / `reconcile_reservation()` to resolve timed-out calls.
+
+---
+
+## 2. Non-Functional Requirements (NFR) & SDE-III Bar
+- **All-or-nothing multi-limit check**: if TPM rejects a request, neither the RPM bucket nor the concurrency counter may be decremented.
+- **Strict bound under concurrency**: 50 threads racing simultaneously on one tenant never exceed RPM, TPM, or `max_concurrent`.
+- **Zero locks during external calls**: `call_fn()` runs strictly outside all limiter locks.
+- **Timeout safety without wedging**: on `call_fn` timeout, the concurrency slot is freed immediately, worst-case reserved tokens remain held (preventing free-ride bypass), the call enters `UNKNOWN` (`CallOutcomeUnknownError`), and `reconcile_reservation()` later refunds unused tokens and settles idempotency.
+
+---
+
+## 3. Recommended Design Patterns
+- **Token Bucket (Multi-Dimensional)**: paired RPM + TPM buckets refilled lazily via an injectable monotonic clock.
+- **Two-Phase Quota Reservation (Reserve / Settle / Reconcile)**: handles unknown output lengths accurately without over-admitting parallel callers.
+- **Per-Tenant Lock Isolation**: one tenant's contention never blocks unrelated tenants.
+
+---
+
+## 4. What the Self-Check Must Prove
+- All-or-nothing rejection: failing TPM leaves RPM and concurrency untouched, and returns accurate `retry_after_s`.
+- Reserve + settle refunds unused output tokens (capped at bucket capacity) and releases concurrency slot; double `settle()` is an idempotent no-op.
+- Leased reservation expires lazily after `lease_ttl_s` so a crashed caller does not wedge `max_concurrent`.
+- External call checks: decline refunds unused tokens and releases key; timeout frees concurrency slot, keeps reserved tokens held in `UNKNOWN`, blocks blind retry, and resolves cleanly via `reconcile_reservation()`; two concurrent calls with same `idempotency_key` only invoke upstream once.
+- 50 parallel threads racing against tight RPM/TPM/concurrency limits never exceed any limit.
+
+---
+
+## 5. Interviewer Follow-ups
+1. Why must you reserve `input + max_output` tokens *before* calling the LLM instead of deducting actual tokens *after*?
+2. How do you implement RPM + TPM + concurrency atomically across a distributed Redis Cluster without hitting `CROSSSLOT` errors?
+3. What should happen if actual tokens returned by the LLM exceed the reserved estimate (e.g., tokenizer mismatch)?
+4. Why release the concurrency slot on a timeout while keeping reserved TPM tokens held until reconciliation?
+
+---
+
+## 6. Solution
+Try it yourself first, then compare with [solution.py](./solution.py).
+
+```bash
+python3 ai_ml/lld/12_token_rate_limiter/solution.py
+```
