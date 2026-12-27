@@ -3,6 +3,15 @@
 
 ---
 
+## The idea
+- **Hard part**: capping total connections strictly at `max_size` while keeping slow network opens, health checks, and closes outside the pool lock.
+- **Picture it**: a car-sharing garage with 5 keys on a pegboard. You grab a key, check the car starts outside the office, wait with a timer if all 5 keys are out, and scrap any broken car so a fresh one replaces it.
+- **Key idea**: use a *Lock + Condition monitor* with a LIFO idle stack, reserve a slot (`_total += 1`) under the lock before calling `factory()` outside it, and release that slot on any failure.
+- **Why the simple way fails**: checking `_total < 5` without pre-reserving lets 20 threads arrive at an empty pool, all see 0, and open 20 database connections at once, crashing a database capped at 5.
+- **Remember**: "Reserve the slot under the monitor lock, run factory, validator, reset, and close outside the lock, and roll back the slot on error."
+
+---
+
 ## 1. Functional Requirements (FR)
 - Generic, bounded connection pool (`ConnectionPool[T]`) with `max_size`, optional `min_idle` pre-warming, `max_idle_s`, and `max_lifetime_s`.
 - Borrow connections via `acquire(timeout_s=...)` or context manager `with pool.connection(timeout_s=...) as conn:`.
@@ -41,7 +50,28 @@
 
 ---
 
-## 5. Follow-Up Interview Questions
+## 5. Build Order and Costs
+A plan for 60 minutes. Get the first three rows running before you add more.
+
+| Minutes | Build | Say or ask |
+|---|---|---|
+| 0–10 | `_PooledSlot`, `ConnectionLease`, `PoolStats`, exceptions | Ask: should idle connections reuse LIFO or FIFO, and how are broken ones discarded? |
+| 10–25 | `ConnectionPool` monitor (`Lock` + `Condition`) with LIFO `_idle` deque | Pre-reserve `_total += 1` under the lock before calling `factory()` outside |
+| 25–40 | `acquire(timeout_s)` with `max_idle_s`, `max_lifetime_s`, and `validator` | Drain expired slots under lock, then close and validate outside lock |
+| 40–50 | `release(discard=...)`, idempotent double-release, `reset_fn`, `close()` | `close()` must call `notify_all()` so every waiter wakes immediately |
+| 50–60 | Fault-isolated `on_event`, concurrency stress tests, factory-failure tests | Verify zero leaked slots after timeouts, failed checks, and factory errors |
+
+| Operation | Cost | Why |
+|---|---|---|
+| `acquire()` | O(1) fast path, O(M) worst case | Pops LIFO from `_idle`; worst case drains up to `M = max_size` expired or unhealthy slots, plus external `validator()` / `factory()` I/O |
+| `release()` | O(1) | Runs `reset_fn()` / `close_fn()` outside lock, updates `_in_use` and `_idle`, calls `notify()` for 1 waiter |
+| `close()` | O(M + W) | Drains up to `M` idle slots, calls `notify_all()` waking all `W` waiting threads, closes idle connections outside lock |
+| `stats()` | O(1) | Reads lengths and counters under lock |
+| Memory | O(M) | Strictly bounded by `max_size`; no unbounded maps or lists |
+
+---
+
+## 6. Follow-Up Interview Questions
 1. **Why reserve a slot (`_total += 1`) under lock *before* calling `factory()` outside the lock?**
    If you only incremented `_total` *after* `factory()` returned, 20 concurrent threads arriving at an empty pool with `max_size=5` would all see `_total == 0`, call `factory()` simultaneously, and open 20 connections. Pre-reserving the slot guarantees the `max_size` bound while keeping slow network handshakes outside the lock, and rolling back `_total -= 1` in `except` prevents slot leaks on failure.
 2. **Why is LIFO (stack) often preferred over FIFO (queue) for idle connection reuse?**
@@ -53,7 +83,7 @@
 
 ---
 
-## 6. Practise, Then Compare
+## 7. Practise, Then Compare
 1. Start a 60 to 90 minute timer and write your own version in `my_solution.py`, using [the template](../../../templates/lld_template.py).
 2. Only then open [solution.py](./solution.py) and compare. Its checks at the bottom show the edge cases to cover.
 
@@ -63,7 +93,7 @@ python3 lld/04_machine_coding/24_connection_pool/solution.py
 
 ---
 
-## 7. Diagrams
+## 8. Diagrams
 Draw these yourself first, then compare. [How to draw them](../../../interview_kit/drawing_guide.md).
 
 ### Classes
