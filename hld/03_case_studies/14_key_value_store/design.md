@@ -4,7 +4,7 @@
 - **Hard part**: storing 100 TB of keys with reads and writes under 15 ms even when nodes or whole racks fail.
 - **Picture it**: three photo albums kept at three relatives' houses in different towns. Every new photo goes to all three; once two confirm, it is safe. To read the latest, you phone two houses—any two of three share one house.
 - **Key idea**: *leaderless quorum replication* on a *consistent hash ring*. Virtual nodes place 3 copies on distinct racks, `W = 2` and `R = 2` overlap, version vectors catch conflicts, Merkle trees fix drift, and an LSM-tree handles fast writes.
-- **Why the simple way fails**: placing 100 TB across 50 nodes with `hash(key) % 50` moves 50/51 (~98 TB) when node 51 joins, instead of ~2 TB. Requiring all 3 replicas stalls 150,000 ops/s on one reboot.
+- **Why the simple way fails**: placing 100 TB across 50 nodes with `hash(key) % 50` moves 50/51 (~98 TB) when node 51 joins, instead of ~2 TB. Waiting for all 3 replicas means that one rebooting node blocks every key it holds, about 3 in 50.
 - **Remember**: "Use consistent hashing across racks, `R + W > N` quorums, version vectors, and an LSM-tree—and note that quorum alone is not linearizable."
 
 ---

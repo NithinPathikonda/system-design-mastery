@@ -3,7 +3,7 @@
 Repo checker. Run from anywhere:  python3 tools/check.py [--strict]
 
 Fails on : Python files that error, broken relative links, text copied between pages.
-Reports  : concept pages that still miss a required section. --strict makes this a failure.
+Reports  : concept pages that still miss a required section, and problems or designs without "The idea". --strict makes these failures.
 Standard library only.
 """
 
@@ -195,7 +195,7 @@ def main() -> int:
         ("Incomplete concept pages", check_sections(), strict),
         ("Incomplete case studies", check_case_studies(), True),
         ("Unanswered follow-ups", check_follow_ups(), True),
-        ("Pages without the idea", check_ideas(), False),  # becomes strict in M15
+        ("Pages without the idea", check_ideas(), strict),
         ("Diagrams that do not match the code", check_diagrams(), True),
     )
     failed = False

@@ -4,7 +4,7 @@
 - **Hard part**: streaming multi-turn answers across 28,000 open connections without losing replies on disconnects, duplicating retries, or wasting GPUs.
 - **Picture it**: a deli counter with numbered slips and a pickup shelf. Your slip is logged once so retries never cook twice; finished pieces land on your shelf so you can resume after stepping away, or cancel to stop cooking at once.
 - **Key idea**: *decoupled buffered streaming* with *idempotent turns*. Save the user message and `generations` row (`UNIQUE (conversation_id, client_msg_id)`) in one transaction, put fixed instructions first for prefix caching, stream checked chunks via a buffer, and route to smaller models under load.
-- **Why the simple way fails**: tying GPU work to the socket drops replies across 28,000 streams or triggers duplicate retries that overload ~900 GPUs (1.75M output tokens/s). Uncut history wastes 200B daily input tokens.
+- **Why the simple way fails**: tying GPU work to the socket drops replies across 28,000 streams or triggers duplicate retries that overload ~900 GPUs (1.75M output tokens/s). Sending the whole history, *20,000* tokens instead of 2,000, raises daily input from 200B to 2T.
 - **Remember**: "Log turns idempotently, stream via a reconnectable buffer, keep prefixes stable, and cancel GPU work on stop."
 
 ---

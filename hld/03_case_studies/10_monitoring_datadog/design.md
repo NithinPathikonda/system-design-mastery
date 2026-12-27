@@ -4,7 +4,7 @@
 - **Hard part**: storing 10 million points per second cheaply, without letting the number of different series explode.
 - **Picture it**: the notebook of a weather station. Readings come every minute, so nobody writes the full time again, and they note only what changed. For old years they keep the count, sum, lowest and highest value of each hour, not every reading.
 - **Key idea**: store *differences* instead of full values, find series through an *inverted index* of labels, and *downsample* old data. Limit how many series each team may create.
-- **Why the simple way fails**: 16 bytes per raw point is about 14 TB per day; compressed to about 1.4 bytes it is 1.2 TB. Labels are the bigger trap. A metric on 100 servers is 100 series. Add `user_id` with *1M users* and it can become 100M, as many as the whole platform has now.
+- **Why the simple way fails**: 16 bytes per raw point is about 14 TB per day; compressed to about 1.4 bytes it is 1.2 TB. Labels are the bigger trap. A metric on *100 servers* is 100 series. Add `user_id` with *1M users* and it can become 100M, as many as the whole platform has now.
 - **Remember**: "Compress the points, downsample the old ones, and guard the number of series, because that breaks first."
 
 ---

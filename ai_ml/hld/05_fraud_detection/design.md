@@ -4,7 +4,7 @@
 - **Hard part**: deciding in under 100 ms, when fraud is 1 payment in 1,000 and the truth arrives weeks later.
 - **Picture it**: a cashier who checks banknotes. There is a list of known fakes at the till, and experience tells them when a note feels wrong. If the checking lamp breaks, they still accept a 5-dollar note, but not a 500-dollar one.
 - **Key idea**: *rules* for what is known, a *model* for what looks unusual, fresh *velocity features*, and a decision that depends on the *amount*. If the model does not answer, small payments pass and large ones do not.
-- **Why the simple way fails**: a model that always says "fine" is right 99.9% of the time and misses all 173,000 frauds per day. A fixed limit of 50% fails too. A 5,000-dollar payment with a 10% fraud risk loses 500 dollars on average, far more than annoying a good customer costs at *150 dollars*.
+- **Why the simple way fails**: a model that always says "fine" is right 99.9% of the time and misses all 173,000 frauds per day. A fixed limit of 50% fails too. A 5,000-dollar payment with a *10%* fraud risk loses 500 dollars on average, far more than annoying a good customer costs at *150 dollars*.
 - **Remember**: "Do not chase accuracy. Compare the cost of the two mistakes, and decide by amount."
 
 ---

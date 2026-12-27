@@ -179,7 +179,7 @@ Add **The idea** above section 1 of each README. The model to match is the [rate
 | [x] P0 `lld/04_machine_coding` 03 (the model page) | [x] P1 `ai_ml/lld` 09 to 16 |
 | [x] P1 `ai_ml/lld` 01 to 08 | [x] P1 "Build Order and Costs" on the same 23 pages, as on 01 to 15 |
 
-**Gate 10**: the reviewer compares every idea and every cost with `solution.py`. An idea that the code does not use is a mistake.
+**Gate 10**: the reviewer compares every idea and every cost with `solution.py`. An idea that the code does not use is a mistake. Done, and the problems found were fixed.
 
 #### M14: "The idea" on all system designs (39 pages)
 Add it above section 1 of each `design.md`. Do not add it to the README, because that page is for trying the problem alone first.
@@ -190,14 +190,14 @@ Add it above section 1 of each `design.md`. Do not add it to the README, because
 | [x] P0 `hld/03_case_studies` 06 to 13 | [x] P0 `hld/03_case_studies` 21 to 27 |
 | [x] P1 `ai_ml/hld` 01 to 06 | [x] P1 `ai_ml/hld` 07 to 12 |
 
-**Gate 11**: the reviewer checks each idea against the deep dives of the same page, and repeats all arithmetic.
+**Gate 11**: the reviewer checks each idea against the deep dives of the same page, and repeats all arithmetic. Done, and the problems found were fixed.
 
 #### M15: Practise the intuition
 | Claude | Antigravity |
 |---|---|
 | [x] P0 `interview_kit/intuition_drills.md`: 40 drills of the form "one requirement changes, what breaks first, and what do you change?" (15 LLD, 15 HLD, 10 AI/ML) | [ ] P0 Answer all 40 drills before reading the answers, then report every answer that differs or is unclear |
 | [x] P0 Link the drills in the study plan, the README and the tracker | [ ] P0 Check that all 39 designs and 46 problems have an idea that fits their own page |
-| [ ] P0 Make a missing "The idea" fail `tools/check.py --strict` | |
+| [x] P0 Make a missing "The idea" fail `tools/check.py --strict` | |
 
 **Gate 12**: all checks pass 3 times, all diagrams render, and both tools have no open findings. Then ask Nithin before merging to `main`.
 
