@@ -68,7 +68,7 @@ class Order:
     status: OrderStatus = OrderStatus.PENDING
 
     def __post_init__(self) -> None:
-        if not self.order_id or not self.sku:
+        if not self.order_id.strip() or not self.sku.strip():
             raise InvalidOrderError("order_id and sku are required")
         if not _is_count(self.quantity, 1) or not _is_count(self.cents, 1):
             raise InvalidOrderError("quantity and cents must be positive whole numbers")

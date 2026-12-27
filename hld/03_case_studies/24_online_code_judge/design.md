@@ -29,7 +29,8 @@
 - `GET /v1/contests/{id}/leaderboard?page=1&limit=50` → `200 {entries: [{rank, user_id, score, penalty_sec}]}`
 
 ```sql
--- Submissions metadata (PostgreSQL, sharded by user_id; submission_id carries the shard number).
+-- Submissions metadata (PostgreSQL, sharded by user_id; submission_id carries the shard number,
+-- for example in the free bits of a UUID version 8).
 -- Not partitioned by created_at: PostgreSQL requires a UNIQUE key to include the partition column,
 -- so UNIQUE (user_id, idem_key) would no longer be possible.
 submissions (
@@ -59,6 +60,14 @@ problems (
     checker_type     TEXT NOT NULL          -- EXACT | FLOAT_EPS | CUSTOM_CHECKER
 );
 
+outbox_events (                             -- same shard and same transaction as the submission change
+    seq_id           BIGSERIAL PRIMARY KEY,
+    submission_id    UUID NOT NULL,
+    event_type       TEXT NOT NULL,         -- JOB_QUEUED | VERDICT
+    payload          JSONB NOT NULL,
+    published_at     TIMESTAMPTZ
+);
+
 contest_standings (                         -- source of truth for the Redis leaderboard
     contest_id       INT NOT NULL,
     user_id          BIGINT NOT NULL,
@@ -84,8 +93,8 @@ graph TD
     Pool -->|read-only cache on NVMe| LocalCache[(Local NVMe Test-Case Cache)]
     LocalCache -.->|cache miss sync| Obj
     Pool -->|run untrusted code inside| Sandbox[MicroVM / Seccomp + Cgroups v2 Sandbox]
-    Pool -->|conditional verdict update| DB
-    Pool -->|verdict event| Bus[Kafka: verdict-events]
+    Pool -->|conditional verdict update + outbox| DB
+    DB -->|Outbox Relay| Bus[Kafka: verdict-events]
     Bus --> LB[Leaderboard Aggregator + Redis ZSET]
     Bus --> SubAPI
 ```
@@ -109,23 +118,24 @@ sequenceDiagram
     W->>SB: compile inside resource-capped compile sandbox
     alt compile fails
         SB-->>W: compiler stderr
-        W->>DB: UPDATE status=DONE, verdict=CE WHERE attempt=1
+        W->>DB: UPDATE status=DONE, verdict=CE WHERE attempt=1, + outbox
     else compile succeeds
         loop each test case (fail-fast on first failure)
             W->>SB: run binary with stdin, CPU/wall/RAM/PID limits, no network
             SB-->>W: stdout, exit_code, cpu_ms, peak_memory_kb
             W->>W: compare stdout with expected output via checker
         end
-        W->>DB: UPDATE status=DONE, verdict=AC/WA/TLE/MLE/RE WHERE attempt=1
+        W->>DB: UPDATE status=DONE, verdict=AC/WA/TLE/MLE/RE WHERE attempt=1, + outbox
     end
     alt attempt 1 is still the current attempt
         DB-->>W: 1 row updated
-        W->>LB: verdict event (standings DB, then Redis ZSET)
         W-->>Q: ack message
+        DB-->>LB: outbox relay sends verdict (standings DB, then Redis ZSET)
+        DB-->>API: outbox relay sends verdict
+        API-->>U: push final verdict over SSE/WebSocket
     else worker stalled and the job was given to another worker
         DB-->>W: 0 rows, attempt is now 2, result dropped
     end
-    API-->>U: push final verdict over SSE/WebSocket
 ```
 
 **Say while drawing:** Submission intake is fully decoupled from code execution via priority queues so a 555/s contest burst degrades gracefully into a few seconds of queue wait instead of crashing the API. Each worker compiles and executes untrusted code inside a locked-down microVM or seccomp/cgroups sandbox with zero network access, and writes the verdict conditionally on `attempt` so a stalled worker can never overwrite a retried run.
@@ -157,7 +167,8 @@ Weekly contests start at a fixed clock time and produce predictable *25×* traff
 
 ### Live contest leaderboard & crash-safe judging
 - **Idempotent crash recovery**: A worker leases a submission for *30 s* and bumps `attempt` in PostgreSQL (`RUNNING`). Judging can take longer (a *10 s* compile plus many cases), so a healthy worker keeps extending its lease. This needs a queue with per-message leases, such as SQS; Kafka has no visibility timeout, so there you would build leases on the `submissions` table. If the host crashes or is OOM-killed mid-run, the queue redelivers the job to another worker (`attempt = 2`). Conditional verdict writes (`WHERE submission_id = :id AND attempt = :a AND status = 'RUNNING'`) ensure a slow zombie worker cannot overwrite a newer verdict.
-- **Live leaderboard**: Verdict events stream via Kafka to the Leaderboard Service, which updates an idempotent `(contest_id, user_id, problem_id)` state row in PostgreSQL (recording first `AC` timestamp and wrong-submission penalty count) and pushes the user's new composite score into a **Redis Sorted Set** (`ZADD contest:{id}:board <composite_score> <user_id>`). Encoding `score = solved_count * 10^10 - penalty_seconds` lets `ZRANGE ... REV` serve any leaderboard page in $O(\log N + K)$ time.
+- **Verdict and event together**: The verdict event is an `outbox_events` row in the same transaction as the verdict. If the worker published it separately, a crash between the two steps would lose the leaderboard update for good. If the crash comes before the queue ack, the next worker sees `DONE` and only acks.
+- **Live leaderboard**: Verdict events stream via Kafka to the Leaderboard Service, which updates an idempotent `(contest_id, user_id, problem_id)` state row in PostgreSQL (first `AC` timestamp and wrong-submission count, **recalculated** from that user's submissions, because an outbox can deliver an event twice and adding 1 each time would count it twice) and pushes the user's new composite score into a **Redis Sorted Set** (`ZADD contest:{id}:board <composite_score> <user_id>`). Encoding `score = solved_count * 10^10 - penalty_seconds` lets `ZRANGE ... REV` serve any leaderboard page in $O(\log N + K)$ time.
 - **Rejudging**: If a broken test case is discovered mid-contest, bump `problems.testcase_version`, enqueue all `contest_id` submissions for that problem onto a dedicated `rejudge` topic, and recompute the affected users' leaderboard scores deterministically from the DB.
 
 ### Failure modes

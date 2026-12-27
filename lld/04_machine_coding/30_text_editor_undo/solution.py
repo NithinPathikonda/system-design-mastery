@@ -265,7 +265,7 @@ class CompositeCommand:
             cmd.revert(doc)
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, eq=False)
 class EditorSnapshot:
     """Cheap to create: it remembers the pieces and builds the full text only when asked."""
 
@@ -274,11 +274,23 @@ class EditorSnapshot:
     version: int
     can_undo: bool
     can_redo: bool
-    doc: PieceTable = field(repr=False, compare=False)
+    doc: PieceTable = field(repr=False)
 
     @property
     def text(self) -> str:
         return self.doc.text_of(self.pieces)
+
+    def _values(self) -> tuple[object, ...]:
+        return (self.text, self.cursor, self.version, self.can_undo, self.can_redo)
+
+    def __eq__(self, other: object) -> bool:
+        """Compare the text, not the pieces: equal pieces in two editors can mean different text."""
+        if not isinstance(other, EditorSnapshot):
+            return NotImplemented
+        return self._values() == other._values()
+
+    def __hash__(self) -> int:
+        return hash(self._values())
 
 
 ChangeListener = Callable[[EditorSnapshot], None]
@@ -645,6 +657,9 @@ if __name__ == "__main__":
     before_replace = ed3.snapshot()
     assert ed3.replace_all("foo", "x") == 3 and lock_free == [True]
     assert before_replace.text == "foo bar foo baz foo", "an old snapshot must not change"
+
+    assert TextEditor("hello").snapshot() != TextEditor("world").snapshot()
+    assert len({TextEditor("hello").snapshot(), TextEditor("hello").snapshot()}) == 1
 
     # A paste is its own undo step, even when typing follows at once
     ed5 = TextEditor("", coalesce_window_s=1.0, clock=lambda: 0.0)

@@ -506,12 +506,14 @@ class HotelBookingService:
         )
 
     def cancel(self, reservation_id: str) -> Reservation:
-        """Cancel a HELD or CONFIRMED booking; refund runs strictly outside self._lock."""
+        """Cancel a HELD or CONFIRMED booking; refund runs strictly outside self._lock.
+
+        A booking that is already cancelled or released is returned unchanged.
+        """
         with self._lock:
             rec = self._get_record_locked(reservation_id)
-            if rec.state is ReservationState.CANCELLED:
-                return rec.snapshot()
-            if self._expire_if_needed_locked(rec):
+            self._expire_if_needed_locked(rec)
+            if rec.state in (ReservationState.CANCELLED, ReservationState.RELEASED):
                 return rec.snapshot()
             if rec.state is ReservationState.HELD:
                 rec.state = ReservationState.CANCELLED
@@ -834,6 +836,16 @@ if __name__ == "__main__":
     rejects(InvalidStateError, lambda: svc.check_in(r_next.reservation_id))  # last guest still inside
     assert svc.check_out(r_stay.reservation_id).state is ReservationState.CHECKED_OUT
     assert svc.check_in(r_next.reservation_id).state is ReservationState.CHECKED_IN
+    # Reading an expired hold first must not change what cancel() does
+    for read_first in (False, True):
+        t = [0.0]
+        exp = HotelBookingService(gw, hold_s=10.0, clock=lambda: t[0], today_fn=lambda: date(2026, 7, 1))
+        exp.add_room(Room("1", 1, RoomType.STANDARD, 100))
+        held = exp.hold_room("g", RoomType.STANDARD, DateRange(date(2026, 7, 3), date(2026, 7, 5)))
+        t[0] = 20.0
+        if read_first:
+            exp.get_reservation(held.reservation_id)
+        assert exp.cancel(held.reservation_id).state is ReservationState.RELEASED
     rejects(InvalidInputError, lambda: DateRange(datetime(2026, 7, 5), date(2026, 7, 6)))
     rejects(InvalidInputError, lambda: DateRange(date(2026, 7, 5), date(2026, 7, 5)))
     rejects(InvalidInputError, lambda: Room("bad", True, RoomType.STANDARD, 1000))  # type: ignore[arg-type]

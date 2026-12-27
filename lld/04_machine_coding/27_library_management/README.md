@@ -38,7 +38,7 @@
 5. Overdue fines exceeding `max_unpaid_fine_minor` block new checkouts until paid; fine payment timeout is resolved via `reconcile_fine_payment()`.
 6. Invalid inputs (`bool`, `NaN`, duplicate ISBN/barcode/reservation, paying more than owed) raise domain errors without mutating state.
 7. A refused request can still expire an old hold and promote the next member, so that member's notification must be sent anyway.
-8. A copy marked lost while held: its member goes back to the front of the waitlist.
+8. A copy marked lost while held: its member goes back to the front of the waitlist. If the hold had already expired, nobody may be told that the lost copy is ready.
 
 ---
 

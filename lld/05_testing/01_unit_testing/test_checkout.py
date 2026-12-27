@@ -61,7 +61,7 @@ class PlaceOrderTests(unittest.TestCase):
         service = CheckoutService(gateway, {"pen": 5})
         for order_id, sku, quantity, cents in (("", "pen", 1, 100), ("o1", "", 1, 100),
                                                ("o1", "pen", 0, 100), ("o1", "pen", -1, 100),
-                                               ("o1", "pen", 1, 0), ("o1", "pen", True, 100),
+                                               ("o1", "pen", 1, 0), ("  ", "pen", 1, 100), ("o1", "pen", True, 100),
                                                ("o1", "pen", float("nan"), 100), ("o1", "pen", 1, 9.5)):
             with self.subTest(order_id=order_id, sku=sku, quantity=quantity, cents=cents):
                 with self.assertRaises(InvalidOrderError):

@@ -116,7 +116,7 @@ Priority: **P0** = asked very often, **P1** = common, **P2** = nice to have.
 | [x] `lld/05_testing/01_unit_testing`, `20_incidents_privacy_and_cost` | [x] Review Claude's five new pages |
 | [x] One study plan: `STUDY_PLAN.md`; the roadmap now points to it | |
 
-**Gate 5**: cross-review of M8 and the M6 problems, same rules as Gate 1. Claude reviewed and corrected the ten M6 problems; Antigravity reviewed Claude's five pages. The M6 corrections still need a review by Antigravity.
+**Gate 5**: cross-review of M8 and the M6 problems, same rules as Gate 1. Claude reviewed and corrected the ten M6 problems; Antigravity reviewed Claude's five pages. Antigravity then reviewed those corrections, and its findings were fixed.
 
 ---
 

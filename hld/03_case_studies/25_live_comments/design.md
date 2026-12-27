@@ -24,7 +24,7 @@
 
 ## 3. API Contracts & Data Schema
 - **Write Path (Stateless HTTPS over HTTP/2 or HTTP/3)**:
-  - `POST /v1/streams/{stream_id}/comments` (`Idempotency-Key`) `{body, client_stream_offset_ms}` → `201 {comment_id, stream_offset_ms, created_at}` (or `429 {retry_after_ms}` under slow mode). The server checks `client_stream_offset_ms` against the live clock
+  - `POST /v1/streams/{stream_id}/comments` (`Idempotency-Key`) `{body, client_stream_offset_ms}` → `201 {comment_id, stream_offset_ms, created_at}` (or `429 {retry_after_ms}` under slow mode). The server rejects a `client_stream_offset_ms` far from the live clock, and never changes it. `comment_id` is calculated from `(stream_id, user_id, idem_key)`, for example as a UUID version 5, so a retry always gets the same ID and the same row
   - `DELETE /v1/streams/{stream_id}/comments/{comment_id}?offset_ms={o}` (moderator/creator) → `204` (`offset_ms` finds the time bucket and row)
 - **Read / Push Path (Server-Sent Events over HTTP/2, with `Last-Event-ID` reconnect)**:
   - `GET /v1/streams/{stream_id}/comments/stream?last_seq_id={seq}` (`Accept: text/event-stream`)
@@ -45,7 +45,7 @@ CREATE TABLE stream_comments (
     user_id          BIGINT,
     tier             TINYINT,    -- 0=normal, 1=member, 2=paid/pinned, 3=mod/creator
     body             TEXT,
-    deleted          BOOLEAN,
+    deleted          BOOLEAN,    -- the Replay Writer leaves this out: writing false (or null) could undo a delete
     PRIMARY KEY ((stream_id, time_bucket), stream_offset_ms, comment_id)
 ) WITH CLUSTERING ORDER BY (stream_offset_ms ASC, comment_id ASC);
 
@@ -94,13 +94,13 @@ sequenceDiagram
     else Kafka does not confirm
         W--xK: produce raw comment, no ack
         W->>R: remove the slow-mode key
-        W-->>A: 503, retry with the same idem_key and comment_id
+        W-->>A: 503, retry with the same body and idem_key
     else allowed
         W->>K: produce raw comment
         K-->>W: ack
         W->>R: save idem_key with comment_id
         W-->>A: 201 comment_id (client renders own comment immediately)
-        K->>Agg: consume raw comments for stream_id
+        K->>Agg: consume raw comments, drop a repeated comment_id
         Agg->>Agg: prioritize creator/mod/paid, sample normal comments to ~10/s, batch every 1s
         Agg->>Edge: broadcast single 2 KB batch frame to subscribed edge gateways
         Edge->>V: write 2 KB SSE frame to all 100k connected sockets

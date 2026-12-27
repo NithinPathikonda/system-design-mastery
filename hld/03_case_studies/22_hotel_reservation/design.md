@@ -24,11 +24,11 @@
 
 ## 3. API Contracts & Data Schema
 - `GET /v1/search?city=tokyo&check_in=2026-10-10&check_out=2026-10-13&guests=2&max_price_cents=30000` → `200 {hotels: [{hotel_id, min_total_cents, currency, available_room_types}]}`
-- `POST /v1/quotes` `{hotel_id, room_type_id, check_in, check_out, rooms}` → `201 {quote_id, nightly_cents: [...], total_cents, currency, expires_at}`
+- `POST /v1/quotes` `{hotel_id, room_type_id, check_in, check_out, rooms, guest_currency}` → `201 {quote_id, nightly_cents: [...], total_cents, currency, guest_total, guest_currency, expires_at}`
 - `POST /v1/reservations` (`Idempotency-Key`) `{quote_id, guest_info, payment_token}` → `201 {reservation_id, status: CONFIRMED}`, `402` declined, or `202 {reservation_id, status: PAYMENT_UNKNOWN}`
 - `PATCH /v1/reservations/{id}` (`Idempotency-Key`) `{new_check_in, new_check_out, new_rooms}` → `200 {reservation_id, price_delta_cents}`
 - `DELETE /v1/reservations/{id}` → `200 {reservation_id, status: CANCELLED, refund_cents}`
-- `quote_id` and `reservation_id` carry the `hotel_id`, so a request goes straight to the right shard.
+- `quote_id` and `reservation_id` carry the `hotel_id`, so a request goes straight to the right shard. (UUID version 8 leaves most bits free for your own data.)
 
 ```sql
 -- Sharded by hotel_id so all room types, dates, and reservations for one hotel
@@ -53,7 +53,8 @@ reservations (
     hotel_id        BIGINT NOT NULL,
     room_type_id    INT NOT NULL,
     guest_id        BIGINT NOT NULL,
-    idem_key        TEXT NOT NULL,
+    idem_key        TEXT NOT NULL,          -- from the guest's request
+    psp_idem_key    TEXT NOT NULL UNIQUE,   -- sent to the payment gateway, saved before the call
     check_in        DATE NOT NULL,
     check_out       DATE NOT NULL,
     rooms           INT NOT NULL,
@@ -112,7 +113,7 @@ sequenceDiagram
     R->>DB: BEGIN, lock nights [check_in, check_out) ORDER BY stay_date, add to total_reserved
     alt every night has capacity
         DB-->>R: returned_nights == requested_nights, insert PENDING_PAYMENT + outbox, COMMIT
-        R->>PSP: authorize_and_capture(total_cents, psp_idem_key)
+        R->>PSP: authorize_and_capture(guest_total, guest_currency, psp_idem_key)
         alt payment succeeds
             PSP-->>R: 200 PAID
             R->>DB: UPDATE reservation to CONFIRMED + outbox, COMMIT

@@ -572,7 +572,6 @@ class LibraryService:
         """Mark a copy lost. Closes its loan; a member it was held for goes back to the front."""
         with self._transaction() as events:
             copy_rec = self._require_copy_locked(barcode)
-            self._expire_hold_if_needed_locked(copy_rec, events)
             if copy_rec.status is CopyStatus.LOST:
                 return copy_rec.snapshot()
             if copy_rec.status is CopyStatus.LOANED and copy_rec.current_loan_id is not None:
@@ -582,7 +581,8 @@ class LibraryService:
                 assert member.active_loan_ids is not None
                 member.active_loan_ids.discard(loan.loan_id)
                 copy_rec.current_loan_id = None
-            waiting_again = copy_rec.reserved_for
+            # Do not run the normal expiry here: it would offer this lost copy to the next member.
+            waiting_again = None if self._hold_expired_locked(copy_rec) else copy_rec.reserved_for
             copy_rec.status = CopyStatus.LOST
             copy_rec.reserved_for = None
             copy_rec.hold_expires_at = None
@@ -595,6 +595,8 @@ class LibraryService:
         with self._transaction() as events:
             if isbn not in self._books:
                 raise NotFoundError(f"ISBN '{isbn}' not found")
+            for bc in self._copies_by_isbn[isbn]:
+                self._expire_hold_if_needed_locked(self._copies[bc], events)
             queue = self._waitlists[isbn]
             if member_id in queue:
                 queue.remove(member_id)
@@ -811,16 +813,19 @@ class LibraryService:
                 return True
         return False
 
+    def _hold_expired_locked(self, copy_rec: _CopyRecord) -> bool:
+        return (
+            copy_rec.status is CopyStatus.RESERVED
+            and copy_rec.hold_expires_at is not None
+            and self._clock() >= copy_rec.hold_expires_at
+        )
+
     def _expire_hold_if_needed_locked(
         self,
         copy_rec: _CopyRecord,
         events: list[LibraryEvent],
     ) -> bool:
-        if (
-            copy_rec.status is CopyStatus.RESERVED
-            and copy_rec.hold_expires_at is not None
-            and self._clock() >= copy_rec.hold_expires_at
-        ):
+        if self._hold_expired_locked(copy_rec):
             copy_rec.status = CopyStatus.AVAILABLE
             copy_rec.reserved_for = None
             copy_rec.hold_expires_at = None
@@ -978,6 +983,28 @@ if __name__ == "__main__":
     assert not lib.deactivate_member("m4").active
     assert lib.get_copy("R-2").reserved_for == "m1"
     rejects(InvalidStateError, lambda: lib.checkout("m4", "978-3"))
+
+    # Lost after the hold expired: the next member keeps waiting and gets no message about a lost copy
+    late_now, late_events = [0.0], []
+    late = LibraryService(reservation_hold_s=10.0, clock=lambda: late_now[0])
+    late.add_listener(late_events.append)
+    late.add_book(Book("978-4", "SRE", "Google", "Ops"))
+    late.add_copy("978-4", "S-1")
+    for mid in ("a", "b", "c"):
+        late.register_member(mid, mid)
+    late.reserve_book("a", "978-4")
+    late.reserve_book("b", "978-4")
+    late_now[0] = 11.0
+    late_events.clear()
+    late.mark_lost("S-1")
+    assert late_events == []
+    late.add_copy("978-4", "S-2")
+    assert late.get_copy("S-2").reserved_for == "b"
+    # Cancelling an expired hold is False, and the next member gets the copy
+    late.reserve_book("c", "978-4")
+    late_now[0] = 22.0
+    assert late.cancel_reservation("b", "978-4") is False
+    assert late.get_copy("S-2").reserved_for == "c"
 
     print("=== 3. Concurrency: 15 members race for 1 copy + lock released during fine payment ===")
     race_gw = FakeFineGateway()
