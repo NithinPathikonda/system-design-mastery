@@ -17,7 +17,7 @@ Highlights:
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from enum import Enum, auto
 import itertools
 import math
@@ -118,8 +118,10 @@ class DateRange:
     check_out: date
 
     def __post_init__(self) -> None:
-        if not isinstance(self.check_in, date) or not isinstance(self.check_out, date):
-            raise InvalidInputError("check_in and check_out must be date objects")
+        for day in (self.check_in, self.check_out):
+            # datetime is a subclass of date, but the two cannot be compared with each other
+            if not isinstance(day, date) or isinstance(day, datetime):
+                raise InvalidInputError("check_in and check_out must be date objects without a time")
         if self.check_out <= self.check_in:
             raise InvalidInputError("check_out must be strictly after check_in")
 
@@ -480,9 +482,23 @@ class HotelBookingService:
         return snap
 
     def check_in(self, reservation_id: str) -> Reservation:
-        return self._simple_transition(
-            reservation_id, ReservationState.CONFIRMED, ReservationState.CHECKED_IN
-        )
+        """Only during the booked nights, and only once the previous guest has left the room."""
+        today = self._today_fn()
+        with self._lock:
+            rec = self._get_record_locked(reservation_id)
+            if rec.state is ReservationState.CHECKED_IN:
+                return rec.snapshot()
+            if rec.state is not ReservationState.CONFIRMED:
+                raise InvalidStateError(f"cannot check in a reservation in state {rec.state.name}")
+            if not rec.stay.check_in <= today < rec.stay.check_out:
+                raise InvalidStateError(f"{today} is outside the booked stay")
+            if any(r.state is ReservationState.CHECKED_IN for r in self._room_bookings[rec.room_id]):
+                raise InvalidStateError(f"room '{rec.room_id}' is still occupied")
+            rec.state = ReservationState.CHECKED_IN
+            snap = rec.snapshot()
+            listeners = list(self._listeners)
+        self._notify(snap, listeners)
+        return snap
 
     def check_out(self, reservation_id: str) -> Reservation:
         return self._simple_transition(
@@ -808,9 +824,17 @@ if __name__ == "__main__":
     gw.mode = "ok"
     r_stay = svc.hold_room("g5", RoomType.SUITE, stay1)
     svc.confirm(r_stay.reservation_id)
+    r_next = svc.hold_room("g6", RoomType.SUITE, stay_back_to_back)
+    svc.confirm(r_next.reservation_id)
+    rejects(InvalidStateError, lambda: svc.check_in(r_stay.reservation_id))  # a day too early
+    today[0] = date(2026, 7, 3)
     assert svc.check_in(r_stay.reservation_id).state is ReservationState.CHECKED_IN
     rejects(InvalidStateError, lambda: svc.cancel(r_stay.reservation_id))
+    today[0] = date(2026, 7, 5)
+    rejects(InvalidStateError, lambda: svc.check_in(r_next.reservation_id))  # last guest still inside
     assert svc.check_out(r_stay.reservation_id).state is ReservationState.CHECKED_OUT
+    assert svc.check_in(r_next.reservation_id).state is ReservationState.CHECKED_IN
+    rejects(InvalidInputError, lambda: DateRange(datetime(2026, 7, 5), date(2026, 7, 6)))
     rejects(InvalidInputError, lambda: DateRange(date(2026, 7, 5), date(2026, 7, 5)))
     rejects(InvalidInputError, lambda: Room("bad", True, RoomType.STANDARD, 1000))  # type: ignore[arg-type]
     rejects(InvalidInputError, lambda: HotelBookingService(gw, hold_s=float("nan")))

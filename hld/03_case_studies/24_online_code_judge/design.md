@@ -13,7 +13,7 @@
 | Daily practice submissions | *2M submissions/day* ÷ 86,400 | ~23 submissions/s avg |
 | Weekly contest burst | *100,000 contestants* × *6 submissions* ÷ *5,400 s* (*90 min*) | ~111/s contest avg, ~555/s peak (*5× spike*) |
 | Peak judge CPU cores | 555 submissions/s × *2.0 s avg compile + run* | 1,110 active CPU cores |
-| Peak judge nodes | 1,110 cores ÷ *14 judge slots/node* (*16-vCPU host*) | ~80 nodes (pre-warm *100 nodes* for headroom) |
+| Peak judge nodes | 1,110 cores ÷ *14 judge slots/node* (*16 physical cores, 2 kept for the system*) | ~80 nodes (pre-warm *100 nodes* for headroom) |
 | Hidden test-case corpus | *5,000 problems* × *20 MB avg suite* | 100 GB total (fits on local worker NVMe SSD) |
 | Annual submission metadata | 2M/day × 365 × *500 B/row* | 365 GB/year in SQL |
 | Annual source-code blobs | 2M/day × 365 × *4 KB avg* | 2.92 TB/year in object storage |
@@ -29,7 +29,9 @@
 - `GET /v1/contests/{id}/leaderboard?page=1&limit=50` → `200 {entries: [{rank, user_id, score, penalty_sec}]}`
 
 ```sql
--- Submissions metadata (PostgreSQL, partitioned by created_at / sharded by user_id)
+-- Submissions metadata (PostgreSQL, sharded by user_id; submission_id carries the shard number).
+-- Not partitioned by created_at: PostgreSQL requires a UNIQUE key to include the partition column,
+-- so UNIQUE (user_id, idem_key) would no longer be possible.
 submissions (
     submission_id   UUID PRIMARY KEY,
     user_id         BIGINT NOT NULL,
@@ -55,6 +57,15 @@ problems (
     testcase_version INT NOT NULL,
     testcase_sha256  TEXT NOT NULL,
     checker_type     TEXT NOT NULL          -- EXACT | FLOAT_EPS | CUSTOM_CHECKER
+);
+
+contest_standings (                         -- source of truth for the Redis leaderboard
+    contest_id       INT NOT NULL,
+    user_id          BIGINT NOT NULL,
+    problem_id       INT NOT NULL,
+    first_ac_at      TIMESTAMPTZ,
+    wrong_before_ac  INT NOT NULL DEFAULT 0,
+    PRIMARY KEY (contest_id, user_id, problem_id)
 );
 ```
 
@@ -92,8 +103,8 @@ sequenceDiagram
     U->>API: POST /submissions (problem_id, contest_id, code, idem_key)
     API->>DB: insert QUEUED + outbox (UNIQUE user_id, idem_key)
     API-->>U: 202 submission_id (QUEUED)
-    API->>Q: enqueue job on high-priority contest topic
-    Q->>W: lease submission job (30 s visibility timeout)
+    DB-->>Q: outbox relay adds the job to the contest queue
+    Q->>W: lease submission job (30 s, renewed while judging)
     W->>DB: claim RUNNING, increment attempt = 1
     W->>SB: compile inside resource-capped compile sandbox
     alt compile fails
@@ -102,13 +113,18 @@ sequenceDiagram
     else compile succeeds
         loop each test case (fail-fast on first failure)
             W->>SB: run binary with stdin, CPU/wall/RAM/PID limits, no network
-            SB-->>W: stdout, exit_code, cpu_ms, peak_rss_kb
+            SB-->>W: stdout, exit_code, cpu_ms, peak_memory_kb
             W->>W: compare stdout with expected output via checker
         end
         W->>DB: UPDATE status=DONE, verdict=AC/WA/TLE/MLE/RE WHERE attempt=1
-        W->>LB: emit verdict event (updates Redis ZSET + standings DB)
     end
-    W-->>Q: ack message
+    alt attempt 1 is still the current attempt
+        DB-->>W: 1 row updated
+        W->>LB: verdict event (standings DB, then Redis ZSET)
+        W-->>Q: ack message
+    else worker stalled and the job was given to another worker
+        DB-->>W: 0 rows, attempt is now 2, result dropped
+    end
     API-->>U: push final verdict over SSE/WebSocket
 ```
 
@@ -122,7 +138,7 @@ sequenceDiagram
 Plain Docker containers share the host Linux kernel; a single kernel privilege-escalation vulnerability or unblocked syscall lets submitted code escape to the host or read other users' submissions.
 - **Defense in depth**:
   1. **Hardware/VM boundary (preferred)**: Run each submission inside a short-lived **Firecracker microVM** (each gets its own minimal Linux guest kernel, booted rapidly from pre-warmed memory snapshots) or **gVisor** user-space kernel. Even a guest-kernel exploit stays trapped inside a disposable VM with no secrets.
-  2. **OS-level confinement inside the sandbox**: Enforce **Linux namespaces** (PID, mount, UTS, IPC, user, and an isolated **network namespace with no external interfaces**), a strict **seccomp-bpf** syscall allowlist (blocking `socket`, `ptrace`, `mount`, `bpf`, etc.), and **cgroups v2** caps: `memory.max` (hard RAM limit + `memory.swap.max = 0`), `pids.max` (e.g., *64* to stop fork bombs), and `cpu.max` / pinned core.
+  2. **OS-level confinement inside the sandbox**: Enforce **Linux namespaces** (PID, mount, UTS, IPC, user, and an isolated **network namespace with no external interfaces**), a strict **seccomp-bpf** syscall allowlist (blocking `socket`, `ptrace`, `mount`, `bpf`, etc.), and **cgroups v2** caps: `memory.max` (hard RAM limit + `memory.swap.max = 0`), `pids.max` (e.g., *64*, so a fork bomb's extra forks fail), and `cpu.max` / pinned core.
   3. **Filesystem & compiler hardening**: Mount the runtime rootfs read-only, give a tiny *64 MB* `tmpfs` scratch cap, and **compile inside a separate sandbox** with a strict compile timeout (*10 s*), RAM cap (*1 GB*), and output binary cap (*64 MB*) to block C++ template recursion bombs or `#include "/dev/zero"` attacks. Never mount hidden test files inside the untrusted user process's filesystem—pipe `stdin` in and read `stdout` out from the trusted parent runner (with a max stdout byte cap to prevent output-limit floods).
 
 ### Deterministic timing, memory accounting, and verdict fairness
@@ -130,26 +146,26 @@ If one submission runs on an overloaded hypervisor core and another runs on an i
 - **Dedicated pinned cores**: Run judge workers on homogeneous bare-metal or dedicated-CPU instances with **1 sandbox pinned to 1 physical core** (no CPU oversubscription during judging).
 - **Both CPU time and wall-clock time limits**: Measure process CPU time (user + sys via `getrusage` / cgroup `cpu.stat`) against `problem.time_limit_ms`, AND enforce a hard wall-clock killer (e.g., `max(2 * time_limit_ms, 5000 ms)`) so `time.sleep(9999)` cannot hang a worker slot while consuming 0 ms CPU.
 - **Peak memory measurement**: Read cgroup `memory.peak` (not periodic `/proc` sampling, which misses short allocation spikes) to catch `MLE` reliably.
-- **Language-aware multipliers & fail-fast execution**: Apply calibrated per-language limits (e.g., Python/Java startup overhead vs. C++) and stop executing remaining test cases as soon as the first test case fails (`WA`/`TLE`/`MLE`/`RE`) on standard ACM/ICPC problems, cutting average contest compute by *3–5×* since most failing submissions fail early.
+- **Language-aware multipliers & fail-fast execution**: Apply calibrated per-language limits (e.g., Python/Java startup overhead vs. C++) and stop executing remaining test cases as soon as the first test case fails (`WA`/`TLE`/`MLE`/`RE`) on standard ICPC-style problems, which saves the compute for all later cases.
 
 ### Contest burst handling, priority queuing, and test-case caching
 Weekly contests start at a fixed clock time and produce predictable *25×* traffic spikes.
 - **Scheduled pre-warming**: Rather than waiting for reactive CPU autoscaling (which lags by *3–5 minutes*), pre-warm *100* contest judge nodes *15 minutes* before contest start and scale down smoothly *20 minutes* after the contest ends.
-- **Three isolated queue tiers**: Route `contest-judge` (highest weight, dedicated reserved worker pool), `practice-judge` (medium weight), and `custom-run` (lowest weight, sheddable first under extreme load) to separate Kafka topics / SQS queues so practice users cannot delay contest verdicts.
+- **Three isolated queue tiers**: Route `contest-judge` (highest weight, dedicated reserved worker pool), `practice-judge` (medium weight), and `custom-run` (lowest weight, sheddable first under extreme load) to separate queues so practice users cannot delay contest verdicts.
 - **Local NVMe test-case cache**: At contest start, workers pre-fetch the *4–6* contest problem test suites (*~100 MB* total) from object storage and verify `testcase_sha256`. During practice, workers LRU-cache suites on a *200 GB* local NVMe volume (holding the entire *100 GB* corpus), avoiding repeated object-storage downloads.
 - **Per-user submission throttling**: Enforce a rate limit (e.g., *1 submission per 5 seconds* per user) and `UNIQUE (user_id, idem_key)` at the API gateway/DB to block scripts spamming duplicate submissions.
 
 ### Live contest leaderboard & crash-safe judging
-- **Idempotent crash recovery**: A worker leases a submission with a *30 s* visibility timeout and bumps `attempt` in PostgreSQL (`RUNNING`). If the host crashes or is OOM-killed mid-run, the queue redelivers the job to another worker (`attempt = 2`). Conditional verdict writes (`WHERE submission_id = :id AND attempt = :a AND status = 'RUNNING'`) ensure a slow zombie worker cannot overwrite a newer verdict.
-- **Live leaderboard**: Verdict events stream via Kafka to the Leaderboard Service, which updates an idempotent `(contest_id, user_id, problem_id)` state row in PostgreSQL (recording first `AC` timestamp and wrong-submission penalty count) and pushes the user's new composite score into a **Redis Sorted Set** (`ZADD contest:{id}:board <composite_score> <user_id>`). Encoding `score = solved_count * 10^10 - penalty_seconds` lets `ZREVRANGE` serve any leaderboard page in $O(\log N + K)$ time (~1 ms for 100,000 contestants).
+- **Idempotent crash recovery**: A worker leases a submission for *30 s* and bumps `attempt` in PostgreSQL (`RUNNING`). Judging can take longer (a *10 s* compile plus many cases), so a healthy worker keeps extending its lease. This needs a queue with per-message leases, such as SQS; Kafka has no visibility timeout, so there you would build leases on the `submissions` table. If the host crashes or is OOM-killed mid-run, the queue redelivers the job to another worker (`attempt = 2`). Conditional verdict writes (`WHERE submission_id = :id AND attempt = :a AND status = 'RUNNING'`) ensure a slow zombie worker cannot overwrite a newer verdict.
+- **Live leaderboard**: Verdict events stream via Kafka to the Leaderboard Service, which updates an idempotent `(contest_id, user_id, problem_id)` state row in PostgreSQL (recording first `AC` timestamp and wrong-submission penalty count) and pushes the user's new composite score into a **Redis Sorted Set** (`ZADD contest:{id}:board <composite_score> <user_id>`). Encoding `score = solved_count * 10^10 - penalty_seconds` lets `ZRANGE ... REV` serve any leaderboard page in $O(\log N + K)$ time.
 - **Rejudging**: If a broken test case is discovered mid-contest, bump `problems.testcase_version`, enqueue all `contest_id` submissions for that problem onto a dedicated `rejudge` topic, and recompute the affected users' leaderboard scores deterministically from the DB.
 
 ### Failure modes
 | Failure | Response |
 | :--- | :--- |
-| Malicious submission launches fork bomb or allocates 10 GB RAM | `pids.max` and `memory.max` (`swap=0`) in cgroups v2 terminate the process cleanly inside the sandbox and record `RE` / `MLE` without harming the host |
-| Infinite `sleep()` or blocking read consumes 0 CPU | Hard wall-clock watchdog kills the sandbox at `2 × time_limit` and records `TLE` |
-| Judge worker crashes mid-submission | Queue visibility timeout (*30 s*) expires; another worker reclaims the job with `attempt + 1`; fencing prevents stale verdict overwrites |
+| Malicious submission launches fork bomb or allocates 10 GB RAM | `pids.max` and `memory.max` (`swap=0`) in cgroups v2 contain it: extra forks fail, too much memory gets the process killed, and the time limit ends the rest. The verdict is `RE`, `TLE` or `MLE`, and the host is unharmed |
+| Infinite `sleep()` or blocking read consumes 0 CPU | Hard wall-clock watchdog kills the sandbox at `max(2 × time_limit, 5 s)` and records `TLE` |
+| Judge worker crashes mid-submission | The lease is no longer renewed and expires after *30 s*; another worker reclaims the job with `attempt + 1`; fencing prevents stale verdict overwrites |
 | Contest burst exceeds pre-warmed capacity | Priority queues protect `contest-judge` by pausing `custom-run` and throttling `practice-judge`; clients poll/listen via SSE while queue depth drains |
 | Redis leaderboard cache restarts mid-contest | Rebuild the Redis `ZSET` in seconds by scanning the compact durable `contest_standings` table (~100,000 rows for one contest) |
 | Buggy test case discovered during a live contest | Update test suite version in object storage + DB, invalidate worker cache via `testcase_version`, and trigger async rejudge + leaderboard recomputation |

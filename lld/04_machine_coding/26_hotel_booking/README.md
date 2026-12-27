@@ -7,7 +7,7 @@
 - Register rooms by floor, `RoomType` (`STANDARD`, `DELUXE`, `SUITE`), and base nightly rate in integer minor units.
 - Search available rooms for a half-open stay `[check_in, check_out)` where back-to-back stays (`check_out == next.check_in`) are allowed.
 - Hold a room (either by `RoomType` or explicit `room_id`) with a temporary TTL and optional `idempotency_key`, then confirm via an external `PaymentGateway`.
-- Support check-in (`CONFIRMED -> CHECKED_IN`), check-out (`CHECKED_IN -> CHECKED_OUT`), and cancellation with a tiered refund policy (`CancellationPolicy`).
+- Support check-in (`CONFIRMED -> CHECKED_IN`, only during the stay and once the room is empty), check-out (`CHECKED_IN -> CHECKED_OUT`), and cancellation with a tiered refund policy (`CancellationPolicy`).
 - Reconcile timed-out payments (`PAYMENT_UNKNOWN -> CONFIRMED | RELEASED`) and retry failed/timed-out refunds (`REFUND_PENDING -> CANCELLED`).
 
 ---
@@ -36,12 +36,13 @@
 4. Confirming an already `CONFIRMED` reservation or replaying `reconcile_payment()` with the same settled outcome is idempotent and never double-charges.
 5. Refund timeout moves the reservation to `REFUND_PENDING` (not `CANCELLED`) so `retry_refund()` can complete it safely.
 6. A broken listener or invalid inputs (`check_out <= check_in`, `bool`, `NaN` hold TTL) must never corrupt state.
+7. A guest who arrives early, or while the previous guest is still in the room, cannot check in yet.
 
 ---
 
 ## 5. Follow-Up Interview Questions
 1. **Why use half-open intervals `[check_in, check_out)` instead of storing every calendar night separately in memory?**
-   Half-open intervals represent any stay in O(1) space and make overlap checks a single comparison (`a.check_in < b.check_out and b.check_in < a.check_out`), so checkout morning never conflicts with the next guest's check-in. In a SQL database, you still often materialize one row per `(room_id, night_date)` with a `UNIQUE` constraint or use a PostgreSQL `EXCLUDE USING gist (room_id WITH =, daterange(check_in, check_out) WITH &&)` constraint so the database enforces non-overlap across servers.
+   Half-open intervals represent any stay in O(1) space and make overlap checks a single comparison (`a.check_in < b.check_out and b.check_in < a.check_out`), so checkout morning never conflicts with the next guest's check-in. In a SQL database, you still often materialize one row per `(room_id, night_date)` with a `UNIQUE` constraint or use a PostgreSQL `EXCLUDE USING gist (room_id WITH =, daterange(check_in, check_out) WITH &&)` constraint (this needs the `btree_gist` extension) so the database enforces non-overlap across servers.
 2. **Why transition `HELD -> PAYING` before releasing the lock to charge the gateway?**
    Without `PAYING`, a second thread calling `confirm()` could charge the guest twice, or the hold's TTL could expire mid-payment so another guest books the room while the first guest's card is being charged. `PAYING` blocks both expiry and concurrent confirmation while letting other guests book other rooms without waiting on the lock.
 3. **Why not free the room immediately when `PaymentGateway.charge()` times out?**
@@ -140,7 +141,7 @@ stateDiagram-v2
     PAYING --> PAYMENT_UNKNOWN: charge timed out
     PAYMENT_UNKNOWN --> CONFIRMED: reconcile_payment() paid
     PAYMENT_UNKNOWN --> RELEASED: reconcile_payment() unpaid
-    CONFIRMED --> CHECKED_IN: check_in()
+    CONFIRMED --> CHECKED_IN: check_in() during the stay, room empty
     CHECKED_IN --> CHECKED_OUT: check_out()
     CONFIRMED --> CANCELLING: cancel() with refund
     CONFIRMED --> CANCELLED: cancel() with zero refund

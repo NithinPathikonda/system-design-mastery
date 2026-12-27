@@ -25,9 +25,10 @@
 ## 3. API Contracts & Data Schema
 - `GET /v1/search?city=tokyo&check_in=2026-10-10&check_out=2026-10-13&guests=2&max_price_cents=30000` → `200 {hotels: [{hotel_id, min_total_cents, currency, available_room_types}]}`
 - `POST /v1/quotes` `{hotel_id, room_type_id, check_in, check_out, rooms}` → `201 {quote_id, nightly_cents: [...], total_cents, currency, expires_at}`
-- `POST /v1/reservations` (`Idempotency-Key`) `{quote_id, guest_info, payment_token}` → `201 {reservation_id, status: CONFIRMED|PAYMENT_UNKNOWN}`
+- `POST /v1/reservations` (`Idempotency-Key`) `{quote_id, guest_info, payment_token}` → `201 {reservation_id, status: CONFIRMED}`, `402` declined, or `202 {reservation_id, status: PAYMENT_UNKNOWN}`
 - `PATCH /v1/reservations/{id}` (`Idempotency-Key`) `{new_check_in, new_check_out, new_rooms}` → `200 {reservation_id, price_delta_cents}`
 - `DELETE /v1/reservations/{id}` → `200 {reservation_id, status: CANCELLED, refund_cents}`
+- `quote_id` and `reservation_id` carry the `hotel_id`, so a request goes straight to the right shard.
 
 ```sql
 -- Sharded by hotel_id so all room types, dates, and reservations for one hotel
@@ -38,6 +39,7 @@ room_type_inventory (
     stay_date       DATE NOT NULL,          -- half-open stay [check_in, check_out)
     total_inventory INT NOT NULL,           -- physical rooms of this type
     overbook_limit  INT NOT NULL DEFAULT 0, -- intentional extra rooms allowed (e.g. floor(0.10 * total))
+    out_of_order    INT NOT NULL DEFAULT 0, -- rooms closed for repairs, blocks new bookings only
     total_reserved  INT NOT NULL DEFAULT 0,
     rate_cents      INT NOT NULL,           -- integer minor units, never float
     currency        CHAR(3) NOT NULL,
@@ -55,8 +57,11 @@ reservations (
     check_in        DATE NOT NULL,
     check_out       DATE NOT NULL,
     rooms           INT NOT NULL,
-    total_cents     BIGINT NOT NULL,
+    total_cents     BIGINT NOT NULL,        -- what the hotel is paid, in `currency`
     currency        CHAR(3) NOT NULL,
+    guest_total     BIGINT NOT NULL,        -- what the guest saw and paid, in smallest units
+    guest_currency  CHAR(3) NOT NULL,
+    fx_rate_id      BIGINT,                 -- the exchange rate used, NULL if same currency
     status          TEXT NOT NULL,          -- PENDING_PAYMENT | CONFIRMED | PAYMENT_UNKNOWN | CANCELLED
     created_at      TIMESTAMPTZ NOT NULL,
     UNIQUE (hotel_id, guest_id, idem_key),
@@ -104,7 +109,7 @@ sequenceDiagram
     participant K as Kafka Outbox
     G->>R: POST /reservations (quote_id, idem_key, payment_token)
     R->>R: verify quote signature, expiry, and date range
-    R->>DB: BEGIN, UPDATE room_type_inventory for [check_in, check_out) ORDER BY stay_date
+    R->>DB: BEGIN, lock nights [check_in, check_out) ORDER BY stay_date, add to total_reserved
     alt every night has capacity
         DB-->>R: returned_nights == requested_nights, insert PENDING_PAYMENT + outbox, COMMIT
         R->>PSP: authorize_and_capture(total_cents, psp_idem_key)
@@ -115,7 +120,7 @@ sequenceDiagram
             R-->>G: 201 CONFIRMED
         else payment declines
             PSP-->>R: 402 DECLINED
-            R->>DB: BEGIN, decrement total_reserved for [check_in, check_out), mark CANCELLED, COMMIT
+            R->>DB: BEGIN, mark CANCELLED only if still PENDING_PAYMENT, then decrement total_reserved, COMMIT
             R-->>G: 402 Payment declined
         else payment times out
             PSP--xR: timeout, outcome unknown
@@ -128,7 +133,7 @@ sequenceDiagram
     end
 ```
 
-**Say while drawing:** Tracking fungible counts per `(hotel_id, room_type_id, stay_date)` avoids room-fragmentation problems, and sharding by `hotel_id` keeps every night of a multi-night booking inside one PostgreSQL transaction. Inventory is decremented before calling the PSP so concurrent guests cannot oversell while payment is in flight, and timeouts go to `PAYMENT_UNKNOWN` for reconciliation.
+**Say while drawing:** Tracking fungible counts per `(hotel_id, room_type_id, stay_date)` avoids room-fragmentation problems, and sharding by `hotel_id` keeps every night of a multi-night booking inside one PostgreSQL transaction. Rooms are reserved before calling the PSP so concurrent guests cannot oversell while payment is in flight, and timeouts go to `PAYMENT_UNKNOWN` for reconciliation.
 
 ---
 
@@ -137,7 +142,7 @@ sequenceDiagram
 ### Room-type counts vs. physical room assignment (preventing fragmentation)
 Assigning a specific physical room (e.g., `Room 201`) at booking time creates a bin-packing fragmentation bug: if Room 201 is free Mon–Wed and Room 202 is free Wed–Fri, a guest requesting Mon–Fri gets rejected even though the hotel has a vacant King room every single night.
 - **Fungible inventory per `(hotel_id, room_type_id, stay_date)`**: Reservations only reserve *capacity* in a room type for each occupied night in `[check_in, check_out)` (checkout day is excluded because the room turns over before the next guest checks in).
-- **Controlled overbooking**: Hotels set `overbook_limit` per room type/date (e.g., *10%* of `total_inventory`) based on historical cancellation rates. The database `CHECK (total_reserved <= total_inventory + overbook_limit)` enforces the hotel's chosen ceiling as a hard invariant. Physical room numbers are assigned by the property's front desk at check-in.
+- **Controlled overbooking**: Hotels set `overbook_limit` per room type/date (e.g., *10%* of `total_inventory`) based on historical cancellation rates. The database `CHECK (total_reserved <= total_inventory + overbook_limit)` enforces the hotel's chosen ceiling as a hard invariant. If more guests arrive than there are rooms, the hotel must "walk" someone: pay for a room elsewhere. That cost, set against empty rooms, decides the limit. Physical room numbers are assigned by the property's front desk at check-in.
 
 ### Atomic multi-night reservations & deadlock-free date modifications
 A 5-night booking must reserve all 5 nights or none. Worse, a guest modifying `[Jun 10, Jun 14)` to `[Jun 12, Jun 16)` must release Jun 10–11 and acquire Jun 14–15 atomically without deadlocking against another guest moving in the opposite direction.
@@ -155,7 +160,7 @@ A 5-night booking must reserve all 5 nights or none. Worse, a guest modifying `[
   SET total_reserved = total_reserved + :rooms, version = version + 1
   FROM locked l
   WHERE i.hotel_id = :hid AND i.room_type_id = :rtid AND i.stay_date = l.stay_date
-    AND i.total_reserved + :rooms <= i.total_inventory + i.overbook_limit
+    AND i.total_reserved + :rooms <= i.total_inventory - i.out_of_order + i.overbook_limit
   RETURNING i.stay_date;
   ```
   If the number of returned rows `< (check_out - check_in)` days, `ROLLBACK` and return `409 Conflict`. Locking via `ORDER BY stay_date ASC` guarantees every transaction acquires row locks in the same canonical chronological order, eliminating circular deadlocks.
@@ -172,14 +177,15 @@ Searching "all hotels in Tokyo with a 2-guest room available Oct 10–13 under \
 Hotel prices shift with occupancy, seasonality, and corporate/channel agreements, and guests may browse in USD while the hotel settles in JPY.
 - **Immutable signed rate quotes**: When a guest selects a room, `POST /v1/quotes` reads the nightly `rate_cents` and `currency` from the booking DB, calculates taxes/fees using integer minor units (`cents` / `yen`, never binary floats), and returns a `quote_id` valid for *15 minutes* (persisted or HMAC-signed with the hotel's rate version).
 - **No silent price changes at checkout**: `POST /v1/reservations` verifies the quote has not expired and matches the requested stay; if the hotel changed its price *after* the quote expired, the API returns `409 PRICE_CHANGED` with the fresh quote so the guest explicitly approves the new total before charging.
-- **FX lock**: Store both `hotel_total_minor` (`hotel_currency`) and `display_total_minor` (`guest_currency`, `fx_rate_snapshot_id`) on the reservation so refunds and accounting ledgers reconcile without floating-point drift.
+- **FX lock**: Store both amounts and the rate used (`total_cents`, `guest_total`, `fx_rate_id`) on the reservation so refunds and accounting ledgers reconcile without floating-point drift.
 
 ### Failure modes
 | Failure | Response |
 | :--- | :--- |
 | Guest double-clicks "Book Now" or mobile retries on flaky Wi-Fi | `UNIQUE (hotel_id, guest_id, idem_key)` returns the original reservation and avoids reserving twice or charging twice |
-| Payment gateway times out after rooms are reserved | Reservation enters `PAYMENT_UNKNOWN` with rooms still held; reconciler polls PSP by `psp_idem_key` and either confirms or releases rooms on confirmed decline/not-found |
-| Hotelier reduces `total_inventory` below existing `total_reserved` (e.g., water leak closes 5 rooms) | Allow physical inventory reduction as a separate maintenance override (`out_of_order_rooms`), block all new bookings immediately, and emit an alert to hotel operations to relocate affected guests |
+| Payment gateway times out after rooms are reserved | Reservation enters `PAYMENT_UNKNOWN` with rooms still held; reconciler polls PSP by `psp_idem_key` and confirms, or releases rooms on a confirmed decline. "Not found" may mean the charge is still on its way, so it keeps the rooms and asks again |
+| Reservation server crashes after reserving rooms, before the payment result is saved | The row stays `PENDING_PAYMENT`; the reconciler also checks rows older than *1 minute*, so rooms are never stuck and never freed by a guess |
+| Hotelier reduces `total_inventory` below existing `total_reserved` (e.g., water leak closes 5 rooms) | Record the closed rooms in `out_of_order` (the `CHECK` would reject lowering `total_inventory` below `total_reserved`), which blocks new bookings for those nights, and emit an alert to hotel operations to relocate affected guests |
 | OpenSearch or Redis cache falls behind Kafka outbox | Search may show a just-sold-out hotel for a few seconds; authoritative PostgreSQL `CHECK` constraint still rejects overselling with `409` |
 | External channel manager (OTA sync) sends duplicate or out-of-order updates | Include monotonic `channel_seq` / `updated_at` per `(hotel_id, room_type_id, stay_date)` and ignore stale updates |
 | Booking DB shard primary fails | Synchronous/semi-synchronous standby in another AZ promotes (*< 30 s* failover); other `hotel_id` shards remain unaffected |

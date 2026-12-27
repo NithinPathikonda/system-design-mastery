@@ -623,6 +623,14 @@ def _check_review_fixes() -> None:
     assert wallet.verify_ledger_invariant("USD")
 
 
+def _is_held_here(lock: threading.Lock) -> bool:
+    """For the checks: does this thread hold `lock`? `lock.locked()` is also true for other threads."""
+    if lock.acquire(timeout=1.0):
+        lock.release()
+        return False
+    return True
+
+
 if __name__ == "__main__":
     def rejects(error: type[Exception], action: Callable[[], object]) -> None:
         try:
@@ -642,7 +650,7 @@ if __name__ == "__main__":
             del account_id, amount_minor, currency
             if self._svc_ref:
                 s = self._svc_ref[0]
-                assert not s._idem_lock.locked() and not s._ledger_lock.locked()
+                assert not _is_held_here(s._idem_lock) and not _is_held_here(s._ledger_lock)
             self.last_tx_id = tx_id
             return BankResult(ok=True, bank_tx_id=f"bk-{tx_id}")
 
@@ -657,7 +665,7 @@ if __name__ == "__main__":
             del account_id, currency, bank_ref
             if self._svc_ref:
                 s = self._svc_ref[0]
-                assert not s._idem_lock.locked() and not s._ledger_lock.locked()
+                assert not _is_held_here(s._idem_lock) and not _is_held_here(s._ledger_lock)
             self.last_tx_id = tx_id
             if self.payout_mode == "timeout":
                 raise TimeoutError("bank rail timed out")
@@ -677,7 +685,7 @@ if __name__ == "__main__":
     svc_ref.append(wallet)
 
     def bad_webhook(_r: TransactionReceipt) -> None:
-        assert not wallet._idem_lock.locked() and not wallet._ledger_lock.locked()
+        assert not _is_held_here(wallet._idem_lock) and not _is_held_here(wallet._ledger_lock)
         raise RuntimeError("webhook delivery failed")
 
     wallet.add_listener(bad_webhook)

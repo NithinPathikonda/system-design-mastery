@@ -441,6 +441,14 @@ def _check_review_fixes() -> None:
     assert len(closed) == 2
 
 
+def _is_held_here(lock: threading.Lock) -> bool:
+    """For the checks: does this thread hold `lock`? `lock.locked()` is also true for other threads."""
+    if lock.acquire(timeout=1.0):
+        lock.release()
+        return False
+    return True
+
+
 if __name__ == "__main__":
     def rejects(error: type[Exception], action: Callable[[], object]) -> None:
         try:
@@ -465,30 +473,30 @@ if __name__ == "__main__":
 
     def make_conn() -> FakeConn:
         if pool_ref:
-            assert not pool_ref[0]._lock.locked(), "factory must run outside pool lock"
+            assert not _is_held_here(pool_ref[0]._lock), "factory must run outside pool lock"
         if fail_factory[0]:
             raise TimeoutError("DB handshake timed out")
         return FakeConn(next(cid_seq))
 
     def validate_conn(c: FakeConn) -> bool:
         if pool_ref:
-            assert not pool_ref[0]._lock.locked(), "validator must run outside pool lock"
+            assert not _is_held_here(pool_ref[0]._lock), "validator must run outside pool lock"
         return c.alive
 
     def reset_conn(c: FakeConn) -> None:
         if pool_ref:
-            assert not pool_ref[0]._lock.locked(), "reset_fn must run outside pool lock"
+            assert not _is_held_here(pool_ref[0]._lock), "reset_fn must run outside pool lock"
         c.resets += 1
 
     def close_conn(c: FakeConn) -> None:
         if pool_ref:
-            assert not pool_ref[0]._lock.locked(), "close_fn must run outside pool lock"
+            assert not _is_held_here(pool_ref[0]._lock), "close_fn must run outside pool lock"
         c.closed = True
         closed_conns.append(c)
 
     def broken_metrics(_ev: PoolEvent) -> None:
         if pool_ref:
-            assert not pool_ref[0]._lock.locked(), "metrics hook must run outside pool lock"
+            assert not _is_held_here(pool_ref[0]._lock), "metrics hook must run outside pool lock"
         raise RuntimeError("metrics backend down")
 
     pool = ConnectionPool(

@@ -2,7 +2,7 @@
 **Difficulty**: `SDE-III Bar Raiser`
 
 ## Prompt
-> "Design a global real-time video conferencing platform supporting 2 million concurrent participants across 1:1 calls, 25-person team meetings, and 1,000-participant all-hands calls with sub-200 ms glass-to-glass audio latency."
+> "Design a global real-time video conferencing platform supporting 2 million concurrent participants across 1:1 calls, 25-person team meetings, and 1,000-participant all-hands calls with audio delay under 200 ms from mouth to ear."
 
 ## Try it first (45 min)
 1. Why do real-time video apps split signaling (TCP/WebSocket) from media (UDP/SRTP), and why is UDP preferred over TCP for live audio/video?

@@ -539,6 +539,14 @@ def _check_review_fixes() -> None:
     assert all(f"w{i}" in text for i in range(6))
 
 
+def _is_held_here(lock: threading.Lock) -> bool:
+    """For the checks: does this thread hold `lock`? `lock.locked()` is also true for other threads."""
+    if lock.acquire(timeout=1.0):
+        lock.release()
+        return False
+    return True
+
+
 if __name__ == "__main__":
     def rejects(error: type[Exception], action: Callable[[], object]) -> None:
         try:
@@ -562,7 +570,7 @@ if __name__ == "__main__":
             turns_to_compact: Sequence[Turn],
         ) -> SummaryResponse:
             if self._mgr_ref:
-                assert not self._mgr_ref[0]._registry_lock.locked(), "summarizer must run outside lock"
+                assert not _is_held_here(self._mgr_ref[0]._registry_lock), "summarizer must run outside lock"
             self.calls.append(job_id)
             if self.mode == "slow":
                 self.started.set()

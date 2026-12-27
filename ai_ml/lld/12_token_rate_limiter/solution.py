@@ -456,6 +456,14 @@ def _check_review_fixes() -> None:
     assert limiter.snapshot("t").tpm_available < 1000
 
 
+def _is_held_here(lock: threading.Lock) -> bool:
+    """For the checks: does this thread hold `lock`? `lock.locked()` is also true for other threads."""
+    if lock.acquire(timeout=1.0):
+        lock.release()
+        return False
+    return True
+
+
 if __name__ == "__main__":
     def rejects(error: type[Exception], action: Callable[[], object]) -> None:
         try:
@@ -498,7 +506,7 @@ if __name__ == "__main__":
     calls: list[str] = []
 
     def ok_call(rid: str) -> LLMCallResult:
-        assert not limiter._get_bucket("t1").lock.locked(), "call_fn must run outside lock"
+        assert not _is_held_here(limiter._get_bucket("t1").lock), "call_fn must run outside lock"
         calls.append(rid)
         return LLMCallResult(ok=True, actual_tokens=200, output="hello")
 

@@ -141,6 +141,7 @@ class _InFlight:
     event: threading.Event
     result: CacheResult | None = None
     error: Exception | None = None
+    waiters: int = 0  # callers sharing this answer, not counting the one computing it
 
 
 @dataclass
@@ -412,6 +413,7 @@ class SemanticCache:
                 flight_k = (part, norm, generation)
                 if cacheable and flight_k in self._in_flight:
                     follower_wait = self._in_flight[flight_k]
+                    follower_wait.waiters += 1
                 else:
                     req_id = f"cmp-{next(self._seq)}"
                     if idempotency_key is not None:
@@ -539,6 +541,14 @@ def _check_review_fixes() -> None:
     assert cache.size() == 0
 
 
+def _is_held_here(lock: threading.Lock) -> bool:
+    """For the checks: does this thread hold `lock`? `lock.locked()` is also true for other threads."""
+    if lock.acquire(timeout=1.0):
+        lock.release()
+        return False
+    return True
+
+
 if __name__ == "__main__":
     def rejects(error: type[Exception], action: Callable[[], object]) -> None:
         try:
@@ -557,7 +567,7 @@ if __name__ == "__main__":
 
         def embed(self, text: str) -> tuple[float, ...]:
             if self._cache_ref:
-                assert not self._cache_ref[0]._lock.locked(), "embedder must run outside cache lock"
+                assert not _is_held_here(self._cache_ref[0]._lock), "embedder must run outside cache lock"
             self.calls += 1
             if self.should_timeout:
                 raise TimeoutError("embedder timed out")
@@ -582,7 +592,7 @@ if __name__ == "__main__":
     metric_errors: list[Exception] = []
 
     def bad_metrics(_src: LookupSource) -> None:
-        assert not cache._lock.locked(), "metrics hook must run outside lock"
+        assert not _is_held_here(cache._lock), "metrics hook must run outside lock"
         raise RuntimeError("statsd down")
 
     cache = SemanticCache(
@@ -599,7 +609,7 @@ if __name__ == "__main__":
     llm_calls: list[str] = []
 
     def ok_llm(req_id: str, prompt: str) -> ComputeResponse:
-        assert not cache._lock.locked(), "compute_fn must run outside cache lock"
+        assert not _is_held_here(cache._lock), "compute_fn must run outside cache lock"
         llm_calls.append(req_id)
         return ComputeResponse(ok=True, text=f"Resp:{prompt}")
 
@@ -670,7 +680,7 @@ if __name__ == "__main__":
     def slow_compute(_id: str, p: str) -> ComputeResponse:
         with sf_lock:
             sf_calls[0] += 1
-        gate.wait(timeout=2.0)
+        gate.wait(timeout=10.0)
         return ComputeResponse(ok=True, text=f"Coalesced:{p}")
 
     results: list[CacheResult] = []
@@ -679,15 +689,17 @@ if __name__ == "__main__":
 
     def caller() -> None:
         barrier.wait()
-        res = cache.get_or_compute("t3", "gpt-x", "hot question", slow_compute, wait_timeout_s=2.0)
+        res = cache.get_or_compute("t3", "gpt-x", "hot question", slow_compute, wait_timeout_s=10.0)
         with r_lock:
             results.append(res)
 
     threads = [threading.Thread(target=caller) for _ in range(10)]
     for t in threads:
         t.start()
-    while sf_calls[0] == 0:
-        time.sleep(0.002)
+    # A caller that arrives after the answer is cached gets a normal cache hit, so wait for all 9 first.
+    deadline = time.monotonic() + 5.0
+    while sum(f.waiters for f in list(cache._in_flight.values())) < 9 and time.monotonic() < deadline:
+        time.sleep(0.001)
     # An impatient follower timing out must NOT break the leader or the other 9 followers
     rejects(
         CacheWaitTimeoutError,

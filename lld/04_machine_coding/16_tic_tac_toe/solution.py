@@ -437,6 +437,14 @@ class TicTacToeGame:
 # ---------------------------------------------------------------------------
 
 
+def _is_held_here(lock: threading.Lock) -> bool:
+    """For the checks: does this thread hold `lock`? `lock.locked()` is also true for other threads."""
+    if lock.acquire(timeout=1.0):
+        lock.release()
+        return False
+    return True
+
+
 if __name__ == "__main__":
     def rejects(error: type[Exception], action: Callable[[], object]) -> None:
         try:
@@ -455,11 +463,11 @@ if __name__ == "__main__":
     game = TicTacToeGame([p1, p2], size=3, on_listener_error=lambda _l, e: listener_errors.append(e))
 
     def broken_listener(_res: MoveResult) -> None:
-        assert not game._lock.locked(), "listener must never run while holding game lock"
+        assert not _is_held_here(game._lock), "listener must never run while holding game lock"
         raise RuntimeError("metrics sink unavailable")
 
     def healthy_listener(res: MoveResult) -> None:
-        assert not game._lock.locked(), "listener must never run while holding game lock"
+        assert not _is_held_here(game._lock), "listener must never run while holding game lock"
         events.append(res)
 
     game.add_listener(broken_listener)
@@ -529,12 +537,12 @@ if __name__ == "__main__":
     class FailingBot:
         def choose_move(self, snapshot: BoardSnapshot, symbol: str) -> tuple[int, int]:
             del snapshot, symbol
-            assert not g_bot._lock.locked(), "bot strategy must run outside lock"
+            assert not _is_held_here(g_bot._lock), "bot strategy must run outside lock"
             raise TimeoutError("bot timed out thinking")
 
     class CheckingBot(FirstEmptyBot):
         def choose_move(self, snapshot: BoardSnapshot, symbol: str) -> tuple[int, int]:
-            assert not g_bot._lock.locked(), "bot strategy must run outside lock"
+            assert not _is_held_here(g_bot._lock), "bot strategy must run outside lock"
             return super().choose_move(snapshot, symbol)
 
     rejects(TimeoutError, lambda: g_bot.play_bot_turn("alice", FailingBot()))

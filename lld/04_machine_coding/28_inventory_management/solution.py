@@ -294,6 +294,7 @@ class InventoryService:
 
         fp: tuple[object, ...] = ("restock", warehouse_id, sku, quantity, reorder_threshold)
         with self._lock:
+            self._expire_all_due_locked()
             if idempotency_key is not None and idempotency_key in self._idem:
                 prev_fp, prev_res = self._idem[idempotency_key]
                 if prev_fp != fp:
@@ -420,10 +421,12 @@ class InventoryService:
                 }
 
             # Caller-supplied WarehouseAllocationStrategy runs strictly outside self._lock
-            plan = self._allocator.plan(requested, avail_snapshot)
-            if plan is None:
+            # It gets copies, so it cannot change the order or the stock numbers we check against.
+            answer = self._allocator.plan(dict(requested), {w: dict(s) for w, s in avail_snapshot.items()})
+            if answer is None:
                 raise InsufficientStockError(f"insufficient stock for order '{order_id}'")
-            self._validate_plan(requested, plan)
+            plan = tuple(answer)
+            self._validate_plan(requested, plan, avail_snapshot)
 
             with self._lock:
                 self._expire_all_due_locked()
@@ -511,12 +514,20 @@ class InventoryService:
     # -- Internal helpers --
 
     @staticmethod
-    def _validate_plan(requested: Mapping[str, int], plan: tuple[AllocationLine, ...]) -> None:
+    def _validate_plan(
+        requested: Mapping[str, int],
+        plan: tuple[AllocationLine, ...],
+        available: Mapping[str, Mapping[str, int]],
+    ) -> None:
         totals: dict[str, int] = {}
         seen_pairs: set[tuple[str, str]] = set()
         for line in plan:
-            if line.quantity <= 0 or (line.warehouse_id, line.sku) in seen_pairs:
+            _require_pos_int("allocation quantity", line.quantity)
+            if (line.warehouse_id, line.sku) in seen_pairs:
                 raise InvalidInputError(f"invalid allocation line {line}")
+            # Without this check, a plan that can never work would make reserve() retry forever.
+            if line.quantity > available.get(line.warehouse_id, {}).get(line.sku, 0):
+                raise InvalidInputError(f"plan uses stock it was not offered: {line}")
             seen_pairs.add((line.warehouse_id, line.sku))
             totals[line.sku] = totals.get(line.sku, 0) + line.quantity
         if totals != dict(requested):
@@ -698,6 +709,31 @@ if __name__ == "__main__":
     assert race_inv.stock_level("w2", "gpu").on_hand == 0
     assert race_inv.stock_level("w1", "gpu").reserved == 0
     assert race_inv.stock_level("w2", "gpu").reserved == 0
+
+    print("=== 3. A broken allocation strategy is rejected instead of retried forever ===")
+
+    class BadStrategy:
+        def __init__(self, line: AllocationLine) -> None:
+            self.line = line
+
+        def plan(
+            self,
+            requested: Mapping[str, int],
+            available_by_warehouse: Mapping[str, Mapping[str, int]],
+        ) -> tuple[AllocationLine, ...]:
+            requested["gpu"] = self.line.quantity  # type: ignore[index]  # must not change the order
+            return (self.line,)
+
+    for bad_line in (
+        AllocationLine("nowhere", "gpu", 2),
+        AllocationLine("w1", "gpu", 1),
+        AllocationLine("w1", "gpu", 99),
+    ):
+        bad_inv = InventoryService(BadStrategy(bad_line))
+        bad_inv.add_warehouse("w1")
+        bad_inv.restock("w1", "gpu", 5)
+        rejects(InvalidInputError, lambda: bad_inv.reserve("o", {"gpu": 2}))
+        assert bad_inv.stock_level("w1", "gpu").reserved == 0
 
     rejects(InvalidInputError, lambda: inv.restock("wh-east", "phone", True))  # type: ignore[arg-type]
     rejects(InvalidInputError, lambda: InventoryService(default_ttl_s=float("nan")))

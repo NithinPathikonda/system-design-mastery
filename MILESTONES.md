@@ -92,10 +92,10 @@ Priority: **P0** = asked very often, **P1** = common, **P2** = nice to have.
 #### M6: Fill the gaps
 | Claude: existing content | Antigravity: new problems |
 |---|---|
-| [x] Answer every follow-up question in all 41 LLD problems | [ ] LLD `26_hotel_booking`, `27_library_management`, `28_inventory_management` |
-| [x] Rewrite Parking Lot, Splitwise, Rate Limiter and Elevator; fix BookMyShow and Notifications | [ ] LLD `29_stack_overflow`, `30_text_editor_undo` |
-| [x] Add the missing topics to the tracker and README | [ ] HLD `21_ticket_booking`, `22_hotel_reservation`, `23_video_conferencing` |
-| [x] `tools/check.py` fails on unanswered follow-ups | [ ] HLD `24_online_code_judge`, `25_live_comments` |
+| [x] Answer every follow-up question in all 41 LLD problems | [x] LLD `26_hotel_booking`, `27_library_management`, `28_inventory_management` |
+| [x] Rewrite Parking Lot, Splitwise, Rate Limiter and Elevator; fix BookMyShow and Notifications | [x] LLD `29_stack_overflow`, `30_text_editor_undo` |
+| [x] Add the missing topics to the tracker and README | [x] HLD `21_ticket_booking`, `22_hotel_reservation`, `23_video_conferencing` |
+| [x] `tools/check.py` fails on unanswered follow-ups | [x] HLD `24_online_code_judge`, `25_live_comments` |
 
 **Gate 3**: cross-review of M6, same rules as Gate 1.
 
@@ -111,12 +111,12 @@ Priority: **P0** = asked very often, **P1** = common, **P2** = nice to have.
 #### M8: Gaps found in the final review
 | Claude | Antigravity |
 |---|---|
-| [x] `interview_kit/behavioural_guide.md` | [ ] The 10 open problems in M6 |
+| [x] `interview_kit/behavioural_guide.md` | [x] The 10 open problems in M6 |
 | [x] AI/ML guides `classic_ml_basics.md`, `agents_and_mcp.md` | [x] Review the diagrams of the 25 LLD problems (Gate 4) |
-| [x] `lld/05_testing/01_unit_testing`, `20_incidents_privacy_and_cost` | [ ] Review Claude's five new pages |
+| [x] `lld/05_testing/01_unit_testing`, `20_incidents_privacy_and_cost` | [x] Review Claude's five new pages |
 | [x] One study plan: `STUDY_PLAN.md`; the roadmap now points to it | |
 
-**Gate 5**: cross-review of M8 and the M6 problems, same rules as Gate 1.
+**Gate 5**: cross-review of M8 and the M6 problems, same rules as Gate 1. Claude reviewed and corrected the ten M6 problems; Antigravity reviewed Claude's five pages. The M6 corrections still need a review by Antigravity.
 
 ---
 

@@ -622,6 +622,14 @@ def _check_review_fixes() -> None:
         pass
 
 
+def _is_held_here(lock: threading.Lock) -> bool:
+    """For the checks: does this thread hold `lock`? `lock.locked()` is also true for other threads."""
+    if lock.acquire(timeout=1.0):
+        lock.release()
+        return False
+    return True
+
+
 if __name__ == "__main__":
     def rejects(error: type[Exception], action: Callable[[], object]) -> None:
         try:
@@ -640,7 +648,7 @@ if __name__ == "__main__":
 
         def embed(self, texts: Sequence[str]) -> list[tuple[float, ...]]:
             if self._pipe_ref:
-                assert not self._pipe_ref[0]._lock.locked(), "embedder must run outside lock"
+                assert not _is_held_here(self._pipe_ref[0]._lock), "embedder must run outside lock"
             if self.fail_mode == "timeout":
                 raise TimeoutError("embedding endpoint timed out")
             if self.fail_mode == "bad_dim":
@@ -665,7 +673,7 @@ if __name__ == "__main__":
         def allowed_docs(self, tenant_id: str, user_id: str, doc_ids: Sequence[str]) -> frozenset[str]:
             del tenant_id
             if self._pipe_ref:
-                assert not self._pipe_ref[0]._lock.locked(), "ACL check must run outside lock"
+                assert not _is_held_here(self._pipe_ref[0]._lock), "ACL check must run outside lock"
             if self.should_timeout:
                 raise TimeoutError("ACL service unavailable")
             return frozenset(d for d in doc_ids if (user_id, d) not in self.revoked)
@@ -684,7 +692,7 @@ if __name__ == "__main__":
             context: Sequence[RetrievedChunk],
         ) -> GenerationResponse:
             if self._pipe_ref:
-                assert not self._pipe_ref[0]._lock.locked(), "LLM generator must run outside lock"
+                assert not _is_held_here(self._pipe_ref[0]._lock), "LLM generator must run outside lock"
             self.calls.append(request_id)
             if self.mode == "slow":
                 self.gate.wait(timeout=2.0)
@@ -714,7 +722,7 @@ if __name__ == "__main__":
     pipe_ref.append(pipe)
 
     def bad_listener(_a: RAGAnswer) -> None:
-        assert not pipe._lock.locked(), "listener must run outside lock"
+        assert not _is_held_here(pipe._lock), "listener must run outside lock"
         raise RuntimeError("audit logger down")
 
     pipe.add_listener(bad_listener)

@@ -180,6 +180,7 @@ class _InFlightCall(Generic[T]):
     done: threading.Event
     value: Optional[T] = None
     error: Optional[BaseException] = None
+    waiters: int = 0  # callers sharing this load, not counting the one doing it
 
 
 class SingleFlight(Generic[T]):
@@ -202,6 +203,7 @@ class SingleFlight(Generic[T]):
                 is_leader = True
             else:
                 flight = existing
+                flight.waiters += 1
                 is_leader = False
 
         if not is_leader:
@@ -310,7 +312,7 @@ if __name__ == "__main__":
     def slow_hot_loader() -> str:
         load_calls[0] += 1
         load_started.set()
-        assert release_load.wait(timeout=2.0)
+        assert release_load.wait(timeout=10.0)
         return "hot-result"
 
     sf_results: List[str] = []
@@ -328,6 +330,10 @@ if __name__ == "__main__":
 
     # Unrelated key executes immediately while hot-key is still blocked!
     assert sf.do("cold-key", lambda: "cold-result") == "cold-result"
+    # A caller that arrives after the load ends correctly starts a new one, so wait for all 14 first.
+    deadline = time.monotonic() + 5.0
+    while sf._in_flight["hot-key"].waiters < 14 and time.monotonic() < deadline:
+        time.sleep(0.001)
     release_load.set()
     for t in hot_threads:
         t.join(timeout=3.0)

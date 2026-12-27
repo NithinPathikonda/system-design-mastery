@@ -34,7 +34,7 @@
 3. Self-voting raises `SelfVoteError`; non-author trying to accept an answer or close a question raises `PermissionDeniedError`.
 4. Switching accepted answer from A to B un-accepts A, reverses A's `+15` reputation, and awards `+15` to B without double-awarding the acceptor's `+2`.
 5. Posting an answer to a closed question raises `QuestionClosedError`.
-6. Empty title/body, >5 tags, duplicate user IDs, and broken listeners are rejected or isolated cleanly.
+6. An unknown vote value, empty title/body, >5 tags, tags given as one string, duplicate user IDs, and broken listeners are rejected or isolated cleanly.
 
 ---
 
@@ -44,7 +44,7 @@
 2. **How does the unified `_PostRecord` map make voting work for both questions and answers without duplicate code?**
    Both `_QuestionRecord` and `_AnswerRecord` inherit `_PostRecord` (`votes`, `score`, `comments`, `author_id`, `kind`) and are indexed in `self._posts` by unique ID (`q-N` or `a-N`). `vote()`, `unvote()`, and `add_comment()` look up `self._posts[post_id]` once and pass `post.kind` to `ReputationPolicy` for post-type-specific deltas.
 3. **Why does search intersect `_tag_index` and `_word_index` sets instead of scanning every question?**
-   Set intersection over inverted indexes narrows the candidate set to questions matching every query term and tag in time proportional to the smallest posting list, avoiding O(total_questions × body_length) scans as the corpus grows.
+   Set intersection over inverted indexes narrows the candidate set to questions matching every query term and tag by starting from the smallest posting list, avoiding O(total_questions × body_length) scans as the corpus grows.
 4. **How would you handle hot-question vote contention and search indexing at Stack Overflow scale?**
    Store votes in a relational table with `PRIMARY KEY (post_id, user_id)` so the database enforces one vote per user, buffer or batch `posts.score` counter updates asynchronously via Kafka/Redis to avoid row-lock contention on viral posts, and index question text/tags asynchronously into Elasticsearch/OpenSearch with BM25 ranking.
 
@@ -134,8 +134,9 @@ flowchart TD
     B -->|no| C{"same VoteType already recorded?"}
     C -->|yes| R["return current score unchanged"]
     C -->|no| D{"previous opposite vote exists?"}
-    D -->|yes| E["reverse previous score and reputation deltas"]
-    D -->|no| F["store vote, update score and author/voter raw_reputation"]
+    D -->|yes| E["changes = new deltas minus old deltas"]
+    D -->|no| H["changes = new deltas"]
+    H --> F["store vote, apply changes to score and author/voter raw_reputation"]
     E --> F
     F --> G["unlock, notify listeners, return new score"]
 ```

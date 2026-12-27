@@ -13,9 +13,10 @@ Highlights:
 
 from __future__ import annotations
 
+from bisect import bisect_right
 from collections import deque
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import Enum, auto
 import math
 import threading
@@ -68,7 +69,8 @@ class PieceTable:
         if not isinstance(initial_text, str):
             raise InvalidInputError("initial_text must be a str")
         self._original = initial_text
-        self._add_parts: list[str] = []
+        self._add_parts: list[str] = []  # only ever appended to
+        self._add_starts: list[int] = []  # offset where each part begins
         self._add_len = 0
         self._pieces: list[Piece] = (
             [Piece(BufferKind.ORIGINAL, 0, len(initial_text))] if initial_text else []
@@ -79,18 +81,32 @@ class PieceTable:
         return self._length
 
     def text(self) -> str:
-        add_buf = "".join(self._add_parts)
+        return self.text_of(tuple(self._pieces))
+
+    def pieces(self) -> tuple[Piece, ...]:
+        return tuple(self._pieces)
+
+    def text_of(self, pieces: tuple[Piece, ...]) -> str:
+        """Text of an old or current piece list. Buffers never change, so old lists stay valid."""
+        return "".join(self._read(p, 0, p.length) for p in pieces)
+
+    def _read(self, piece: Piece, lo: int, hi: int) -> str:
+        start, end = piece.start + lo, piece.start + hi
+        if piece.source is BufferKind.ORIGINAL:
+            return self._original[start:end]
         out: list[str] = []
-        for p in self._pieces:
-            buf = self._original if p.source is BufferKind.ORIGINAL else add_buf
-            out.append(buf[p.start : p.start + p.length])
+        idx = bisect_right(self._add_starts, start) - 1
+        while start < end:
+            part = self._add_parts[idx][start - self._add_starts[idx] : end - self._add_starts[idx]]
+            out.append(part)
+            start += len(part)
+            idx += 1
         return "".join(out)
 
     def substring(self, start: int, end: int) -> str:
         self._check_range(start, end)
         if start == end:
             return ""
-        add_buf = "".join(self._add_parts)
         out: list[str] = []
         offset = 0
         for p in self._pieces:
@@ -102,8 +118,7 @@ class PieceTable:
                 break
             lo = max(start, offset) - offset
             hi = min(end, p_end) - offset
-            buf = self._original if p.source is BufferKind.ORIGINAL else add_buf
-            out.append(buf[p.start + lo : p.start + hi])
+            out.append(self._read(p, lo, hi))
             offset = p_end
         return "".join(out)
 
@@ -117,6 +132,7 @@ class PieceTable:
 
         add_start = self._add_len
         self._add_parts.append(text)
+        self._add_starts.append(add_start)
         self._add_len += len(text)
         new_piece = Piece(BufferKind.ADD, add_start, len(text))
 
@@ -211,6 +227,7 @@ class InsertCommand:
     cursor_before: int
     cursor_after: int
     timestamp: float = 0.0
+    typed: bool = False  # built from single key presses, so the next key may join it
 
     def apply(self, doc: PieceTable) -> None:
         doc.insert(self.pos, self.text)
@@ -250,11 +267,18 @@ class CompositeCommand:
 
 @dataclass(frozen=True)
 class EditorSnapshot:
-    text: str
+    """Cheap to create: it remembers the pieces and builds the full text only when asked."""
+
+    pieces: tuple[Piece, ...]
     cursor: int
     version: int
     can_undo: bool
     can_redo: bool
+    doc: PieceTable = field(repr=False, compare=False)
+
+    @property
+    def text(self) -> str:
+        return self.doc.text_of(self.pieces)
 
 
 ChangeListener = Callable[[EditorSnapshot], None]
@@ -321,7 +345,8 @@ class TextEditor:
             before = self._cursor
             after = before + len(text)
             now = self._clock()
-            cmd = InsertCommand(before, text, before, after, now)
+            typed = len(text) == 1 and not text.isspace()
+            cmd = InsertCommand(before, text, before, after, now, typed)
             cmd.apply(self._doc)
             self._cursor = after
             self._record_command_locked(cmd)
@@ -372,32 +397,39 @@ class TextEditor:
     @contextmanager
     def group(self) -> Iterator[None]:
         """Group multiple edits into one atomic undo/redo command; rolls back on exception."""
+        committed: list[tuple[EditorSnapshot, list[ChangeListener]]] = []
         with self._lock:
-            self._group_stack.append((self._cursor, []))
-            committed_snap: EditorSnapshot | None = None
-            listeners: list[ChangeListener] = []
-            try:
+            with self._group_locked(committed):
                 yield
-            except Exception:
-                cursor_before, sub_cmds = self._group_stack.pop()
-                for cmd in reversed(sub_cmds):
-                    cmd.revert(self._doc)
-                self._cursor = cursor_before
-                raise
-            else:
-                cursor_before, sub_cmds = self._group_stack.pop()
-                if sub_cmds:
-                    composite = CompositeCommand(tuple(sub_cmds), cursor_before, self._cursor)
-                    if self._group_stack:
-                        self._group_stack[-1][1].append(composite)
-                    else:
-                        self._undo_stack.append(composite)
-                        self._redo_stack.clear()
-                        self._version += 1
-                        committed_snap = self._snapshot_locked()
-                        listeners = list(self._listeners)
-        if committed_snap is not None:
-            self._notify(committed_snap, listeners)
+        for snap, listeners in committed:
+            self._notify(snap, listeners)
+
+    @contextmanager
+    def _group_locked(
+        self,
+        committed: list[tuple[EditorSnapshot, list[ChangeListener]]],
+    ) -> Iterator[None]:
+        """Caller holds the lock, and notifies about `committed` after releasing it."""
+        self._group_stack.append((self._cursor, []))
+        try:
+            yield
+        except BaseException:  # also Ctrl+C: a half-done group must never stay open
+            cursor_before, sub_cmds = self._group_stack.pop()
+            for cmd in reversed(sub_cmds):
+                cmd.revert(self._doc)
+            self._cursor = cursor_before
+            raise
+        else:
+            cursor_before, sub_cmds = self._group_stack.pop()
+            if sub_cmds:
+                composite = CompositeCommand(tuple(sub_cmds), cursor_before, self._cursor)
+                if self._group_stack:
+                    self._group_stack[-1][1].append(composite)
+                else:
+                    self._undo_stack.append(composite)
+                    self._redo_stack.clear()
+                    self._version += 1
+                    committed.append((self._snapshot_locked(), list(self._listeners)))
 
     def replace_all(self, target: str, replacement: str) -> int:
         """Replace every non-overlapping occurrence of `target` as one atomic undoable group."""
@@ -406,7 +438,7 @@ class TextEditor:
         if not isinstance(replacement, str):
             raise InvalidInputError("replacement must be a str")
 
-        count = 0
+        committed: list[tuple[EditorSnapshot, list[ChangeListener]]] = []
         with self._lock:
             text = self._doc.text()
             starts: list[int] = []
@@ -419,15 +451,16 @@ class TextEditor:
                 idx = found + len(target)
             if not starts:
                 return 0
-            with self.group():
+            with self._group_locked(committed):
                 # Apply from right to left so earlier offsets remain valid
                 for pos in reversed(starts):
                     self.move_cursor(pos)
                     self.delete_right(len(target))
                     if replacement:
                         self.insert_text(replacement)
-                    count += 1
-        return count
+        for snap, listeners in committed:
+            self._notify(snap, listeners)
+        return len(starts)
 
     def undo(self) -> EditorSnapshot:
         with self._lock:
@@ -470,15 +503,14 @@ class TextEditor:
         if (
             self._coalesce_window_s > 0
             and isinstance(cmd, InsertCommand)
-            and len(cmd.text) == 1
-            and not cmd.text.isspace()
+            and cmd.typed
             and self._undo_stack
             and isinstance(self._undo_stack[-1], InsertCommand)
         ):
             prev = self._undo_stack[-1]
             if (
                 prev.pos + len(prev.text) == cmd.pos
-                and not prev.text[-1].isspace()
+                and prev.typed
                 and (cmd.timestamp - prev.timestamp) <= self._coalesce_window_s
             ):
                 merged = InsertCommand(
@@ -487,6 +519,7 @@ class TextEditor:
                     cursor_before=prev.cursor_before,
                     cursor_after=cmd.cursor_after,
                     timestamp=cmd.timestamp,
+                    typed=True,
                 )
                 self._undo_stack[-1] = merged
                 self._redo_stack.clear()
@@ -498,11 +531,12 @@ class TextEditor:
 
     def _snapshot_locked(self) -> EditorSnapshot:
         return EditorSnapshot(
-            text=self._doc.text(),
+            pieces=self._doc.pieces(),
             cursor=self._cursor,
             version=self._version,
             can_undo=bool(self._undo_stack),
             can_redo=bool(self._redo_stack),
+            doc=self._doc,
         )
 
     def _notify(self, snap: EditorSnapshot, listeners: list[ChangeListener]) -> None:
@@ -524,6 +558,7 @@ class TextEditor:
 
 if __name__ == "__main__":
     from concurrent.futures import ThreadPoolExecutor
+    import random
 
     def rejects(error: type[Exception], action: Callable[[], object]) -> None:
         try:
@@ -586,6 +621,60 @@ if __name__ == "__main__":
     except ValueError:
         pass
     assert ed3.snapshot().text == "qux bar qux baz qux"
+
+    # Ctrl+C inside a group also rolls back, and the editor stays usable
+    try:
+        with ed3.group():
+            ed3.insert_text("half")
+            raise KeyboardInterrupt
+    except KeyboardInterrupt:
+        pass
+    assert ed3.snapshot().text == "qux bar qux baz qux"
+    assert ed3.undo().text == "foo bar foo baz foo"
+
+    # Listeners run after the lock is released, also for replace_all: another thread can use the editor
+    lock_free: list[bool] = []
+
+    def probe(_snap: EditorSnapshot) -> None:
+        reader = threading.Thread(target=ed3.snapshot, daemon=True)
+        reader.start()
+        reader.join(2)
+        lock_free.append(not reader.is_alive())
+
+    ed3.add_listener(probe)
+    before_replace = ed3.snapshot()
+    assert ed3.replace_all("foo", "x") == 3 and lock_free == [True]
+    assert before_replace.text == "foo bar foo baz foo", "an old snapshot must not change"
+
+    # A paste is its own undo step, even when typing follows at once
+    ed5 = TextEditor("", coalesce_window_s=1.0, clock=lambda: 0.0)
+    ed5.insert_text("pasted")
+    ed5.insert_text("x")
+    assert ed5.undo().text == "pasted"
+    ed5.insert_text("k")
+    ed5.insert_text("more")
+    assert ed5.undo().text == "pastedk"
+
+    # Random edits against a plain string, then undo everything and redo everything
+    rng = random.Random(7)
+    ed6, plain = TextEditor("start", max_history=1_000), "start"
+    for _ in range(400):
+        pos = ed6.move_cursor(rng.randint(0, len(plain)))
+        if rng.random() < 0.6:
+            piece = "".join(rng.choices("abc ", k=rng.randint(1, 4)))
+            ed6.insert_text(piece)
+            plain = plain[:pos] + piece + plain[pos:]
+        else:
+            count = rng.randint(1, 5)
+            ed6.delete_right(count)
+            plain = plain[:pos] + plain[pos + count :]
+        assert ed6.snapshot().text == plain
+    while ed6.snapshot().can_undo:
+        ed6.undo()
+    assert ed6.snapshot().text == "start"
+    while ed6.snapshot().can_redo:
+        ed6.redo()
+    assert ed6.snapshot().text == plain
 
     print("=== 4. Bounded undo history and concurrent edits ===")
     ed4 = TextEditor("", max_history=3)

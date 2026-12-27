@@ -579,6 +579,14 @@ def _check_review_fixes() -> None:
         pass
 
 
+def _is_held_here(lock: threading.Lock) -> bool:
+    """For the checks: does this thread hold `lock`? `lock.locked()` is also true for other threads."""
+    if lock.acquire(timeout=1.0):
+        lock.release()
+        return False
+    return True
+
+
 if __name__ == "__main__":
     def rejects(error: type[Exception], action: Callable[[], object]) -> None:
         try:
@@ -594,11 +602,11 @@ if __name__ == "__main__":
     scheduler.add_room(Room("r-big", "Boardroom", capacity=10, amenities=frozenset({"tv", "whiteboard"})))
 
     def broken_email(_ev: NotificationEvent) -> None:
-        assert not scheduler._lock.locked(), "notification channel must run outside lock"
+        assert not _is_held_here(scheduler._lock), "notification channel must run outside lock"
         raise TimeoutError("SMTP server timed out")
 
     def slack_channel(ev: NotificationEvent) -> None:
-        assert not scheduler._lock.locked(), "notification channel must run outside lock"
+        assert not _is_held_here(scheduler._lock), "notification channel must run outside lock"
         sent_events.append(ev)
 
     scheduler.add_notification_channel(broken_email)
@@ -664,13 +672,13 @@ if __name__ == "__main__":
     print("=== 6. Custom RoomSelectionStrategy runs outside lock; strategy error leaves state intact ===")
     class CheckingStrategy(SmallestFitRoomStrategy):
         def select(self, candidates: Sequence[Room], attendee_count: int) -> Room:
-            assert not s_custom._lock.locked(), "RoomSelectionStrategy must run outside lock"
+            assert not _is_held_here(s_custom._lock), "RoomSelectionStrategy must run outside lock"
             return super().select(candidates, attendee_count)
 
     class FailingStrategy:
         def select(self, candidates: Sequence[Room], attendee_count: int) -> Room:
             del candidates, attendee_count
-            assert not s_fail._lock.locked(), "RoomSelectionStrategy must run outside lock"
+            assert not _is_held_here(s_fail._lock), "RoomSelectionStrategy must run outside lock"
             raise TimeoutError("scoring service timed out")
 
     s_fail = MeetingScheduler(strategy=FailingStrategy())

@@ -604,6 +604,14 @@ def _check_review_fixes() -> None:
     assert scheduler.verify_kv_invariant()
 
 
+def _is_held_here(lock: threading.Lock) -> bool:
+    """For the checks: does this thread hold `lock`? `lock.locked()` is also true for other threads."""
+    if lock.acquire(timeout=1.0):
+        lock.release()
+        return False
+    return True
+
+
 if __name__ == "__main__":
     def rejects(error: type[Exception], action: Callable[[], object]) -> None:
         try:
@@ -623,7 +631,7 @@ if __name__ == "__main__":
         def run_step(self, step_id: str, batch: Sequence[ScheduledItem]) -> StepResponse:
             del step_id
             if self._sched_ref:
-                assert not self._sched_ref[0]._lock.locked(), "GPU executor must run outside lock"
+                assert not _is_held_here(self._sched_ref[0]._lock), "GPU executor must run outside lock"
             if self.mode == "slow":
                 self.started.set()
                 self.release.wait(timeout=2.0)
@@ -654,7 +662,7 @@ if __name__ == "__main__":
     sched_ref.append(sched)
 
     def broken_listener(_s: SequenceSnapshot) -> None:
-        assert not sched._lock.locked(), "listener must run outside lock"
+        assert not _is_held_here(sched._lock), "listener must run outside lock"
         raise RuntimeError("telemetry down")
 
     sched.add_completion_listener(broken_listener)

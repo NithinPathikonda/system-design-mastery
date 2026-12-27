@@ -13,7 +13,7 @@
 ---
 
 ## 2. Non-Functional Requirements (NFR) & SDE-III Bar
-- **No full-document copy on edit**: `PieceTable` appends inserted text to an add buffer and splices lightweight `Piece` descriptors instead of reallocating the entire string.
+- **No full-document copy on edit**: `PieceTable` appends inserted text to an add buffer and splices lightweight `Piece` descriptors instead of reallocating the entire string. `EditorSnapshot` keeps only the piece list and builds the full text when `text` is read.
 - **Atomic grouped rollback**: an exception raised halfway through `with editor.group():` reverts every already-applied sub-command in reverse order and restores `cursor_before`, leaving undo/redo stacks untouched.
 - **Lock discipline**: `TextEditor` uses `threading.RLock` for re-entrant grouped edits and notifies `ChangeListener`s strictly outside the lock with full error isolation.
 - **Strict validation**: rejects out-of-bounds cursor moves, `bool` integers, negative counts, and `NaN` coalescing windows.
@@ -31,8 +31,8 @@
 ## 4. Edge Cases to Cover
 1. Mid-piece inserts split one `Piece` into three (`left`, `new`, `right`); deletes spanning multiple pieces trim boundaries cleanly.
 2. Any new edit after `undo()` clears the redo stack so branching futures cannot corrupt offsets.
-3. Typing `"cat"` within `coalesce_window_s` undoes as one command; a pause longer than `coalesce_window_s` or whitespace starts a new command.
-4. Raising an exception inside `with editor.group():` reverts every sub-edit already made inside that group and restores the prior cursor.
+3. Typing `"cat"` within `coalesce_window_s` undoes as one command; a pause longer than `coalesce_window_s` or whitespace starts a new command. A paste never merges with typing.
+4. Raising an exception (even Ctrl+C) inside `with editor.group():` reverts every sub-edit already made inside that group and restores the prior cursor.
 5. Exceeding `max_history` drops the oldest undo command via `deque(maxlen=max_history)`.
 6. Calling `undo()` or `redo()` inside an open group raises `GroupStateError`; calling them on empty history raises `HistoryEmptyError`.
 
@@ -46,7 +46,7 @@
 3. **How do you make undo/redo work in a multi-user collaborative editor (Google Docs)?**
    A single shared undo stack breaks because User A hitting Ctrl+Z would undo User B's typing. Collaborative editors keep a **per-user local undo stack** and transform each popped inverse operation through all concurrent remote operations (via OT or CRDT tombstones/unique character IDs) so User A undoes only their own change at its shifted position.
 4. **Why does `TextEditor` use `RLock` instead of a plain `Lock`?**
-   `replace_all()` acquires `self._lock` and calls `with self.group():`, `move_cursor()`, `delete_right()`, and `insert_text()`, which all acquire `self._lock` as well. `RLock` allows the same thread to compose atomic higher-level operations safely while blocking other threads until the entire group finishes and releases the lock before notifying listeners.
+   `replace_all()` acquires `self._lock`, opens a group, and calls `move_cursor()`, `delete_right()`, and `insert_text()`, which all acquire `self._lock` as well. `RLock` allows the same thread to compose atomic higher-level operations safely while blocking other threads until the entire group finishes. **One trap**: leaving an inner `with self._lock:` does not free an `RLock` that an outer call still holds. So `replace_all()` collects the event and notifies listeners only after its own lock block ends.
 
 ---
 
@@ -82,6 +82,8 @@ classDiagram
         +substring(start, end) str
         +insert(pos, text)
         +delete(pos, count) str
+        +pieces() tuple
+        +text_of(pieces) str
     }
     class Piece {
         +BufferKind source
@@ -113,6 +115,7 @@ classDiagram
         +revert(doc)
     }
     class EditorSnapshot {
+        +tuple pieces
         +str text
         +int cursor
         +int version

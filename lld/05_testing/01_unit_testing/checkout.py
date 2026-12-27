@@ -38,6 +38,11 @@ class PaymentTimeoutError(Exception):
     """No answer. Money may or may not have moved."""
 
 
+def _is_count(value: object, minimum: int) -> bool:
+    """A whole number. bool is a kind of int in Python, and nan passes every `<` check, so test the type."""
+    return isinstance(value, int) and not isinstance(value, bool) and value >= minimum
+
+
 class OrderStatus(Enum):
     PENDING = "PENDING"
     PAID = "PAID"
@@ -65,14 +70,14 @@ class Order:
     def __post_init__(self) -> None:
         if not self.order_id or not self.sku:
             raise InvalidOrderError("order_id and sku are required")
-        if self.quantity <= 0 or self.cents <= 0:
-            raise InvalidOrderError("quantity and cents must be positive")
+        if not _is_count(self.quantity, 1) or not _is_count(self.cents, 1):
+            raise InvalidOrderError("quantity and cents must be positive whole numbers")
 
 
 class CheckoutService:
     def __init__(self, gateway: PaymentGateway, stock: Dict[str, int]) -> None:
-        if any(units < 0 for units in stock.values()):
-            raise InvalidOrderError("stock cannot be negative")
+        if not all(_is_count(units, 0) for units in stock.values()):
+            raise InvalidOrderError("stock must be whole numbers, zero or more")
         self._gateway = gateway
         self._stock = dict(stock)
         self._orders: Dict[str, Order] = {}

@@ -177,6 +177,8 @@ def _tokenize(text: str) -> set[str]:
 
 
 def _clean_tags(tags: Sequence[str]) -> frozenset[str]:
+    if isinstance(tags, str):  # a str is also a sequence, so "sql" would become the tags s, q and l
+        raise InvalidInputError("tags must be a list of strings, not one string")
     if not tags:
         raise InvalidInputError("at least one tag is required")
     cleaned: set[str] = set()
@@ -399,6 +401,8 @@ class QAService:
 
     def vote(self, voter_id: str, post_id: str, vote_type: VoteType) -> int:
         """Cast or switch a vote atomically; repeating the same vote is an idempotent no-op."""
+        if not isinstance(vote_type, VoteType):
+            raise InvalidInputError("vote_type must be a VoteType")
         with self._lock:
             voter = self._require_user_locked(voter_id)
             post = self._require_post_locked(post_id)
@@ -408,16 +412,19 @@ class QAService:
             if prev is vote_type:
                 return post.score
 
-            author = self._users[post.author_id]
+            # Ask the policy for every number first: if it raises, nothing has changed yet.
+            author_change = self._rep_policy.author_vote_delta(post.kind, vote_type)
+            voter_change = self._rep_policy.voter_vote_delta(post.kind, vote_type)
+            score_change = int(vote_type)
             if prev is not None:
-                post.score -= int(prev)
-                author.raw_reputation -= self._rep_policy.author_vote_delta(post.kind, prev)
-                voter.raw_reputation -= self._rep_policy.voter_vote_delta(post.kind, prev)
+                author_change -= self._rep_policy.author_vote_delta(post.kind, prev)
+                voter_change -= self._rep_policy.voter_vote_delta(post.kind, prev)
+                score_change -= int(prev)
 
             post.votes[voter_id] = vote_type
-            post.score += int(vote_type)
-            author.raw_reputation += self._rep_policy.author_vote_delta(post.kind, vote_type)
-            voter.raw_reputation += self._rep_policy.voter_vote_delta(post.kind, vote_type)
+            post.score += score_change
+            self._users[post.author_id].raw_reputation += author_change
+            voter.raw_reputation += voter_change
             new_score = post.score
             listeners = list(self._listeners)
 
@@ -428,13 +435,15 @@ class QAService:
         with self._lock:
             voter = self._require_user_locked(voter_id)
             post = self._require_post_locked(post_id)
-            prev = post.votes.pop(voter_id, None)
+            prev = post.votes.get(voter_id)
             if prev is None:
                 return post.score
-            author = self._users[post.author_id]
+            author_change = self._rep_policy.author_vote_delta(post.kind, prev)
+            voter_change = self._rep_policy.voter_vote_delta(post.kind, prev)
+            del post.votes[voter_id]
             post.score -= int(prev)
-            author.raw_reputation -= self._rep_policy.author_vote_delta(post.kind, prev)
-            voter.raw_reputation -= self._rep_policy.voter_vote_delta(post.kind, prev)
+            self._users[post.author_id].raw_reputation -= author_change
+            voter.raw_reputation -= voter_change
             return post.score
 
     def accept_answer(self, actor_id: str, question_id: str, answer_id: str) -> Question:
@@ -488,17 +497,18 @@ class QAService:
     ) -> list[Question]:
         """Filter questions via tag & word inverted indexes, ranked by score then recency."""
         tokens = _tokenize(query) if query else set()
+        if query and not tokens:
+            return []  # for example "???": there is no word to look up
         norm_tag = tag.strip().lower() if tag else None
 
         with self._lock:
-            candidate_ids: set[str] | None = None
+            postings = [self._word_index.get(tok, set()) for tok in tokens]
             if norm_tag is not None:
-                candidate_ids = set(self._tag_index.get(norm_tag, set()))
-            for tok in tokens:
-                hits = self._word_index.get(tok, set())
-                candidate_ids = set(hits) if candidate_ids is None else (candidate_ids & hits)
-            if candidate_ids is None:
-                candidate_ids = set(self._questions.keys())
+                postings.append(self._tag_index.get(norm_tag, set()))
+            postings.sort(key=len)  # start with the rarest term, so the work stays small
+            candidate_ids = set(postings[0]) if postings else set(self._questions)
+            for hits in postings[1:]:
+                candidate_ids &= hits
 
             matched: list[Question] = []
             for qid in candidate_ids:
@@ -621,12 +631,25 @@ if __name__ == "__main__":
 
     # Search by tag & keyword
     assert [q.question_id for q in qa.search(query="postgres snapshot", tag="db")] == [q1.question_id]
-    assert qa.search(tag="rust") == []
+    assert qa.search(tag="rust") == [] and qa.search(query="???") == []
+    rejects(InvalidInputError, lambda: qa.vote("cara", q1.question_id, 100))  # type: ignore[arg-type]
+    rejects(InvalidInputError, lambda: qa.post_question("alice", "T", "B", "sql"))
 
     # Close question blocks new answers
     qa.close_question("alice", q1.question_id)
     rejects(QuestionClosedError, lambda: qa.post_answer("bob", q1.question_id, "Late answer"))
     assert listener_errors, "broken listener must be isolated"
+
+    class BrokenPolicy(DefaultReputationPolicy):
+        def voter_vote_delta(self, post_kind: PostKind, vote: VoteType) -> int:
+            raise RuntimeError("policy bug")
+
+    broken = QAService(BrokenPolicy())
+    broken.register_user("a", "A")
+    broken.register_user("b", "B")
+    bq = broken.post_question("a", "Title", "Body", ["x"])
+    rejects(RuntimeError, lambda: broken.vote("b", bq.question_id, VoteType.UP))
+    assert broken.get_question(bq.question_id).score == 0 and broken.get_user("a").reputation == 1
 
     print("=== 2. Concurrency: 20 users concurrently vote on the same answer ===")
     race_qa = QAService()

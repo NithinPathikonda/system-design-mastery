@@ -2,7 +2,7 @@
 
 ## 1. Requirements & Scope
 - **Functional**: create and join meetings by link/code; real-time audio, video, and screen sharing; support 1:1 calls, group meetings (*up to 50 active cameras*), and large town halls (*up to 1,000 participants* with active-speaker + paginated gallery view); optional server-side cloud recording; mute/unmute, host controls, and in-call text chat.
-- **Non-functional**: glass-to-glass audio latency < 150–200 ms within the same region (audio always prioritized over video); graceful quality adaptation on packet loss or low bandwidth; 99.95% meeting join availability; media encrypted in transit (DTLS-SRTP), with optional end-to-end encryption (E2EE) mode where SFUs cannot read payloads.
+- **Non-functional**: mouth-to-ear audio latency < *150–200 ms* within the same region (audio always prioritized over video); graceful quality adaptation on packet loss or low bandwidth; 99.95% meeting join availability; media encrypted in transit (DTLS-SRTP), with optional end-to-end encryption (E2EE) mode where SFUs cannot read payloads (server-side recording is then impossible, because the server has no keys).
 - **Out of scope**: PSTN telephone dial-in gateways, live AI transcription/translation, calendar scheduling UI.
 
 ---
@@ -84,11 +84,17 @@ sequenceDiagram
     Sig->>SFU: allocate_participant(meeting_id, user_id, sdp_offer)
     SFU-->>Sig: SDP Answer + SFU ICE candidates
     Sig-->>C: SDP Answer + current roster
-    C->>SFU: ICE connectivity checks + DTLS-SRTP handshake (UDP)
+    alt UDP reaches the SFU
+        C->>SFU: ICE connectivity checks + DTLS-SRTP handshake (UDP)
+    else firewall blocks UDP
+        C--xSFU: UDP checks fail
+        C->>SFU: same handshake through TURN over TLS on port 443
+    end
     SFU-->>C: media path established
     C->>SFU: send Opus audio + 3-layer video simulcast (180p, 360p, 720p)
     SFU->>Peer: forward audio + bitrate-matched layer (e.g. 360p)
-    Note over SFU,Peer: Peer sends RTCP TWCC feedback, SFU downgrades to 180p on congestion
+    Note over SFU,Peer: TWCC feedback, SFU drops to 180p if congested
+    Note over C,SFU: if the SFU dies, signaling names a new one and C connects again
 ```
 
 **Say while drawing:** Signaling runs reliably over TLS/WebSocket to negotiate SDP, ICE candidates, and roster state, while real-time media flows over UDP/DTLS-SRTP directly to the closest Edge SFU. The SFU forwards packets without decoding video, dynamically picking each viewer's simulcast layer from RTCP congestion feedback.
@@ -102,14 +108,14 @@ sequenceDiagram
 | :--- | :--- | :--- | :--- | :--- |
 | **P2P Mesh** | $N - 1$ streams | Near zero (STUN/TURN only) | Lowest | 1:1 calls (optionally 3-way) |
 | **SFU** (Selective Forwarding Unit) | 1 stream (or 3 simulcast layers) | Low CPU, high NIC bandwidth | Low (+1 hop) | Group calls (*3–1,000+*) — primary architecture |
-| **MCU** (Multipoint Control Unit) | 1 stream | Very high CPU/GPU (decode + mix + re-encode) | Higher (+50–150 ms) | Cloud recording, legacy SIP hardware, very weak clients |
+| **MCU** (Multipoint Control Unit) | 1 stream | Very high CPU/GPU (decode + mix + re-encode) | Higher (decoding, mixing and encoding add delay) | Cloud recording, legacy SIP hardware, very weak clients |
 
-- **Why SFU wins**: Decoding and re-encoding 25 HD streams per meeting on an MCU destroys server density and adds frame-buffering latency. An SFU decrypts only RTP headers (or with WebRTC Insertable Streams / SFrame E2EE, doesn't even decrypt the media payload) and forwards SRTP packets straight to each receiver's socket.
+- **Why SFU wins**: Decoding and re-encoding 25 HD streams per meeting on an MCU destroys server density and adds frame-buffering latency. An SFU never **decodes** video. Each connection has its own SRTP keys, so it does decrypt each packet and encrypt it again for every receiver, which is far cheaper than video encoding. With E2EE (WebRTC encoded transforms / SFrame), clients add a second layer of encryption that the SFU cannot open.
 - **Hybrid approach**: Start 1:1 calls P2P when both clients are reachable directly (or on an SFU from the start to avoid a disruptive P2P→SFU cutover when a 3rd person joins—many production platforms route directly through the SFU for predictable quality and fast join). Use an MCU worker *only* when a host clicks "Record to Cloud" or dials in a legacy conference room system.
 
 ### Adaptive bitrate: Simulcast, SVC, and audio-first degradation
 In a single meeting, Alice is on 1 Gbps fiber viewing a 720p active speaker while Bob is on congested 4G viewing a 9-tile grid. Sending one fixed stream breaks one of them.
-- **Simulcast**: Each camera sends *3* independent encodings to the SFU (e.g., *180p @ 150 kbps*, *360p @ 500 kbps*, *720p @ 1.5 Mbps*). Using **RTCP TWCC** (Transport-Wide Congestion Control) and Receiver Estimated Maximum Bitrate, the SFU tracks each receiver's available downlink and packet loss independently: it sends 720p to Alice's main speaker tile and 180p to Bob's small thumbnails—switching cleanly on keyframe boundaries (sending a **PLI** — Picture Loss Indication — to the sender when an instant keyframe is needed).
+- **Simulcast**: Each camera sends *3* independent encodings to the SFU (e.g., *180p @ 150 kbps*, *360p @ 500 kbps*, *720p @ 1.5 Mbps*). Using **TWCC** feedback (transport-wide congestion control; REMB is the older alternative), the SFU tracks each receiver's available downlink and packet loss independently: it sends 720p to Alice's main speaker tile and 180p to Bob's small thumbnails—switching cleanly on keyframe boundaries (sending a **PLI** — Picture Loss Indication — to the sender when an instant keyframe is needed).
 - **SVC (Scalable Video Coding, e.g., VP9 / AV1)**: Encodes a base layer plus spatial/temporal enhancement layers inside one bitstream; the SFU simply drops enhancement packets for weak receivers without requiring 3 separate sender encoders.
 - **Audio-first rule**: Humans forgive a pixelated or paused video frame, but robotic or choppy audio ruins a meeting. Allocate a protected bandwidth floor (~*40–64 kbps* for Opus with in-band FEC) and pause incoming video tiles completely before ever starving audio packets.
 
@@ -123,12 +129,12 @@ A 1,000-participant all-hands cannot put all 1,000 WebRTC connections on one SFU
 - **Graceful SFU crash recovery**: Every SFU sends *1 s* heartbeats to the Media Router / Redis health set. If `SFU-1` crashes mid-meeting:
   1. Connected clients detect missing DTLS/RTP packets within *2–3 seconds* (and Signaling detects the dead SFU heartbeat).
   2. Signaling assigns a healthy `SFU-2` in the same region and pushes a `reconnect_sfu` event over the existing WebSocket (which is hosted separately from the SFU!).
-  3. Clients perform a fast **ICE restart** to `SFU-2` and resume media in *~2–4 seconds* while keeping the meeting ID, chat, and roster intact.
+  3. Clients open a **new peer connection** to `SFU-2` and resume media in *a few seconds* while keeping the meeting ID, chat, and roster intact. An ICE restart alone is not enough: it finds a new network path to the *same* server, but `SFU-2` has different encryption keys and needs a new DTLS handshake.
 
 ### Failure modes
 | Failure | Response |
 | :--- | :--- |
-| Edge SFU process crashes mid-meeting | Signaling (decoupled from media) reassigns participants to a healthy regional SFU and triggers WebRTC ICE restart (*2–4 s* brief audio gap, no meeting drop) |
+| Edge SFU process crashes mid-meeting | Signaling (decoupled from media) assigns participants to a healthy regional SFU and clients open a new peer connection (*a few seconds* of silence, no meeting drop) |
 | Corporate firewall blocks all UDP | ICE automatically falls back to TURN over TCP/TLS on port 443; server monitors TURN % per region to scale relay capacity |
 | Participant switches Wi-Fi to 5G mid-call | Client detects interface change and initiates WebRTC ICE restart with new network candidates without tearing down the session |
 | Top-of-hour `:00` / `:30` join storm (*5×* signaling spike) | Stateless Signaling fleet autoscales on CPU/connection count; pre-warmed SFU capacity absorbs sudden room creation; non-critical features (thumbnails, chat history) shed load before audio joins |
@@ -143,4 +149,4 @@ A 1,000-participant all-hands cannot put all 1,000 WebRTC connections on one SFU
 - [ ] P2P vs. SFU vs. MCU trade-offs explained, including why SFUs avoid transcoding and support E2EE
 - [ ] Simulcast/SVC + RTCP TWCC congestion control + audio-first bandwidth protection explained
 - [ ] Cascaded regional SFUs + active-speaker/viewport subscription solve 1,000-participant scaling
-- [ ] ICE/STUN/TURN port-443 fallback and WebSocket-driven ICE restart on SFU crash covered
+- [ ] ICE/STUN/TURN port-443 fallback, ICE restart on network change, and a new peer connection on SFU crash covered

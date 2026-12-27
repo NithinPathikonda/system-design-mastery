@@ -503,6 +503,14 @@ def _check_review_fixes() -> None:
         pass
 
 
+def _is_held_here(lock: threading.Lock) -> bool:
+    """For the checks: does this thread hold `lock`? `lock.locked()` is also true for other threads."""
+    if lock.acquire(timeout=1.0):
+        lock.release()
+        return False
+    return True
+
+
 if __name__ == "__main__":
     def rejects(error: type[Exception], action: Callable[[], object]) -> None:
         try:
@@ -520,11 +528,11 @@ if __name__ == "__main__":
     )
 
     def bad_listener(_res: CommitResult) -> None:
-        assert not store._lock.locked(), "listener must run outside store lock"
+        assert not _is_held_here(store._lock), "listener must run outside store lock"
         raise RuntimeError("audit exporter down")
 
     def good_listener(res: CommitResult) -> None:
-        assert not store._lock.locked(), "listener must run outside store lock"
+        assert not _is_held_here(store._lock), "listener must run outside store lock"
         commit_log.append(res)
 
     store.add_commit_listener(bad_listener)
@@ -626,7 +634,7 @@ if __name__ == "__main__":
 
     print("=== 7. run_in_tx executes user callback outside store lock ===")
     def user_fn(handle: Transaction) -> int:
-        assert not store._lock.locked(), "user tx callback must never hold store lock"
+        assert not _is_held_here(store._lock), "user tx callback must never hold store lock"
         val = handle.get("acct")
         handle.set("acct", val + 50)
         return val + 50

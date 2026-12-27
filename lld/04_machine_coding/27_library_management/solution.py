@@ -14,13 +14,14 @@ Highlights:
 from __future__ import annotations
 
 from collections import deque
+from contextlib import contextmanager
 from dataclasses import dataclass
 from enum import Enum, auto
 import itertools
 import math
 import threading
 import time
-from typing import Callable, Protocol
+from typing import Callable, Iterator, Protocol
 
 
 # ---------------------------------------------------------------------------
@@ -69,7 +70,11 @@ class PaymentDeclinedError(LibraryError):
 
 
 class PaymentOutcomeUnknownError(LibraryError):
-    """Raised when fine payment timed out; reconcile before retrying."""
+    """Raised when fine payment timed out; reconcile `payment_id` before retrying."""
+
+    def __init__(self, payment_id: str, detail: str) -> None:
+        super().__init__(f"fine payment '{payment_id}' {detail}")
+        self.payment_id = payment_id
 
 
 # ---------------------------------------------------------------------------
@@ -226,6 +231,7 @@ class _MemberRecord:
     active: bool = True
     active_loan_ids: set[str] | None = None
     unpaid_fine_minor: int = 0
+    paying_minor: int = 0  # sent to the gateway, result not settled yet
 
     def __post_init__(self) -> None:
         if self.active_loan_ids is None:
@@ -329,6 +335,22 @@ class LibraryService:
         self._seq = itertools.count(1)
         self._lock = threading.Lock()
 
+    @contextmanager
+    def _transaction(self) -> Iterator[list[LibraryEvent]]:
+        """Hold the lock, then send the collected events after releasing it.
+
+        Events are sent even if the caller's request is refused: an expired hold may already have
+        given the book to the next member, who must hear about it.
+        """
+        events: list[LibraryEvent] = []
+        listeners: list[LibraryListener] = []
+        try:
+            with self._lock:
+                listeners = list(self._listeners)
+                yield events
+        finally:
+            self._notify_all(events, listeners)
+
     def add_book(self, book: Book) -> None:
         with self._lock:
             if book.isbn in self._books:
@@ -340,8 +362,7 @@ class LibraryService:
     def add_copy(self, isbn: str, barcode: str) -> BookCopySnapshot:
         if not isinstance(barcode, str) or not barcode.strip():
             raise InvalidInputError("barcode must be non-empty")
-        events: list[LibraryEvent] = []
-        with self._lock:
+        with self._transaction() as events:
             if isbn not in self._books:
                 raise NotFoundError(f"ISBN '{isbn}' not found")
             if barcode in self._copies:
@@ -350,10 +371,7 @@ class LibraryService:
             self._copies[barcode] = copy_rec
             self._copies_by_isbn[isbn].append(barcode)
             self._assign_to_waitlist_if_any_locked(copy_rec, events)
-            snap = copy_rec.snapshot()
-            listeners = list(self._listeners)
-        self._notify_all(events, listeners)
-        return snap
+            return copy_rec.snapshot()
 
     def register_member(self, member_id: str, name: str, max_books: int = 5) -> MemberSnapshot:
         if not isinstance(member_id, str) or not member_id.strip():
@@ -400,14 +418,10 @@ class LibraryService:
             return self._require_member_locked(member_id).snapshot()
 
     def get_copy(self, barcode: str) -> BookCopySnapshot:
-        events: list[LibraryEvent] = []
-        with self._lock:
+        with self._transaction() as events:
             copy_rec = self._require_copy_locked(barcode)
             self._expire_hold_if_needed_locked(copy_rec, events)
-            snap = copy_rec.snapshot()
-            listeners = list(self._listeners)
-        self._notify_all(events, listeners)
-        return snap
+            return copy_rec.snapshot()
 
     def checkout(
         self,
@@ -419,9 +433,8 @@ class LibraryService:
         if idempotency_key is not None and (not isinstance(idempotency_key, str) or not idempotency_key):
             raise InvalidInputError("idempotency_key must be non-empty when provided")
         fingerprint: tuple[object, ...] = (member_id, isbn, barcode)
-        events: list[LibraryEvent] = []
 
-        with self._lock:
+        with self._transaction() as events:
             if idempotency_key is not None:
                 seen = self._checkout_idem.get(idempotency_key)
                 if seen is not None:
@@ -473,11 +486,9 @@ class LibraryService:
                 self._checkout_idem[idempotency_key] = (fingerprint, lid)
 
             events.append(LibraryEvent(EventKind.CHECKED_OUT, member_id, f"{isbn}:{chosen.barcode}"))
-            snap = loan.snapshot()
-            listeners = list(self._listeners)
-
-        self._notify_all(events, listeners)
-        return snap
+            # The member may have taken another copy than the one held for them.
+            self._release_hold_locked(member_id, isbn, events)
+            return loan.snapshot()
 
     def return_book(self, barcode: str) -> Loan:
         """Return a loaned copy, compute fine outside lock, and promote next waiting reservation."""
@@ -494,8 +505,7 @@ class LibraryService:
         if isinstance(fine_minor, bool) or not isinstance(fine_minor, int) or fine_minor < 0:
             raise InvalidInputError(f"fine strategy returned invalid amount {fine_minor!r}")
 
-        events: list[LibraryEvent] = []
-        with self._lock:
+        with self._transaction() as events:
             copy_rec = self._require_copy_locked(barcode)
             if copy_rec.status is not CopyStatus.LOANED or copy_rec.current_loan_id != loan_id:
                 # Another thread already returned this loan while fine was being computed
@@ -513,11 +523,7 @@ class LibraryService:
             copy_rec.status = CopyStatus.AVAILABLE
             events.append(LibraryEvent(EventKind.RETURNED, loan.member_id, f"{loan.isbn}:{barcode}"))
             self._assign_to_waitlist_if_any_locked(copy_rec, events)
-            snap = loan.snapshot()
-            listeners = list(self._listeners)
-
-        self._notify_all(events, listeners)
-        return snap
+            return loan.snapshot()
 
     def renew(self, loan_id: str) -> Loan:
         with self._lock:
@@ -539,8 +545,7 @@ class LibraryService:
 
     def reserve_book(self, member_id: str, isbn: str) -> int:
         """Join the FIFO reservation queue for `isbn`. Returns 1-based queue position (0 if copy held now)."""
-        events: list[LibraryEvent] = []
-        with self._lock:
+        with self._transaction() as events:
             member = self._require_member_locked(member_id)
             if not member.active:
                 raise InvalidStateError(f"member '{member_id}' is inactive")
@@ -559,30 +564,15 @@ class LibraryService:
             if member_id in queue:
                 raise DuplicateError(f"member '{member_id}' is already waiting for '{isbn}'")
 
-            # If an AVAILABLE copy exists right now, reserve it immediately
-            for bc in self._copies_by_isbn[isbn]:
-                c = self._copies[bc]
-                if c.status is CopyStatus.AVAILABLE:
-                    c.status = CopyStatus.RESERVED
-                    c.reserved_for = member_id
-                    c.hold_expires_at = self._clock() + self._reservation_hold_s
-                    events.append(LibraryEvent(EventKind.RESERVATION_READY, member_id, f"{isbn}:{bc}"))
-                    listeners = list(self._listeners)
-                    pos = 0
-                    break
-            else:
-                queue.append(member_id)
-                pos = len(queue)
-                listeners = list(self._listeners)
-
-        self._notify_all(events, listeners)
-        return pos
+            queue.append(member_id)
+            self._offer_free_copies_locked(isbn, events)
+            return queue.index(member_id) + 1 if member_id in queue else 0
 
     def mark_lost(self, barcode: str) -> BookCopySnapshot:
-        """Mark an available, reserved, or loaned copy lost; closes any active loan."""
-        events: list[LibraryEvent] = []
-        with self._lock:
+        """Mark a copy lost. Closes its loan; a member it was held for goes back to the front."""
+        with self._transaction() as events:
             copy_rec = self._require_copy_locked(barcode)
+            self._expire_hold_if_needed_locked(copy_rec, events)
             if copy_rec.status is CopyStatus.LOST:
                 return copy_rec.snapshot()
             if copy_rec.status is CopyStatus.LOANED and copy_rec.current_loan_id is not None:
@@ -592,36 +582,37 @@ class LibraryService:
                 assert member.active_loan_ids is not None
                 member.active_loan_ids.discard(loan.loan_id)
                 copy_rec.current_loan_id = None
+            waiting_again = copy_rec.reserved_for
             copy_rec.status = CopyStatus.LOST
             copy_rec.reserved_for = None
             copy_rec.hold_expires_at = None
-            snap = copy_rec.snapshot()
-            listeners = list(self._listeners)
-        self._notify_all(events, listeners)
-        return snap
+            if waiting_again is not None:
+                self._waitlists[copy_rec.isbn].appendleft(waiting_again)
+                self._offer_free_copies_locked(copy_rec.isbn, events)
+            return copy_rec.snapshot()
 
     def cancel_reservation(self, member_id: str, isbn: str) -> bool:
-        events: list[LibraryEvent] = []
-        with self._lock:
+        with self._transaction() as events:
             if isbn not in self._books:
                 raise NotFoundError(f"ISBN '{isbn}' not found")
             queue = self._waitlists[isbn]
             if member_id in queue:
                 queue.remove(member_id)
                 return True
-            for bc in self._copies_by_isbn[isbn]:
-                c = self._copies[bc]
-                if c.status is CopyStatus.RESERVED and c.reserved_for == member_id:
-                    c.status = CopyStatus.AVAILABLE
-                    c.reserved_for = None
-                    c.hold_expires_at = None
-                    self._assign_to_waitlist_if_any_locked(c, events)
-                    listeners = list(self._listeners)
-                    break
-            else:
-                return False
-        self._notify_all(events, listeners)
-        return True
+            return self._release_hold_locked(member_id, isbn, events)
+
+    def deactivate_member(self, member_id: str) -> MemberSnapshot:
+        """Close a membership: no loans may be open. Holds and waiting places are given up."""
+        with self._transaction() as events:
+            member = self._require_member_locked(member_id)
+            if member.active_loan_ids:
+                raise InvalidStateError(f"member '{member_id}' still has books on loan")
+            member.active = False
+            for isbn, queue in self._waitlists.items():
+                if member_id in queue:
+                    queue.remove(member_id)
+                self._release_hold_locked(member_id, isbn, events)
+            return member.snapshot()
 
     def pay_fine(
         self,
@@ -648,12 +639,17 @@ class LibraryService:
                     if seen[1].status == "COMPLETED":
                         return member.snapshot()
                     raise PaymentOutcomeUnknownError(
-                        f"fine payment '{seen[1].payment_id}' is {seen[1].status}; reconcile first"
+                        seen[1].payment_id, f"is {seen[1].status}; reconcile first"
                     )
 
             if amount_minor > member.unpaid_fine_minor:
                 raise InvalidInputError(
                     f"payment {amount_minor} exceeds unpaid fine {member.unpaid_fine_minor}"
+                )
+            if amount_minor > member.unpaid_fine_minor - member.paying_minor:
+                # Another payment is running or unknown. Charging now could take the money twice.
+                raise InvalidStateError(
+                    f"{member.paying_minor} of the fine is already being paid; wait or reconcile first"
                 )
 
             pid = f"fine-{next(self._seq)}"
@@ -668,6 +664,7 @@ class LibraryService:
                 listeners = list(self._listeners)
                 need_gateway = False
             else:
+                member.paying_minor += amount_minor
                 need_gateway = True
 
         if not need_gateway:
@@ -681,16 +678,18 @@ class LibraryService:
             with self._lock:
                 pay_rec.status = "UNKNOWN"
                 self._unknown_payments[pid] = pay_rec
-            raise PaymentOutcomeUnknownError(f"fine payment '{pid}' outcome unknown") from exc
+            raise PaymentOutcomeUnknownError(pid, "has an unknown outcome") from exc
 
         with self._lock:
             if res.ok and res.tx_id:
-                member.unpaid_fine_minor = max(0, member.unpaid_fine_minor - amount_minor)
+                member.paying_minor -= amount_minor
+                member.unpaid_fine_minor -= amount_minor
                 pay_rec.status = "COMPLETED"
                 snap = member.snapshot()
                 listeners = list(self._listeners)
                 outcome = "ok"
             elif not res.ok:
+                member.paying_minor -= amount_minor
                 if idempotency_key is not None and self._fine_idem.get(idempotency_key) == (fp, pay_rec):
                     del self._fine_idem[idempotency_key]
                 outcome = "declined"
@@ -703,7 +702,7 @@ class LibraryService:
         if outcome == "declined":
             raise PaymentDeclinedError(reason)
         if outcome == "unknown":
-            raise PaymentOutcomeUnknownError(f"malformed fine payment response for '{pid}'")
+            raise PaymentOutcomeUnknownError(pid, "got a malformed response")
         self._notify_all([LibraryEvent(EventKind.FINE_PAID, member_id, f"{amount_minor}")], listeners)
         return snap
 
@@ -713,8 +712,9 @@ class LibraryService:
             if pay_rec is None:
                 raise InvalidStateError(f"payment '{payment_id}' is not pending reconciliation")
             member = self._members[pay_rec.member_id]
+            member.paying_minor -= pay_rec.amount_minor
             if actually_paid:
-                member.unpaid_fine_minor = max(0, member.unpaid_fine_minor - pay_rec.amount_minor)
+                member.unpaid_fine_minor -= pay_rec.amount_minor
                 pay_rec.status = "COMPLETED"
                 listeners = list(self._listeners)
             else:
@@ -795,6 +795,21 @@ class LibraryService:
                 )
             )
             return
+
+    def _offer_free_copies_locked(self, isbn: str, events: list[LibraryEvent]) -> None:
+        for bc in self._copies_by_isbn[isbn]:
+            self._assign_to_waitlist_if_any_locked(self._copies[bc], events)
+
+    def _release_hold_locked(self, member_id: str, isbn: str, events: list[LibraryEvent]) -> bool:
+        for bc in self._copies_by_isbn[isbn]:
+            c = self._copies[bc]
+            if c.status is CopyStatus.RESERVED and c.reserved_for == member_id:
+                c.status = CopyStatus.AVAILABLE
+                c.reserved_for = None
+                c.hold_expires_at = None
+                self._assign_to_waitlist_if_any_locked(c, events)
+                return True
+        return False
 
     def _expire_hold_if_needed_locked(
         self,
@@ -906,6 +921,9 @@ if __name__ == "__main__":
 
     # Bob misses 2-day pickup window -> lazy expiry promotes Cara!
     now[0] += 2 * 86_400.0 + 1.0
+    # Bob's own late attempt is refused, but it already promoted Cara: she must be told.
+    rejects(CopyUnavailableError, lambda: lib.checkout("m2", "978-1"))
+    assert LibraryEvent(EventKind.RESERVATION_READY, "m3", "978-1:BC-1") in events_seen
     l_cara = lib.checkout("m3", "978-1")
     assert l_cara.barcode == "BC-1" and l_cara.member_id == "m3"
     assert listener_errors, "broken listener must be isolated"
@@ -922,7 +940,15 @@ if __name__ == "__main__":
     gw.mode = "timeout"
     rejects(PaymentOutcomeUnknownError, lambda: lib.pay_fine("m1", 600, idempotency_key="fp-1"))
     rejects(PaymentOutcomeUnknownError, lambda: lib.pay_fine("m1", 600, idempotency_key="fp-1"))
-    (unknown_pid,) = lib._unknown_payments
+    # A new key must not charge again either while the first result is unknown
+    calls_before = len(gw.calls)
+    rejects(InvalidStateError, lambda: lib.pay_fine("m1", 600, idempotency_key="fp-2"))
+    assert len(gw.calls) == calls_before
+    try:
+        lib.pay_fine("m1", 600, idempotency_key="fp-1")
+        raise AssertionError("expected PaymentOutcomeUnknownError")
+    except PaymentOutcomeUnknownError as error:
+        unknown_pid = error.payment_id
     assert lib.reconcile_fine_payment(unknown_pid, True).unpaid_fine_minor == 0
     # Repeat with same key returns completed snapshot without charging again
     charges_so_far = len(gw.calls)
@@ -932,6 +958,26 @@ if __name__ == "__main__":
     l2 = lib.checkout("m1", "978-2")
     assert lib.renew(l2.loan_id).renewals == 1
     rejects(RenewalDeniedError, lambda: lib.renew(l2.loan_id))
+
+    # A held copy is lost: the member gets the next copy instead of losing their place
+    lib.add_book(Book("978-3", "Refactoring", "Martin Fowler", "Design"))
+    lib.add_copy("978-3", "R-1")
+    lib.add_copy("978-3", "R-2")
+    assert lib.reserve_book("m2", "978-3") == 0 and lib.get_copy("R-1").reserved_for == "m2"
+    lib.mark_lost("R-1")
+    assert lib.get_copy("R-2").reserved_for == "m2"
+    # Taking a different copy than the held one frees the held one
+    lib.add_copy("978-3", "R-3")
+    lib.checkout("m2", "978-3", barcode="R-3")
+    assert lib.get_copy("R-2").status is CopyStatus.AVAILABLE
+    # A closed membership gives up its hold to the next member, but not while a book is out
+    rejects(InvalidStateError, lambda: lib.deactivate_member("m2"))
+    lib.register_member("m4", "Dev")
+    lib.reserve_book("m4", "978-3")
+    assert lib.reserve_book("m1", "978-3") == 1
+    assert not lib.deactivate_member("m4").active
+    assert lib.get_copy("R-2").reserved_for == "m1"
+    rejects(InvalidStateError, lambda: lib.checkout("m4", "978-3"))
 
     print("=== 3. Concurrency: 15 members race for 1 copy + lock released during fine payment ===")
     race_gw = FakeFineGateway()
@@ -962,9 +1008,12 @@ if __name__ == "__main__":
         try:
             assert in_gw.wait(5)
             assert len(pool.submit(race_lib.search, "DDIA").result(timeout=1.0)) == 1
+            # A second payment during the first one must not charge the same fine again
+            rejects(InvalidStateError, lambda: race_lib.pay_fine("u0", 300, "fk-2"))
         finally:
             release.set()
         assert fut.result(5).unpaid_fine_minor == 0
+    assert len(race_gw.calls) == 1
 
     rejects(InvalidInputError, lambda: lib.register_member("bad", "X", max_books=True))  # type: ignore[arg-type]
     rejects(InvalidInputError, lambda: LibraryService(loan_period_s=float("nan")))

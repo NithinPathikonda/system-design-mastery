@@ -24,8 +24,8 @@
 
 ## 3. API Contracts & Data Schema
 - **Write Path (Stateless HTTPS over HTTP/2 or HTTP/3)**:
-  - `POST /v1/streams/{stream_id}/comments` (`Idempotency-Key`) `{body, client_stream_offset_ms}` → `201 {comment_id, seq_id, stream_offset_ms, created_at}` (or `429 {retry_after_ms}` under slow mode)
-  - `DELETE /v1/streams/{stream_id}/comments/{comment_id}` (moderator/creator) → `204`
+  - `POST /v1/streams/{stream_id}/comments` (`Idempotency-Key`) `{body, client_stream_offset_ms}` → `201 {comment_id, stream_offset_ms, created_at}` (or `429 {retry_after_ms}` under slow mode). The server checks `client_stream_offset_ms` against the live clock
+  - `DELETE /v1/streams/{stream_id}/comments/{comment_id}?offset_ms={o}` (moderator/creator) → `204` (`offset_ms` finds the time bucket and row)
 - **Read / Push Path (Server-Sent Events over HTTP/2, with `Last-Event-ID` reconnect)**:
   - `GET /v1/streams/{stream_id}/comments/stream?last_seq_id={seq}` (`Accept: text/event-stream`)
   - Emits batched frames every *500 ms–1 s*:
@@ -50,6 +50,7 @@ CREATE TABLE stream_comments (
 ) WITH CLUSTERING ORDER BY (stream_offset_ms ASC, comment_id ASC);
 
 -- Ephemeral hot-stream state in Redis:
+-- idem:{user_id}:{idem_key}          -> comment_id, short TTL (a retry gets the first answer)
 -- slow:{stream_id}:{user_id}         -> TTL = slow_mode_sec (atomic SET NX EX)
 -- banned:{stream_id}                 -> SET / Bloom filter of banned user_ids
 -- recent:{stream_id}                 -> capped Redis Stream / List of last 100 broadcast batches
@@ -62,11 +63,11 @@ CREATE TABLE stream_comments (
 graph TD
     Author[Commenting Viewer] -->|HTTPS POST| WriteGW[Write API + Slow-Mode / Fast Filter]
     WriteGW -->|check slow mode & bans| Redis[(Redis: Slow Mode, Bans, Ring Buffer)]
-    WriteGW -->|persist for VOD replay| Store[(Wide-Column Store: ScyllaDB / Cassandra)]
     WriteGW -->|publish raw comment| Kafka[Kafka: raw-comments]
     Kafka --> Mod[Async ML Toxicity Moderation]
     Mod -->|delete / ban tombstones| Agg[Stream Aggregator & Sampler]
     Kafka --> Agg
+    Kafka --> Saver[Replay Writer] --> Store[(Wide-Column Store: ScyllaDB / Cassandra)]
     Agg -->|1 batched frame per 500ms-1s| RegBroker[Regional Fan-Out Brokers]
     RegBroker -->|1 subscription per hot stream| Edge1[Edge SSE Gateway 1: 100k viewers]
     RegBroker -->|1 subscription per hot stream| Edge2[Edge SSE Gateway N: 100k viewers]
@@ -85,11 +86,19 @@ sequenceDiagram
     participant Edge as Edge SSE Gateway
     participant V as Viewers (100k)
     A->>W: POST /comments (body, idem_key, stream_offset_ms)
-    W->>R: check ban set & SET slow:{stream}:{user} NX EX 5
-    alt banned or slow-mode cooldown active
+    W->>R: look up idem_key, then ban set, then SET slow:{stream}:{user} NX EX 5
+    alt same idem_key seen before
+        W-->>A: 201 with the first comment_id
+    else banned or slow-mode cooldown active
         W-->>A: 403 Forbidden or 429 Retry-After
+    else Kafka does not confirm
+        W--xK: produce raw comment, no ack
+        W->>R: remove the slow-mode key
+        W-->>A: 503, retry with the same idem_key and comment_id
     else allowed
-        W->>K: produce raw comment + async write to replay store
+        W->>K: produce raw comment
+        K-->>W: ack
+        W->>R: save idem_key with comment_id
         W-->>A: 201 comment_id (client renders own comment immediately)
         K->>Agg: consume raw comments for stream_id
         Agg->>Agg: prioritize creator/mod/paid, sample normal comments to ~10/s, batch every 1s
@@ -120,7 +129,7 @@ Broadcasting every comment from the ingestion tier directly to *1,000,000* viewe
 | **Auto-reconnect & cursor** | Built into browser `EventSource` (`Last-Event-ID` header) | Must build custom heartbeat + reconnect + cursor protocol |
 | **Binary framing / bidirectional chat** | UTF-8 text frames only | Supports compact binary (Protobuf) and ultra-low-latency bidirectional frames |
 
-- **Why SSE + HTTP POST is a strong default here**: Over *99%* of live viewers are read-only lurkers. Decoupling stateless `POST /comments` lets you rate-limit, authenticate, and autoscale writes independently from *10M* long-lived read connections, while edge SSE gateways remain dead-simple broadcast pipes. (If the product also streams high-frequency bidirectional game events or binary Protobuf payloads, WebSockets over the same edge-gateway architecture is a clean drop-in swap.)
+- **Why SSE + HTTP POST is a strong default here**: Most live viewers only read (*over 99%*). Decoupling stateless `POST /comments` lets you rate-limit, authenticate, and autoscale writes independently from *10M* long-lived read connections, while edge SSE gateways remain dead-simple broadcast pipes. (If the product also streams high-frequency bidirectional game events or binary Protobuf payloads, WebSockets over the same edge-gateway architecture is a clean drop-in swap.)
 
 ### Multi-stage moderation, slow mode, and live tombstone deletes
 Spam raids and toxic messages can ruin a live broadcast in seconds, yet running a heavy ML classifier synchronously on *50,000 comments/s* adds latency and fragility.
@@ -138,7 +147,7 @@ Spam raids and toxic messages can ruin a live broadcast in seconds, yet running 
 | Edge SSE gateway crashes (100k viewers disconnected) | Clients reconnect to healthy edge nodes with randomized *0.5–10 s* jitter and `Last-Event-ID`, catching up from the Redis ring buffer; video playback continues uninterrupted |
 | Celebrity moment spikes writes to *10×* normal (*10,000/s* on one stream) | Adaptive sampler holds outbound broadcast steady at *10–15 comments/s* (*2 KB/s* per viewer); write API activates automatic dynamic slow mode (e.g., *1 comment per 10 s* per user) to protect Kafka and storage |
 | Async ML moderation pipeline lags or goes down | Fast synchronous blocked-word filter, slow mode, and human moderator tombstones continue operating; chat does not stall waiting on ML |
-| Replay store (ScyllaDB/Cassandra) suffers regional write degradation | Write API still publishes to Kafka for live delivery (best-effort async persistence with bounded retry buffer) so live chat stays online while VOD replay backfills |
+| Replay store (ScyllaDB/Cassandra) suffers regional write degradation | Live chat is not affected: the store is filled by a separate Kafka consumer. It falls behind, retries, and catches up later, as long as Kafka keeps the messages |
 | Stream Aggregator node fails for a mega-stream | Kafka consumer group rebalances the stream's partition to a standby aggregator within *a few seconds*; clients miss at most a few batches while edge subscriptions stay open |
 | Malicious spam botnet floods `POST /comments` | Per-account age/verification gates, dynamic slow mode, IP/device WAF rate limits, and shadow-banning drop spam before it ever reaches the fan-out tree |
 
