@@ -567,6 +567,14 @@ class DriftDetector:
 # ---------------------------------------------------------------------------
 
 
+def _is_held_here(lock: threading.Lock) -> bool:
+    """For the checks: does this thread hold `lock`? `lock.locked()` is also true for other threads."""
+    if lock.acquire(timeout=1.0):
+        lock.release()
+        return False
+    return True
+
+
 if __name__ == "__main__":
     def rejects(error: type[Exception], action: Callable[[], object]) -> None:
         try:
@@ -586,7 +594,7 @@ if __name__ == "__main__":
         def send(self, alert_id: str, report: DriftReport) -> AlertResponse:
             del report
             if self._det_ref:
-                assert not self._det_ref[0]._lock.locked(), "AlertSink must run outside lock"
+                assert not _is_held_here(self._det_ref[0]._lock), "AlertSink must run outside lock"
             if self.mode == "slow":
                 self.started.set()
                 self.release.wait(timeout=2.0)

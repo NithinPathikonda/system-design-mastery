@@ -801,6 +801,14 @@ def _check_review_fixes() -> None:
     assert service.retry_fare(ride_id).payment_state is PaymentState.PAID
 
 
+def _is_held_here(lock: threading.Lock) -> bool:
+    """For the checks: does this thread hold `lock`? `lock.locked()` is also true for other threads."""
+    if lock.acquire(timeout=1.0):
+        lock.release()
+        return False
+    return True
+
+
 if __name__ == "__main__":
     def rejects(error: type[Exception], action: Callable[[], object]) -> None:
         try:
@@ -819,7 +827,7 @@ if __name__ == "__main__":
         def charge(self, ride_id: str, rider_id: str, amount_minor: int) -> ChargeResult:
             del rider_id
             if self._svc_ref:
-                assert not self._svc_ref[0]._lock.locked(), "fare gateway must run outside lock"
+                assert not _is_held_here(self._svc_ref[0]._lock), "fare gateway must run outside lock"
             if self.mode == "timeout":
                 raise TimeoutError("payment processor timed out")
             if self.mode == "decline":
@@ -839,7 +847,7 @@ if __name__ == "__main__":
             pickup: Location,
             candidates: Sequence[DriverSnapshot],
         ) -> DriverSnapshot:
-            assert not svc._lock.locked(), "MatchingStrategy must run outside lock"
+            assert not _is_held_here(svc._lock), "MatchingStrategy must run outside lock"
             return super().rank_and_pick(pickup, candidates)
 
     svc = RideMatchingService(
@@ -852,7 +860,7 @@ if __name__ == "__main__":
     svc_ref.append(svc)
 
     def broken_push(_r: Ride) -> None:
-        assert not svc._lock.locked(), "listener must run outside lock"
+        assert not _is_held_here(svc._lock), "listener must run outside lock"
         raise RuntimeError("push service down")
 
     svc.add_listener(broken_push)

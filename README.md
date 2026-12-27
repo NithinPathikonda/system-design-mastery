@@ -11,19 +11,19 @@
 
 ## 📑 Table of Contents
 1. [What Separates SDE-II from SDE-III?](#-what-separates-sde-ii-from-sde-iii)
-2. [Study plan (24 weeks, with dates)](./STUDY_PLAN.md) and [why each phase matters](./ROADMAP.md)
+2. [Study plan (26 weeks, with dates)](./STUDY_PLAN.md) and [why each phase matters](./ROADMAP.md)
 3. [Interactive Progress Dashboard (`index.html`)](#-interactive-progress-dashboard-indexhtml)
 4. [Low-Level Design (LLD) Curriculum](#-low-level-design-lld-python)
    - [OOP Foundations in Python](#0-oop-foundations-in-python)
    - [SOLID Principles](#1-solid-principles-in-python)
    - [Core Design Patterns](#2-gof-design-patterns)
    - [Concurrency & Thread Safety](#3-concurrency--multithreading)
-   - [25 Machine Coding Problems](#4-25-curated-sde-iii-machine-coding-problems)
+   - [30 Machine Coding Problems](#4-30-curated-sde-iii-machine-coding-problems)
    - [Testing](#5-testing)
 5. [High-Level Design (HLD) Curriculum](#-high-level-system-design-hld)
    - [Distributed Systems Fundamentals](#1-distributed-fundamentals)
    - [Core Building Blocks](#2-core-building-blocks)
-   - [20 End-to-End System Design Case Studies](#3-20-end-to-end-system-design-case-studies)
+   - [25 End-to-End System Design Case Studies](#3-25-end-to-end-system-design-case-studies)
 6. [AI/ML System Design Track (HLD + LLD)](#-aiml-system-design-track)
 7. [SDE-III Python Engineering Standards](#-sde-iii-python-engineering-standards)
 8. [Interactive Mentorship Workflow](#-interactive-mentorship-workflow)
@@ -112,7 +112,7 @@ open index.html
 - [asyncio vs Threads vs Processes](./lld/03_concurrency/05_asyncio_vs_threads/README.md)
 - [Classic Concurrency Problems](./lld/03_concurrency/06_classic_problems/README.md)
 
-### 4. 25 Curated SDE-III Machine Coding Problems
+### 4. 30 Curated SDE-III Machine Coding Problems
 
 Each problem includes requirements, edge cases, SDE-III rubrics, and a tested Python solution to compare with after your own attempt:
 
@@ -143,6 +143,11 @@ Each problem includes requirements, edge cases, SDE-III rubrics, and a tested Py
 | **23** | Shopping Cart and Coupons | `Hard` | Coupon strategy, idempotent checkout | [README](./lld/04_machine_coding/23_shopping_cart_coupons/README.md) | [solution.py](./lld/04_machine_coding/23_shopping_cart_coupons/solution.py) |
 | **24** | Connection Pool | `Hard` | Bounded pool, leases, health checks | [README](./lld/04_machine_coding/24_connection_pool/README.md) | [solution.py](./lld/04_machine_coding/24_connection_pool/solution.py) |
 | **25** | ATM Machine | `Hard` | State machine, exact change, reversal | [README](./lld/04_machine_coding/25_atm/README.md) | [solution.py](./lld/04_machine_coding/25_atm/solution.py) |
+| **26** | Hotel Booking | `Hard` | Date ranges, holds, refunds | [README](./lld/04_machine_coding/26_hotel_booking/README.md) | [solution.py](./lld/04_machine_coding/26_hotel_booking/solution.py) |
+| **27** | Library Management | `Medium` | Copies, waitlist, fines | [README](./lld/04_machine_coding/27_library_management/README.md) | [solution.py](./lld/04_machine_coding/27_library_management/solution.py) |
+| **28** | Inventory Management | `Hard` | Reservations, warehouses, ledger | [README](./lld/04_machine_coding/28_inventory_management/README.md) | [solution.py](./lld/04_machine_coding/28_inventory_management/solution.py) |
+| **29** | Stack Overflow (Q&A) | `Medium` | Votes, reputation, search index | [README](./lld/04_machine_coding/29_stack_overflow/README.md) | [solution.py](./lld/04_machine_coding/29_stack_overflow/solution.py) |
+| **30** | Text Editor with Undo | `Hard` | Piece table, command pattern | [README](./lld/04_machine_coding/30_text_editor_undo/README.md) | [solution.py](./lld/04_machine_coding/30_text_editor_undo/solution.py) |
 
 ### 5. Testing
 - [Unit Testing for Machine Coding Rounds](./lld/05_testing/01_unit_testing/README.md)
@@ -183,7 +188,7 @@ Each problem includes requirements, edge cases, SDE-III rubrics, and a tested Py
 - [Search Index](./hld/02_building_blocks/07_search_index/README.md)
 - [Object Storage & CDN](./hld/02_building_blocks/08_object_storage_and_cdn/README.md)
 
-### 3. 20 End-to-End System Design Case Studies
+### 3. 25 End-to-End System Design Case Studies
 
 Each case study contains an architectural blueprint (`design.md`) with capacity calculations, API contracts, schemas, Mermaid component diagrams, and SDE-III trade-off deep dives:
 
@@ -209,6 +214,11 @@ Each case study contains an architectural blueprint (`design.md`) with capacity 
 | **18** | Ad Click Aggregation | 1B clicks per day | Event time, dedup, reconciliation | [design.md](./hld/03_case_studies/18_ad_click_aggregation/design.md) |
 | **19** | Gaming Leaderboard | 10M daily users | Sorted sets, tie-breaking | [design.md](./hld/03_case_studies/19_leaderboard/design.md) |
 | **20** | Stock Exchange Matching | 500k orders/s peak | Deterministic matching, replication | [design.md](./hld/03_case_studies/20_stock_exchange/design.md) |
+| **21** | Event Ticket Booking | 500k fans, 50k seats | Waiting room, seat holds, unknown payment | [design.md](./hld/03_case_studies/21_ticket_booking/design.md) |
+| **22** | Hotel Reservation | 100M searches per day | Date ranges, room types, overbooking | [design.md](./hld/03_case_studies/22_hotel_reservation/design.md) |
+| **23** | Video Conferencing | 2M people at once | SFU, simulcast, TURN | [design.md](./hld/03_case_studies/23_video_conferencing/design.md) |
+| **24** | Online Code Judge | ~555 submissions/s peak | Sandboxing, fair timing, leases | [design.md](./hld/03_case_studies/24_online_code_judge/design.md) |
+| **25** | Live Video Comments | 1M viewers on one stream | Fan-out tree, sampling, moderation | [design.md](./hld/03_case_studies/25_live_comments/design.md) |
 
 ---
 

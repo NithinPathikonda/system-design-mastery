@@ -1,6 +1,6 @@
 # 📅 Study Plan: Starts Monday, 28 December 2026
 
-24 weeks, 1.5 to 2 hours a day, ending 13 June 2027. Short of time? Use the [P0-only path](#short-path-p0-only). If you miss days, move the plan; do not skip topics.
+26 weeks, 1.5 to 2 hours a day, ending 27 June 2027. Short of time? Use the [P0-only path](#short-path-p0-only). If you miss days, move the plan; do not skip topics.
 
 ## Week 1, day by day
 
@@ -14,7 +14,7 @@
 | **Sat 2 Jan** | [Dependency Inversion](./lld/01_solid_principles/05_dependency_inversion/README.md) | Same method |
 | **Sun 3 Jan** | Review | Explain all five principles out loud, with one example each |
 
-## All 24 weeks
+## All 26 weeks
 
 | Week | Dates | Theme | Topics |
 |---|---|---|---|
@@ -42,6 +42,8 @@
 | 22 | 24 May – 30 May | Case studies 5 | [job scheduler](./hld/03_case_studies/16_job_scheduler/README.md), [proximity service](./hld/03_case_studies/17_proximity_service/README.md), [ad click aggregation](./hld/03_case_studies/18_ad_click_aggregation/README.md), [leaderboard](./hld/03_case_studies/19_leaderboard/README.md), [stock exchange](./hld/03_case_studies/20_stock_exchange/README.md) |
 | 23 | 31 May – 6 Jun | AI/ML design | [chat assistant](./ai_ml/hld/07_chat_assistant/README.md), [semantic search](./ai_ml/hld/08_semantic_search/README.md), [ads click prediction](./ai_ml/hld/09_ads_click_prediction/README.md), [content moderation](./ai_ml/hld/10_content_moderation/README.md), [coding assistant](./ai_ml/hld/11_coding_assistant/README.md), [image generation](./ai_ml/hld/12_image_generation/README.md) |
 | 24 | 7 Jun – 13 Jun | AI/ML coding | [rag pipeline](./ai_ml/lld/09_rag_pipeline/README.md), [semantic cache](./ai_ml/lld/10_semantic_cache/README.md), [conversation memory](./ai_ml/lld/11_conversation_memory/README.md), [token rate limiter](./ai_ml/lld/12_token_rate_limiter/README.md), [continuous batching scheduler](./ai_ml/lld/13_continuous_batching_scheduler/README.md), [drift detector](./ai_ml/lld/14_drift_detector/README.md), [experiment assignment](./ai_ml/lld/15_experiment_assignment/README.md), [prompt registry](./ai_ml/lld/16_prompt_registry/README.md) |
+| 25 | 14 Jun – 20 Jun | Machine coding 5 | [hotel booking](./lld/04_machine_coding/26_hotel_booking/README.md), [library management](./lld/04_machine_coding/27_library_management/README.md), [inventory management](./lld/04_machine_coding/28_inventory_management/README.md), [stack overflow](./lld/04_machine_coding/29_stack_overflow/README.md), [text editor undo](./lld/04_machine_coding/30_text_editor_undo/README.md) |
+| 26 | 21 Jun – 27 Jun | Case studies 6 | [ticket booking](./hld/03_case_studies/21_ticket_booking/README.md), [hotel reservation](./hld/03_case_studies/22_hotel_reservation/README.md), [video conferencing](./hld/03_case_studies/23_video_conferencing/README.md), [online code judge](./hld/03_case_studies/24_online_code_judge/README.md), [live comments](./hld/03_case_studies/25_live_comments/README.md) |
 
 **Behavioural round**: from week 10, write one true story each Sunday with the [behavioural guide](./interview_kit/behavioural_guide.md). You will have all eight by week 17.
 

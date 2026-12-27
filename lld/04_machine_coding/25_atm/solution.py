@@ -799,6 +799,14 @@ def _check_review_fixes() -> None:
     assert atm2.retry_reversal(debit_tx) and not atm2.pending_reversals()
 
 
+def _is_held_here(lock: threading.Lock) -> bool:
+    """For the checks: does this thread hold `lock`? `lock.locked()` is also true for other threads."""
+    if lock.acquire(timeout=1.0):
+        lock.release()
+        return False
+    return True
+
+
 if __name__ == "__main__":
     def rejects(error: type[Exception], action: Callable[[], object]) -> None:
         try:
@@ -820,7 +828,7 @@ if __name__ == "__main__":
 
         def _assert_unlocked(self) -> None:
             if self._atm_ref:
-                assert not self._atm_ref[0]._lock.locked(), "bank backend must run outside ATM lock"
+                assert not _is_held_here(self._atm_ref[0]._lock), "bank backend must run outside ATM lock"
 
         def verify_pin(self, card_number: str, pin: str) -> bool:
             self._assert_unlocked()
@@ -861,7 +869,7 @@ if __name__ == "__main__":
 
         def dispense(self, notes: Mapping[int, int]) -> None:
             if self._atm_ref:
-                assert not self._atm_ref[0]._lock.locked(), "hardware dispenser must run outside lock"
+                assert not _is_held_here(self._atm_ref[0]._lock), "hardware dispenser must run outside lock"
             if self.should_jam:
                 raise RuntimeError("bill picker jammed")
             self.dispensed.append(dict(notes))
@@ -873,7 +881,7 @@ if __name__ == "__main__":
     printer_errors: list[Exception] = []
 
     def broken_printer(_rec: WithdrawalReceipt | DepositReceipt) -> None:
-        assert not atm._lock.locked(), "printer must run outside lock"
+        assert not _is_held_here(atm._lock), "printer must run outside lock"
         raise RuntimeError("out of receipt paper")
 
     atm = ATMMachine(
@@ -970,12 +978,15 @@ if __name__ == "__main__":
     orig_debit = bank.debit
 
     def slow_debit(tx_id: str, card_number: str, amount: int) -> BankResponse:
-        time.sleep(0.02)
+        # Stay in PROCESSING until all others were refused: a later withdrawal would be allowed.
+        others_refused.wait(timeout=5.0)
         return orig_debit(tx_id, card_number, amount)
 
     bank.debit = slow_debit  # type: ignore[method-assign]
     barrier = threading.Barrier(10)
     ok_count = [0]
+    refused = [0]
+    others_refused = threading.Event()
     c_lock = threading.Lock()
 
     def race(i: int) -> None:
@@ -985,7 +996,10 @@ if __name__ == "__main__":
             with c_lock:
                 ok_count[0] += 1
         except InvalidStateError:
-            pass
+            with c_lock:
+                refused[0] += 1
+                if refused[0] == 9:
+                    others_refused.set()
 
     threads = [threading.Thread(target=race, args=(i,)) for i in range(10)]
     for t in threads:

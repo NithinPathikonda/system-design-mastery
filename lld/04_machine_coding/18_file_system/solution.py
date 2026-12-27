@@ -578,6 +578,14 @@ def _check_review_fixes() -> None:
     assert seen[-1].event_type is EventType.DELETED
 
 
+def _is_held_here(lock: threading.Lock) -> bool:
+    """For the checks: does this thread hold `lock`? `lock.locked()` is also true for other threads."""
+    if lock.acquire(timeout=1.0):
+        lock.release()
+        return False
+    return True
+
+
 if __name__ == "__main__":
     def rejects(error: type[Exception], action: Callable[[], object]) -> None:
         try:
@@ -594,11 +602,11 @@ if __name__ == "__main__":
     )
 
     def crashing_watcher(_ev: FSEvent) -> None:
-        assert not fs._lock.locked(), "watcher must never run while holding fs lock"
+        assert not _is_held_here(fs._lock), "watcher must never run while holding fs lock"
         raise RuntimeError("indexer crashed")
 
     def recording_watcher(ev: FSEvent) -> None:
-        assert not fs._lock.locked(), "watcher must never run while holding fs lock"
+        assert not _is_held_here(fs._lock), "watcher must never run while holding fs lock"
         seen_events.append(ev)
 
     fs.watch("/", crashing_watcher)
@@ -654,7 +662,7 @@ if __name__ == "__main__":
 
     class ReentrantFilter:
         def matches(self, stat: FileStat) -> bool:
-            assert not fs._lock.locked(), "search filter must never run while holding fs lock"
+            assert not _is_held_here(fs._lock), "search filter must never run while holding fs lock"
             # Re-entering fs.stat() must not deadlock
             _ = fs.stat(stat.path)
             return ExtensionFilter(".py").matches(stat) and MinSizeFilter(5).matches(stat)

@@ -525,6 +525,14 @@ def _check_review_fixes() -> None:
         pass
 
 
+def _is_held_here(lock: threading.Lock) -> bool:
+    """For the checks: does this thread hold `lock`? `lock.locked()` is also true for other threads."""
+    if lock.acquire(timeout=1.0):
+        lock.release()
+        return False
+    return True
+
+
 if __name__ == "__main__":
     def rejects(error: type[Exception], action: Callable[[], object]) -> None:
         try:
@@ -544,7 +552,7 @@ if __name__ == "__main__":
         def evaluate(self, gate_id: str, prompt: PromptVersion, target_alias: str) -> EvalGateResponse:
             del prompt, target_alias
             if self._reg_ref:
-                assert not self._reg_ref[0]._lock.locked(), "EvalGate must run outside lock"
+                assert not _is_held_here(self._reg_ref[0]._lock), "EvalGate must run outside lock"
             self.calls.append(gate_id)
             if self.mode == "slow":
                 self.started.set()
@@ -563,7 +571,7 @@ if __name__ == "__main__":
     reg_ref.append(reg)
 
     def broken_audit(_r: PromotionRecord) -> None:
-        assert not reg._lock.locked(), "listener must run outside lock"
+        assert not _is_held_here(reg._lock), "listener must run outside lock"
         raise RuntimeError("audit bus down")
 
     reg.add_audit_listener(broken_audit)

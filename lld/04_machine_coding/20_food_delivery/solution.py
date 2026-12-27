@@ -702,6 +702,14 @@ def _check_review_fixes() -> None:
     assert service.retry_refund(order.order_id).state is OrderState.CANCELLED
 
 
+def _is_held_here(lock: threading.Lock) -> bool:
+    """For the checks: does this thread hold `lock`? `lock.locked()` is also true for other threads."""
+    if lock.acquire(timeout=1.0):
+        lock.release()
+        return False
+    return True
+
+
 if __name__ == "__main__":
     def rejects(error: type[Exception], action: Callable[[], object]) -> None:
         try:
@@ -722,7 +730,7 @@ if __name__ == "__main__":
         def charge(self, order_id: str, customer_id: str, amount_minor: int) -> PaymentResult:
             del customer_id
             if self._service_ref:
-                assert not self._service_ref[0]._lock.locked(), "payment gateway must run outside lock"
+                assert not _is_held_here(self._service_ref[0]._lock), "payment gateway must run outside lock"
             if self.mode == "timeout":
                 raise TimeoutError("bank gateway timed out")
             if self.mode == "decline":
@@ -732,7 +740,7 @@ if __name__ == "__main__":
 
         def refund(self, tx_id: str, amount_minor: int) -> bool:
             if self._service_ref:
-                assert not self._service_ref[0]._lock.locked(), "refund must run outside lock"
+                assert not _is_held_here(self._service_ref[0]._lock), "refund must run outside lock"
             if not self.refund_ok:
                 raise TimeoutError("refund endpoint down")
             self.refunds.append((tx_id, amount_minor))
@@ -746,11 +754,11 @@ if __name__ == "__main__":
     svc_ref.append(svc)
 
     def flaky_metrics(_o: Order) -> None:
-        assert not svc._lock.locked(), "listener must run outside lock"
+        assert not _is_held_here(svc._lock), "listener must run outside lock"
         raise RuntimeError("metrics collector down")
 
     def audit_log(o: Order) -> None:
-        assert not svc._lock.locked(), "listener must run outside lock"
+        assert not _is_held_here(svc._lock), "listener must run outside lock"
         events.append(o)
 
     svc.add_listener(flaky_metrics)

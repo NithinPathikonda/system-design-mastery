@@ -81,26 +81,28 @@ class SafeAsyncWallet:
 
 # --- 3. Offloading blocking calls with `asyncio.to_thread` --------------------
 
-def blocking_legacy_call(duration_s: float) -> str:
+def blocking_legacy_call(finish: threading.Event) -> str:
     """Simulates a synchronous blocking C/file/DB call that ignores asyncio."""
-    time.sleep(duration_s)
-    return "blocking_done"
+    return "blocking_done" if finish.wait(timeout=5.0) else "event loop was frozen"
 
 
-async def measure_ticks_during_offload(duration_s: float) -> tuple[str, int]:
+async def measure_ticks_during_offload() -> tuple[str, int]:
     ticks = 0
+    finish = threading.Event()  # set by the loop itself, so a frozen loop is always noticed
     stop = False
 
     async def heartbeat() -> None:
         nonlocal ticks
         while not stop:
             ticks += 1
+            if ticks == 3:
+                finish.set()
             await asyncio.sleep(0.005)
 
     hb_task = asyncio.create_task(heartbeat())
     try:
         # Offloading to a worker thread keeps the event loop ticking freely.
-        result = await asyncio.to_thread(blocking_legacy_call, duration_s)
+        result = await asyncio.to_thread(blocking_legacy_call, finish)
     finally:
         stop = True
         await hb_task
@@ -210,8 +212,8 @@ async def main() -> None:
     assert sorted(outcomes_safe) == [False, True] and safe.balance == 20
 
     # 3. Offloading sync blocking call via asyncio.to_thread keeps event loop responsive
-    res, ticks = await measure_ticks_during_offload(duration_s=0.04)
-    assert res == "blocking_done" and ticks >= 2
+    res, ticks = await measure_ticks_during_offload()
+    assert res == "blocking_done" and ticks >= 3
 
     # 4. Timeouts, cleanup on CancelledError, and TaskGroup sibling cancellation
     await verify_timeout_and_cleanup()

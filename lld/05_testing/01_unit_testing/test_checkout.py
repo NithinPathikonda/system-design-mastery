@@ -61,11 +61,17 @@ class PlaceOrderTests(unittest.TestCase):
         service = CheckoutService(gateway, {"pen": 5})
         for order_id, sku, quantity, cents in (("", "pen", 1, 100), ("o1", "", 1, 100),
                                                ("o1", "pen", 0, 100), ("o1", "pen", -1, 100),
-                                               ("o1", "pen", 1, 0)):
+                                               ("o1", "pen", 1, 0), ("  ", "pen", 1, 100), ("o1", "pen", True, 100),
+                                               ("o1", "pen", float("nan"), 100), ("o1", "pen", 1, 9.5)):
             with self.subTest(order_id=order_id, sku=sku, quantity=quantity, cents=cents):
                 with self.assertRaises(InvalidOrderError):
                     service.place_order(order_id, sku, quantity, cents)
         self.assertEqual((service.stock_of("pen"), gateway.charged), (5, []))
+
+    def test_stock_must_be_whole_numbers(self) -> None:
+        for units in (-1, True, float("nan")):
+            with self.subTest(units=units), self.assertRaises(InvalidOrderError):
+                CheckoutService(FakeGateway(), {"pen": units})
 
     def test_declined_payment_returns_stock(self) -> None:
         service = CheckoutService(FakeGateway(error=PaymentDeclinedError()), {"pen": 5})

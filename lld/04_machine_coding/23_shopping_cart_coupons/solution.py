@@ -745,6 +745,14 @@ def _check_review_fixes() -> None:
     assert cart.quote("u").subtotal_minor == 100  # only the item added later
 
 
+def _is_held_here(lock: threading.Lock) -> bool:
+    """For the checks: does this thread hold `lock`? `lock.locked()` is also true for other threads."""
+    if lock.acquire(timeout=1.0):
+        lock.release()
+        return False
+    return True
+
+
 if __name__ == "__main__":
     def rejects(error: type[Exception], action: Callable[[], object]) -> None:
         try:
@@ -764,7 +772,7 @@ if __name__ == "__main__":
         def charge(self, order_id: str, user_id: str, amount_minor: int) -> ChargeResult:
             del user_id
             if self._svc_ref:
-                assert not self._svc_ref[0]._lock.locked(), "payment gateway must run outside lock"
+                assert not _is_held_here(self._svc_ref[0]._lock), "payment gateway must run outside lock"
             self.last_order_id = order_id
             if self.mode == "timeout":
                 raise TimeoutError("gateway timed out")
@@ -786,7 +794,7 @@ if __name__ == "__main__":
     svc_ref.append(svc)
 
     def broken_analytics(_r: OrderReceipt) -> None:
-        assert not svc._lock.locked(), "listener must run outside lock"
+        assert not _is_held_here(svc._lock), "listener must run outside lock"
         raise RuntimeError("analytics pipeline down")
 
     svc.add_listener(broken_analytics)
@@ -865,7 +873,7 @@ if __name__ == "__main__":
             return CouponTier.CART
 
         def compute_discount_minor(self, ctx: PricingContext) -> int:
-            assert not svc._lock.locked(), "custom CouponRule must run outside service lock"
+            assert not _is_held_here(svc._lock), "custom CouponRule must run outside service lock"
             return min(200, ctx.running_total_minor)
 
     svc.register_coupon(CouponSpec("CUSTOM200", CheckingRule()))

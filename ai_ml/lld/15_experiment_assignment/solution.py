@@ -522,6 +522,14 @@ def _check_review_fixes() -> None:
             pass
 
 
+def _is_held_here(lock: threading.Lock) -> bool:
+    """For the checks: does this thread hold `lock`? `lock.locked()` is also true for other threads."""
+    if lock.acquire(timeout=1.0):
+        lock.release()
+        return False
+    return True
+
+
 if __name__ == "__main__":
     def rejects(error: type[Exception], action: Callable[[], object]) -> None:
         try:
@@ -541,7 +549,7 @@ if __name__ == "__main__":
         def record(self, exposure_id: str, assignment: Assignment) -> ExposureResponse:
             del assignment
             if self._eng_ref:
-                assert not self._eng_ref[0]._lock.locked(), "ExposureLogger must run outside lock"
+                assert not _is_held_here(self._eng_ref[0]._lock), "ExposureLogger must run outside lock"
             if self.mode == "slow":
                 self.started.set()
                 self.release.wait(timeout=2.0)
@@ -591,7 +599,7 @@ if __name__ == "__main__":
 
     print("=== 3. Lock-free targeting rule, QA override, pause, and winner rollout ===")
     def india_only(u: UserContext) -> bool:
-        assert not eng._lock.locked(), "targeting predicate must run outside lock"
+        assert not _is_held_here(eng._lock), "targeting predicate must run outside lock"
         return u.attributes.get("country") == "IN"
 
     eng.create_layer("pricing")
