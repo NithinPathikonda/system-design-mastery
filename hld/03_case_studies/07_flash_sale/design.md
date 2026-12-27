@@ -1,5 +1,14 @@
 # System Design: Flash Sale (limited stock, huge demand)
 
+## The idea
+- **Hard part**: refusing 99% of a huge crowd cheaply, and never selling more than the stock.
+- **Picture it**: a shop with 100 cheap televisions. Staff walk along the queue outside and hand out 100 vouchers. Everybody after that is sent home from the street and never reaches the till. The till still checks the stock list before it reserves a television.
+- **Key idea**: drop traffic in layers (*CDN, rate limit, waiting room*), claim a unit with one *atomic* step in Redis, and let a *conditional update* in the database have the last word.
+- **Why the simple way fails**: sending everybody to the database. If one stock row can take *1,000 updates per second*, 1M requests need 1,000 seconds, about 17 minutes, to sell 10,000 units. Reading the stock first and lowering it in a second step is worse: two buyers can both see "1 left".
+- **Remember**: "Say no early and cheaply, claim atomically in Redis, and let the database make overselling impossible."
+
+---
+
 ## 1. Requirements & Scope
 - **Functional**: sell a limited quantity from a fixed start time; one unit per user; hold the item while the user pays; release it if payment fails.
 - **Non-functional**: **never oversell**; the rest of the shop keeps working; fair enough admission; a clear answer within a few seconds.

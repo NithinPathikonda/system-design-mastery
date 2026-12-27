@@ -1,5 +1,14 @@
 # System Design Architecture: Enterprise RAG Platform
 
+## The idea
+- **Hard part**: finding the few passages that answer the question, and never showing one that this user may not read.
+- **Picture it**: an exam with an open book. A helper brings the student a few pages, and a guard checks at the last moment whether this student may see them. The student answers only from those pages and names them. If no page helps, the right answer is "I could not find this".
+- **Key idea**: *hybrid search* (vectors and keywords), a *re-ranker* that keeps the best few chunks, and permissions checked twice: roughly during the search, and exactly just before the prompt.
+- **Why the simple way fails**: searching first and checking permissions only at the end. If a user may read 1% of the documents, spread evenly, then all of the 50 nearest chunks are forbidden in about 60% of searches, and the user gets nothing although an answer may exist.
+- **Remember**: "Filter early, check again late, send few but good chunks, and say so when nothing was found."
+
+---
+
 ## 1. Requirements & Scope
 - **Functional**: ingest wikis, PDFs and tickets; answer with citations; enforce document permissions; collect feedback.
 - **Non-functional**: first token P95 < 2 s; new or edited documents searchable < 5 min; permission revocation effective < 1 min; 99.9% availability.

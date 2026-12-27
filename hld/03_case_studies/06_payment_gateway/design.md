@@ -1,5 +1,14 @@
 # System Design: Payment Gateway (Stripe / Razorpay style)
 
+## The idea
+- **Hard part**: knowing what to do when the bank does not answer, because the money may or may not have moved.
+- **Picture it**: you ask your bank by phone to send money, and the line goes dead. You do not simply ask for a new transfer. You call back and say, "What happened to number 4711?" Until you know, you write "unclear" in your notes, not "failed".
+- **Key idea**: an *idempotency key* with a unique constraint stops double requests, a *`PENDING` state* covers the unknown outcome, and a *double-entry ledger* records every movement in the same transaction as the status.
+- **Why the simple way fails**: treating a timeout as a failure and charging again. At 10,000 payments per second, if *0.1%* time out and *half* of those did go through, 5 customers are charged twice every second.
+- **Remember**: "A timeout is not a failure. Keep it pending, ask the provider with the same reference, and compare the books every day."
+
+---
+
 ## 1. Requirements & Scope
 - **Functional**: merchants create payments; we call banks or card networks; refunds; webhooks; a ledger and daily settlement.
 - **Non-functional**: never charge twice; never lose a recorded payment; every money movement can be audited; 99.99% availability; correctness is preferred over speed.

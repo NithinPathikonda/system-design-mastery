@@ -186,9 +186,9 @@ Add it above section 1 of each `design.md`. Do not add it to the README, because
 
 | Claude (19 pages) | Antigravity (20 pages) |
 |---|---|
-| [ ] P0 `hld/03_case_studies` 01 to 05 | [ ] P0 `hld/03_case_studies` 14 to 20 |
-| [ ] P0 `hld/03_case_studies` 06 to 13 | [ ] P0 `hld/03_case_studies` 21 to 27 |
-| [ ] P1 `ai_ml/hld` 01 to 06 | [ ] P1 `ai_ml/hld` 07 to 12 |
+| [x] P0 `hld/03_case_studies` 01 to 05 | [ ] P0 `hld/03_case_studies` 14 to 20 |
+| [x] P0 `hld/03_case_studies` 06 to 13 | [ ] P0 `hld/03_case_studies` 21 to 27 |
+| [x] P1 `ai_ml/hld` 01 to 06 | [ ] P1 `ai_ml/hld` 07 to 12 |
 
 **Gate 11**: the reviewer checks each idea against the deep dives of the same page, and repeats all arithmetic.
 

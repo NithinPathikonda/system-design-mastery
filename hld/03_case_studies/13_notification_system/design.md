@@ -1,5 +1,14 @@
 # System Design: Multi-Channel Notification System
 
+## The idea
+- **Hard part**: getting a login code out in 5 seconds while a campaign of millions is running, and not sending anything twice.
+- **Picture it**: a road with its own lane for ambulances. A long line of lorries with advertising may fill the other lanes, but it can never stand in front of an ambulance.
+- **Key idea**: separate *queues and workers* for each priority and channel. An *outbox* and unique keys stop duplicates, and a send that timed out is marked *`UNKNOWN`* instead of being repeated blindly.
+- **Why the simple way fails**: one queue for everything. A campaign of 5 million messages at *5,000 per second* takes 1,000 seconds, about 17 minutes. A login code that arrives behind it waits just as long, and by then the user has given up.
+- **Remember**: "Give urgent messages their own lane, and treat a timeout from the provider as unknown, not as failed."
+
+---
+
 ## 1. Requirements & Scope
 - **Functional**: send notifications across Push (APNs/FCM), Email, SMS, and In-App channels using versioned templates; respect per-user channel opt-outs, quiet hours, and frequency caps; track delivery receipts and click/open callbacks; support priority tiers (`CRITICAL` for OTP/security, `TRANSACTIONAL`, `MARKETING`).
 - **Non-functional**: `CRITICAL` P99 < 5 seconds end-to-end; `MARKETING` may absorb minute-scale queueing; 99.95% ingestion availability; at-least-once delivery with strict deduplication on `idempotency_key` to prevent spam storms.

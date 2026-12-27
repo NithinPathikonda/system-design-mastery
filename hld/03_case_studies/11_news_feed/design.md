@@ -1,5 +1,14 @@
 # System Design: News Feed (Twitter / Instagram Home Timeline)
 
+## The idea
+- **Hard part**: showing a feed in under 200 ms when some authors have 200 followers and others have 50 million.
+- **Picture it**: a village postman. A normal letter is copied into the mailbox of each friend, so reading is quick. For news from the mayor, one poster on the square is enough. In the evening you empty your mailbox and look at the poster.
+- **Key idea**: *hybrid fan-out*. Posts from normal accounts are pushed into each follower's ready-made timeline. Posts from very big accounts are stored once and merged in when somebody reads.
+- **Why the simple way fails**: pushing everything: one post to 50 million followers takes all of our 350,000 writes per second for 143 seconds, but it should be visible in 5. Pulling everything: 35,000 feed loads per second from *200 followed accounts* each is 7 million lookups per second.
+- **Remember**: "Push for normal accounts, pull for the very big ones, and merge the two when the feed is read."
+
+---
+
 ## 1. Requirements & Scope
 - **Functional**: publish posts (text + media references), follow/unfollow users, fetch a paginated home feed (chronological or ranked) of posts from followed accounts, delete posts.
 - **Non-functional**: feed read P99 < 200 ms; new post visible to followers within *5 seconds* (eventual consistency); 99.95% read availability; no duplicate posts on publish retry.

@@ -1,5 +1,14 @@
 # System Design: Chat (WhatsApp / Slack style)
 
+## The idea
+- **Hard part**: never losing a message and keeping one order for everybody, while phones go offline all the time.
+- **Picture it**: the shift book in a factory. Every note gets the next number and is written down before the writer hears "noted". A worker who comes back from holiday says "I have read up to 57" and reads everything after that.
+- **Key idea**: *store first, then confirm*. One owner per conversation gives each message a rising number (`seq`). Each device remembers the last number it has and asks for the rest when it reconnects.
+- **Why the simple way fails**: copying a message into every inbox turns one message in a group of 1,000 into 1,000 writes. Storing it once and keeping a "read up to" number per member needs one. And if the server says "sent" before it stores the message, a crash in between loses it for good.
+- **Remember**: "Store first, then say sent. Number the messages in each conversation, and let every device ask for what comes after its last number."
+
+---
+
 ## 1. Requirements & Scope
 - **Functional**: one-to-one and group messages (*up to 1,000 members*); sent, delivered and read receipts; offline delivery; online status; media.
 - **Non-functional**: delivery P99 < 500 ms when both are online; no acknowledged message is lost; messages appear in the same order for everyone in a conversation; 99.99% availability.

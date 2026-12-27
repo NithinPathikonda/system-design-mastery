@@ -1,5 +1,14 @@
 # System Design Architecture: Distributed ML Training Platform
 
+## The idea
+- **Hard part**: keeping 512 GPUs working together for weeks, although one of their 64 machines fails about every 11 hours.
+- **Picture it**: an orchestra that can only play when everybody is there. Do not open the hall for half of it. When one player falls ill, all stop, a substitute sits down, and they go on from the last mark in the score.
+- **Key idea**: *gang scheduling* gives a job all its GPUs or none. *Asynchronous checkpoints* are the marks in the score, and warm spare machines are the substitutes.
+- **Why the simple way fails**: starting with whatever is free. Two jobs that need 512 GPUs can hold 256 each and wait for each other forever. And without checkpoints, a two-week run meets about 30 failures and starts from zero each time. With one every 30 minutes, a failure costs about 15 minutes of work on average, plus the restart.
+- **Remember**: "All or nothing when it starts, save often in the background, and measure useful training time, not busy GPUs."
+
+---
+
 ## 1. Requirements & Scope
 - **Functional**: submit and manage training jobs from 1 to 512 GPUs across 500 ML engineers; enforce team quotas, fair sharing, and preemption; detect node/GPU failures and auto-resume from checkpoints; track lineage (code, data, config, environment) and publish artifacts to a model registry.
 - **Non-functional**: high effective GPU goodput (useful training time, not just busy time); zero deadlocks on multi-node gang jobs; automatic crash recovery on multi-week runs; reproducible experiments; 99.9% control-plane availability.

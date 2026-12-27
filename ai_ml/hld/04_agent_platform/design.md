@@ -1,5 +1,14 @@
 # System Design Architecture: AI Agent Platform
 
+## The idea
+- **Hard part**: letting a model act in the real world for up to an hour, when a worker can crash at any step and the model can be tricked.
+- **Picture it**: a builder who keeps a site diary. Before ordering anything they write down the order and its number. If they fall ill, the next builder asks the shop about that number instead of ordering again. Expensive things need the owner's signature, and meanwhile they work somewhere else.
+- **Key idea**: *durable execution*. Every step is saved, and a *tool intent* with an idempotency key is written before the call. Code outside the model enforces permissions, limits and *human approval*.
+- **Why the simple way fails**: a loop in the memory of one worker. If it crashes just after sending an email, the restart sends it again. And if *1,000 runs* wait 2 hours for approval, 1,000 workers do nothing, while a saved run needs only a table row.
+- **Remember**: "Write the intent before the action, resume from the log, and keep the safety rules in code, not in the prompt."
+
+---
+
 ## 1. Requirements & Scope
 - **Functional**: register agents and typed tools; execute multi-step runs lasting up to 1 hour; run generated code in isolated sandboxes; pause for human approval on risky actions; stream progress and keep a complete audit trail.
 - **Non-functional**: survive worker crashes without repeating side effects; enforce user-scoped permissions; hard caps on steps, tokens, and run duration; 99.9% control-plane availability; approval waits (minutes to hours) consume no worker threads.

@@ -1,5 +1,14 @@
 # System Design Architecture: LLM Inference Serving
 
+## The idea
+- **Hard part**: keeping expensive GPUs full while every user still sees the first word quickly.
+- **Picture it**: a kitchen with a few burners. As soon as one dish is done, the next order takes that burner. A very big pot is prepared in small steps, so the other dishes do not wait for it.
+- **Key idea**: *continuous batching* lets requests join and leave at every step. *Paged KV cache* gives memory only when it is needed, and the router prefers the server that already holds the same *prefix*.
+- **Why the simple way fails**: fixed batches. Seven answers of 10 tokens share a batch with one of 1,000 tokens. At 25 ms per token, the seven are finished after 0.25 seconds, but their places stay empty until the long one ends after 25 seconds. New users wait outside, and the goal for the first token is 1 second.
+- **Remember**: "Schedule at every token step, treat KV cache as the memory budget, and scale on queue time, not on GPU usage."
+
+---
+
 ## 1. Requirements & Scope
 - **Functional**: streaming chat completions, cancellation, per-tenant quotas, multiple model versions.
 - **Non-functional**: TTFT P95 < 1 s; inter-token latency ~25 ms; 99.9% availability; interactive traffic goes ahead of batch jobs.

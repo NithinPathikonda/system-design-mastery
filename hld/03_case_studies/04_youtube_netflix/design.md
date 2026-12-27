@@ -1,5 +1,14 @@
 # System Design: Video Streaming (YouTube / Netflix)
 
+## The idea
+- **Hard part**: sending about 80 Tb/s to viewers whose networks are all different, without paying for every byte from our own servers.
+- **Picture it**: a publisher with many local bookshops. Every shop has the popular books, and a rare one is ordered from the central store. Books are sold one chapter at a time, in small or large print, so a reader can switch between chapters.
+- **Key idea**: cut each video into short segments in several qualities. The player picks the quality of the next segment (*adaptive bitrate*), and a *CDN* close to the viewer serves the segments.
+- **Why the simple way fails**: sending one big file from our own servers needs 80 Tb/s. With *100 Gb/s per server*, that is 800 servers at full speed for an average hour, and more at the peak. A file with only one quality also stops and waits whenever the viewer's network is slower than the video.
+- **Remember**: "Cut the video into small segments, encode each one in several qualities, and let the CDN serve them."
+
+---
+
 ## 1. Requirements & Scope
 - **Functional**: upload large videos; process them into several qualities; play on any device with quality that adapts to the network; search and view counts.
 - **Non-functional**: playback starts < 2 s; rebuffering is rare; uploads survive network breaks; no uploaded video is lost; 99.99% for playback.

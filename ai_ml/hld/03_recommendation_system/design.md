@@ -1,5 +1,14 @@
 # System Design Architecture: Personalized Feed Recommendations
 
+## The idea
+- **Hard part**: choosing 20 good videos out of 100 million in under 300 ms.
+- **Picture it**: hiring for one job with thousands of applications. You read every letter for a few seconds, look at some more closely, and invite only a handful to a long interview. Nobody interviews everybody.
+- **Key idea**: a *funnel*. Fast retrieval finds about 2,000 candidates, a light ranker keeps 500, a heavy model scores those, and a last step adds variety. Every stage has a simpler fallback, so the feed is never empty.
+- **Why the simple way fails**: running the heavy model on everything. At *500,000 scores per second* on one GPU, 100 million videos take 200 seconds of GPU time for a single page. Scoring 500 takes 1 millisecond.
+- **Remember**: "Cheap and wide first, expensive and narrow last, and log the exact features you used, so training sees the same as serving."
+
+---
+
 ## 1. Requirements & Scope
 - **Functional**: personalized pages of 20 videos; no repeats; react to actions within the session; support new users and new videos.
 - **Non-functional**: P99 < 300 ms; 99.95% availability; always return *something*.

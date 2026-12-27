@@ -1,5 +1,14 @@
 # System Design: URL Shortener (TinyURL / Bitly)
 
+## The idea
+- **Hard part**: giving every link a short code that nobody else has, and then answering 100 times more reads than writes very quickly.
+- **Picture it**: speed dial on a phone. One short button stands for a long number. You set it rarely and press it all the time. Each shop gets its own block of buttons in advance, so two shops never give out the same one.
+- **Key idea**: each server takes a *range* of numbers, scrambles each number so codes are hard to guess, and writes it in *Base62*. Redirects are answered from a cache, and clicks are counted later from events.
+- **Why the simple way fails**: cutting a hash down to 7 characters is not unique. With 6 billion links in 3.5 trillion codes, about 1 new code in 590 is already taken. At 40 new links per second that is one clash every 15 seconds, and without a check it overwrites somebody's link.
+- **Remember**: "Hand out number ranges so codes never clash, serve redirects from a cache, and never let click counting slow a redirect."
+
+---
+
 ## 1. Requirements & Scope
 - **Functional**: create a short link for a long URL; redirect; optional custom alias and expiry; click counts.
 - **Non-functional**: redirect P99 < 100 ms in the server's region; 99.99% availability for redirects (creating links may be lower); a link, once returned, is never lost or reassigned.
