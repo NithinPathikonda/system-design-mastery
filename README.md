@@ -11,7 +11,7 @@
 
 ## 📑 Table of Contents
 1. [What Separates SDE-II from SDE-III?](#-what-separates-sde-ii-from-sde-iii)
-2. [Study plan (26 weeks, with dates)](./STUDY_PLAN.md) and [why each phase matters](./ROADMAP.md)
+2. [Study plan (27 weeks, with dates)](./STUDY_PLAN.md) and [why each phase matters](./ROADMAP.md)
 3. [Interactive Progress Dashboard (`index.html`)](#-interactive-progress-dashboard-indexhtml)
 4. [Low-Level Design (LLD) Curriculum](#-low-level-design-lld-python)
    - [OOP Foundations in Python](#0-oop-foundations-in-python)
@@ -23,7 +23,7 @@
 5. [High-Level Design (HLD) Curriculum](#-high-level-system-design-hld)
    - [Distributed Systems Fundamentals](#1-distributed-fundamentals)
    - [Core Building Blocks](#2-core-building-blocks)
-   - [25 End-to-End System Design Case Studies](#3-25-end-to-end-system-design-case-studies)
+   - [27 End-to-End System Design Case Studies](#3-27-end-to-end-system-design-case-studies)
 6. [AI/ML System Design Track (HLD + LLD)](#-aiml-system-design-track)
 7. [SDE-III Python Engineering Standards](#-sde-iii-python-engineering-standards)
 8. [Interactive Mentorship Workflow](#-interactive-mentorship-workflow)
@@ -103,6 +103,7 @@ open index.html
 - [Iterator](./lld/02_design_patterns/14_iterator/README.md)
 - [Mediator](./lld/02_design_patterns/15_mediator/README.md)
 - [Repository & Unit of Work](./lld/02_design_patterns/16_repository_unit_of_work/README.md)
+- [Five More: Flyweight, Prototype, Bridge, Visitor, Memento](./lld/02_design_patterns/17_five_more_patterns/README.md)
 
 ### 3. Concurrency & Multithreading
 - [Locks, Deadlocks & Thread-Safety](./lld/03_concurrency/01_locks_and_deadlocks/README.md)
@@ -177,6 +178,9 @@ Each problem includes requirements, edge cases, SDE-III rubrics, and a tested Py
 - [Probabilistic Data Structures](./hld/01_fundamentals/18_probabilistic_structures/README.md)
 - [Multi-Region & Safe Deployments](./hld/01_fundamentals/19_multi_region_and_deploys/README.md)
 - [Incidents, Privacy & Cost](./hld/01_fundamentals/20_incidents_privacy_and_cost/README.md)
+- [GraphQL](./hld/01_fundamentals/21_graphql/README.md)
+- [Kubernetes & Service Mesh](./hld/01_fundamentals/22_kubernetes_and_service_mesh/README.md)
+- [Data Warehouse & Lakehouse](./hld/01_fundamentals/23_data_warehouse_and_lakehouse/README.md)
 
 ### 2. Core Building Blocks
 - [Distributed Rate Limiter](./hld/02_building_blocks/01_distributed_rate_limiter/README.md)
@@ -188,7 +192,7 @@ Each problem includes requirements, edge cases, SDE-III rubrics, and a tested Py
 - [Search Index](./hld/02_building_blocks/07_search_index/README.md)
 - [Object Storage & CDN](./hld/02_building_blocks/08_object_storage_and_cdn/README.md)
 
-### 3. 25 End-to-End System Design Case Studies
+### 3. 27 End-to-End System Design Case Studies
 
 Each case study contains an architectural blueprint (`design.md`) with capacity calculations, API contracts, schemas, Mermaid component diagrams, and SDE-III trade-off deep dives:
 
@@ -219,6 +223,8 @@ Each case study contains an architectural blueprint (`design.md`) with capacity 
 | **23** | Video Conferencing | 2M people at once | SFU, simulcast, TURN | [design.md](./hld/03_case_studies/23_video_conferencing/design.md) |
 | **24** | Online Code Judge | ~555 submissions/s peak | Sandboxing, fair timing, leases | [design.md](./hld/03_case_studies/24_online_code_judge/design.md) |
 | **25** | Live Video Comments | 1M viewers on one stream | Fan-out tree, sampling, moderation | [design.md](./hld/03_case_studies/25_live_comments/design.md) |
+| **26** | Maps and Navigation | 100M users per day | Route search, live traffic, ETA | [design.md](./hld/03_case_studies/26_google_maps/design.md) |
+| **27** | Email Service | 6B messages per day | SMTP, retries, sync, spam | [design.md](./hld/03_case_studies/27_email_service/design.md) |
 
 ---
 

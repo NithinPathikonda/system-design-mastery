@@ -118,6 +118,15 @@ Priority: **P0** = asked very often, **P1** = common, **P2** = nice to have.
 
 **Gate 5**: cross-review of M8 and the M6 problems, same rules as Gate 1. Claude reviewed and corrected the ten M6 problems; Antigravity reviewed Claude's five pages. Antigravity then reviewed those corrections, and its findings were fixed.
 
+#### M9: Extra topics
+| Claude | Antigravity |
+|---|---|
+| [x] Fundamentals `21_graphql`, `22_kubernetes_and_service_mesh`, `23_data_warehouse_and_lakehouse` | [ ] Review all six M9 topics |
+| [x] HLD `26_google_maps`, `27_email_service` | |
+| [x] Pattern `17_five_more_patterns` | |
+
+**Gate 6**: cross-review of M9, same rules as Gate 1.
+
 ---
 
 ## 3. Quality standard (both tools)

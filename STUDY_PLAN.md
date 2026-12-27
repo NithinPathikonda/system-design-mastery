@@ -1,6 +1,6 @@
 # 📅 Study Plan: Starts Monday, 28 December 2026
 
-26 weeks, 1.5 to 2 hours a day, ending 27 June 2027. Short of time? Use the [P0-only path](#short-path-p0-only). If you miss days, move the plan; do not skip topics.
+27 weeks, 1.5 to 2 hours a day, ending 4 July 2027. Short of time? Use the [P0-only path](#short-path-p0-only). If you miss days, move the plan; do not skip topics.
 
 ## Week 1, day by day
 
@@ -14,7 +14,7 @@
 | **Sat 2 Jan** | [Dependency Inversion](./lld/01_solid_principles/05_dependency_inversion/README.md) | Same method |
 | **Sun 3 Jan** | Review | Explain all five principles out loud, with one example each |
 
-## All 26 weeks
+## All 27 weeks
 
 | Week | Dates | Theme | Topics |
 |---|---|---|---|
@@ -44,6 +44,7 @@
 | 24 | 7 Jun – 13 Jun | AI/ML coding | [rag pipeline](./ai_ml/lld/09_rag_pipeline/README.md), [semantic cache](./ai_ml/lld/10_semantic_cache/README.md), [conversation memory](./ai_ml/lld/11_conversation_memory/README.md), [token rate limiter](./ai_ml/lld/12_token_rate_limiter/README.md), [continuous batching scheduler](./ai_ml/lld/13_continuous_batching_scheduler/README.md), [drift detector](./ai_ml/lld/14_drift_detector/README.md), [experiment assignment](./ai_ml/lld/15_experiment_assignment/README.md), [prompt registry](./ai_ml/lld/16_prompt_registry/README.md) |
 | 25 | 14 Jun – 20 Jun | Machine coding 5 | [hotel booking](./lld/04_machine_coding/26_hotel_booking/README.md), [library management](./lld/04_machine_coding/27_library_management/README.md), [inventory management](./lld/04_machine_coding/28_inventory_management/README.md), [stack overflow](./lld/04_machine_coding/29_stack_overflow/README.md), [text editor undo](./lld/04_machine_coding/30_text_editor_undo/README.md) |
 | 26 | 21 Jun – 27 Jun | Case studies 6 | [ticket booking](./hld/03_case_studies/21_ticket_booking/README.md), [hotel reservation](./hld/03_case_studies/22_hotel_reservation/README.md), [video conferencing](./hld/03_case_studies/23_video_conferencing/README.md), [online code judge](./hld/03_case_studies/24_online_code_judge/README.md), [live comments](./hld/03_case_studies/25_live_comments/README.md) |
+| 27 | 28 Jun – 4 Jul | Extra topics | [graphql](./hld/01_fundamentals/21_graphql/README.md), [kubernetes and service mesh](./hld/01_fundamentals/22_kubernetes_and_service_mesh/README.md), [data warehouse and lakehouse](./hld/01_fundamentals/23_data_warehouse_and_lakehouse/README.md), [five more patterns](./lld/02_design_patterns/17_five_more_patterns/README.md), [google maps](./hld/03_case_studies/26_google_maps/README.md), [email service](./hld/03_case_studies/27_email_service/README.md) |
 
 **Behavioural round**: from week 10, write one true story each Sunday with the [behavioural guide](./interview_kit/behavioural_guide.md). You will have all eight by week 17.
 
