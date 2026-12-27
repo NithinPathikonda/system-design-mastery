@@ -1,5 +1,14 @@
 # System Design: Semantic Product Search
 
+## The idea
+- **Hard part**: answering 10,000 product searches/s across 500M items in under 200 ms so both exact model codes and plain-English descriptions return in-stock results.
+- **Picture it**: two assistants in a hardware store. One knows every exact part code on the box, and the other knows which tool fixes a rattling door. Both bring back items already filtered for your budget, and a senior clerk orders the final shelf.
+- **Key idea**: *hybrid two-tower retrieval plus reranking*. Compress 500M item vectors to `int8` (~384 GB), run keyword search and in-index filtered vector search in parallel, keep fast-changing price and stock as attributes, and rank a few hundred candidates.
+- **Why the simple way fails**: storing 500M `float32` vectors needs ~1.5 TB of RAM—4× the ~384 GB for `int8`. Vectors alone miss exact codes like `WH-1000XM5`, and filtering stock *after* fetching 100 hits can leave zero results.
+- **Remember**: "Combine keyword and in-index filtered vector search, quantize to `int8`, version encoders together, and fall back to keywords."
+
+---
+
 ## 1. Requirements & Scope
 - **Functional**: free-text search with filters and sorting; understand synonyms; handle exact model numbers.
 - **Non-functional**: P99 < 200 ms; new items searchable within *5 minutes*; price and stock correct at checkout; 99.95% availability.
