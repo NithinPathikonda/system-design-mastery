@@ -3,6 +3,15 @@
 
 ---
 
+## The idea
+- **Hard part**: letting concurrent transactions read a stable view, nest rollbacks, and still catch conflicting writes without holding one lock while callers think.
+- **Picture it**: transparent tracing sheets stacked over a blueprint. Each nested transaction writes on a fresh top sheet; committing copies it onto the sheet below, and rolling back throws the top sheet away.
+- **Key idea**: take a *snapshot* at `begin()`, buffer edits in a *savepoint layer stack*, and validate versions under the store lock at commit (*optimistic concurrency control* with tombstones for deletes).
+- **Why the simple way fails**: updating live keys directly lets two transactions both read balance 100 and write 90, losing one withdrawal, and rolling back an inner step erases the outer work too.
+- **Remember**: "Isolate work on a snapshot plus nested overlay layers, and check version numbers atomically under the store lock at commit."
+
+---
+
 ## 1. Functional Requirements (FR)
 - Basic key-value operations: `get(key)`, `set(key, value, ttl_s=None)`, `delete(key)`, `exists(key)`.
 - Support storing `None` as a real value without confusing it with a missing or deleted key.
@@ -44,7 +53,28 @@
 
 ---
 
-## 5. Follow-Up Interview Questions
+## 5. Build Order and Costs
+A plan for 60 minutes. Get the first three rows running before you add more.
+
+| Minutes | Build | Say or ask |
+|---|---|---|
+| 0–10 | `_Entry` with version + sentinel `_DELETED`, `IsolationLevel`, exceptions | Ask: do we need Snapshot Isolation only, or Serializable too? |
+| 10–25 | `Transaction` with snapshot view and nested `_layers` overlay stack | Inner `commit()` merges up one layer; inner `rollback()` pops it |
+| 25–40 | `_commit_tx()` with OCC version check and tombstones under store lock | Keep tombstones so a delete never looks like an untouched key |
+| 40–50 | `SERIALIZABLE` read-set validation, TTL, and transaction deadlines | Read-set checks catch write skew when write-sets do not overlap |
+| 50–60 | `run_in_tx()`, idempotency keys, lock-free listeners, race tests | Test write skew, delete-vs-update races, and deep-copy isolation |
+
+| Operation | Cost | Why |
+|---|---|---|
+| `begin()` | O(keys) | Shallow copy of `self._data` (including tombstones) gives an immutable snapshot view |
+| `tx.get()` / `tx.set()` | O(depth) + value copy | `get()` walks nested layers from top down; both deep-copy mutable values |
+| Nested `commit()` (`depth > 1`) | O(inner_writes) | Merges the top overlay dictionary into its parent layer |
+| Top-level `commit()` | O(W log W + R + listeners) + value copy | Sorts `W` written keys for the idempotency fingerprint, validates `W` (plus `R` read keys in `SERIALIZABLE`), and notifies listeners outside locks |
+| Memory | O(keys + idempotency_keys + active_tx × keys) | Deleted keys remain as tombstones, and each open transaction holds a snapshot dict copy |
+
+---
+
+## 6. Follow-Up Interview Questions
 1. **Why does Snapshot Isolation allow write skew, and how does `SERIALIZABLE` prevent it here?**
    Under Snapshot Isolation, two transactions reading each other's keys and writing *different* keys have disjoint write-sets, so First-Committer-Wins sees no conflict. Adding read-set version validation at commit (`SERIALIZABLE`) aborts the second transaction whenever any key it read changed after its snapshot timestamp.
 2. **Why must deleted keys leave behind a version tombstone?**
@@ -56,7 +86,7 @@
 
 ---
 
-## 6. Practise, Then Compare
+## 7. Practise, Then Compare
 1. Start a 60 to 90 minute timer and write your own version in `my_solution.py`, using [the template](../../../templates/lld_template.py).
 2. Only then open [solution.py](./solution.py) and compare. Its checks at the bottom show the edge cases to cover.
 
@@ -66,7 +96,7 @@ python3 lld/04_machine_coding/17_kv_store_transactions/solution.py
 
 ---
 
-## 7. Diagrams
+## 8. Diagrams
 Draw these yourself first, then compare. [How to draw them](../../../interview_kit/drawing_guide.md).
 
 ### Classes
