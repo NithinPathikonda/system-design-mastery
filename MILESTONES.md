@@ -149,6 +149,58 @@ For M10 only, Antigravity may edit `interview_kit/question_bank.md`.
 
 **Gate 8**: cross-review of M11, same rules as Gate 1. Done, and the problems found were fixed.
 
+### Intuition round: M12 to M15
+
+**Why**: the pages explain *what* to build, but many do not explain *why* it works. All 73 concept pages open with a summary, but few have an everyday picture. The 46 coding problems and 39 system designs start directly with requirements.
+
+**Order**: it follows the study plan, so the pages needed first are improved first. Finish a milestone and its gate before the next one starts. The formats are in section 3.
+
+#### M12: Everyday pictures on the hardest concept pages (37 pages)
+Add a **Picture it** line to "In one minute".
+
+| Claude (18 pages) | Antigravity (19 pages) |
+|---|---|
+| [ ] P0 `lld/00_oop_foundations` | [ ] P0 SOLID: `03_liskov_substitution`, `04_interface_segregation` |
+| [ ] P0 `hld/01_fundamentals`: 01 CAP, 02 sharding, 03 caching, 04 replication | [ ] P0 `lld/03_concurrency`: 02 producer-consumer, 03 thread pool |
+| [ ] P0 `hld/01_fundamentals`: 05 networking, 06 databases, 07 load balancing | [ ] P0 `lld/02_design_patterns`: 02 factory, 03 observer, 04 decorator, 05 state, 07 builder, 08 adapter and facade |
+| [ ] P0 `hld/02_building_blocks`: 02 cache, 03 lock, 05 queue, 07 search index | [ ] P0 AI guides: `llm_basics`, `embeddings_and_search`, `classic_ml_basics`, `evaluation` |
+| [ ] P1 `hld/01_fundamentals`: 11 transactions, 12 resilience, 13 consensus | [ ] P1 AI guides: `agents_and_mcp`, `reasoning_and_multimodal`, `fine_tuning` |
+| [ ] P1 `hld/01_fundamentals`: 14 events, 15 streams, 18 probabilistic structures | [ ] P1 `lld/03_concurrency`: 04 read-write lock, 05 asyncio and threads |
+
+**Gate 9**: each tool reviews the other's pictures. Main question: does the picture teach something wrong?
+
+#### M13: "The idea" on all coding problems (46 pages)
+Add **The idea** above section 1 of each README. The model to match is the [rate limiter](./lld/04_machine_coding/03_rate_limiter/README.md).
+
+| Claude (23 pages) | Antigravity (23 pages) |
+|---|---|
+| [ ] P0 `lld/04_machine_coding` 01, 04, 05, 12, 14 (week 5 and 6) | [ ] P0 `lld/04_machine_coding` 16 to 21 |
+| [ ] P0 `lld/04_machine_coding` 02, 06, 07, 08, 09, 10, 11, 13, 15 | [ ] P0 `lld/04_machine_coding` 22 to 30 |
+| [x] P0 `lld/04_machine_coding` 03 (the model page) | [ ] P1 `ai_ml/lld` 09 to 16 |
+| [ ] P1 `ai_ml/lld` 01 to 08 | [ ] P1 "Build Order and Costs" on the same 23 pages, as on 01 to 15 |
+
+**Gate 10**: the reviewer compares every idea and every cost with `solution.py`. An idea that the code does not use is a mistake.
+
+#### M14: "The idea" on all system designs (39 pages)
+Add it above section 1 of each `design.md`. Do not add it to the README, because that page is for trying the problem alone first.
+
+| Claude (19 pages) | Antigravity (20 pages) |
+|---|---|
+| [ ] P0 `hld/03_case_studies` 01 to 05 | [ ] P0 `hld/03_case_studies` 14 to 20 |
+| [ ] P0 `hld/03_case_studies` 06 to 13 | [ ] P0 `hld/03_case_studies` 21 to 27 |
+| [ ] P1 `ai_ml/hld` 01 to 06 | [ ] P1 `ai_ml/hld` 07 to 12 |
+
+**Gate 11**: the reviewer checks each idea against the deep dives of the same page, and repeats all arithmetic.
+
+#### M15: Practise the intuition
+| Claude | Antigravity |
+|---|---|
+| [ ] P0 `interview_kit/intuition_drills.md`: 40 drills of the form "one requirement changes, what breaks first, and what do you change?" (15 LLD, 15 HLD, 10 AI/ML) | [ ] P0 Answer all 40 drills before reading the answers, then report every answer that differs or is unclear |
+| [ ] P0 Link the drills in the study plan, the README and the tracker | [ ] P0 Check that all 39 designs and 46 problems have an idea that fits their own page |
+| [ ] P0 Make a missing "The idea" fail `tools/check.py --strict` | |
+
+**Gate 12**: all checks pass 3 times, all diagrams render, and both tools have no open findings. Then ask Nithin before merging to `main`.
+
 ---
 
 ## 3. Quality standard (both tools)
@@ -161,6 +213,20 @@ For M10 only, Antigravity may edit `interview_kit/question_bank.md`.
 5. **Trade-offs**: a table.
 6. **What goes wrong**: failures specific to this topic, with fixes.
 7. **Interview questions**: at least 5, specific to this topic, with short model answers.
+
+**Picture it** (concept pages): two or three sentences inside "In one minute".
+1. One everyday situation, such as a shop, a kitchen or a library, that works the same way.
+2. What each part of it stands for.
+3. Where the picture stops being true. Every comparison breaks somewhere, and an interviewer may ask about exactly that point.
+
+**The idea** (coding problems and system designs): 80 to 170 words above section 1, with these five labels in this order.
+1. **Hard part**: the one thing that makes this problem difficult.
+2. **Picture it**: an everyday situation that works the same way.
+3. **Key idea**: how the solution works, in plain words, naming the real technique once.
+4. **Why the simple way fails**: the first solution most people think of, and a small example with numbers that breaks it.
+5. **Remember**: one sentence to say in an interview.
+
+Rules for both: simple English, no new facts without a source, and a different picture on each page. Test it like this: could a friend who does not write software repeat the idea after reading it once?
 
 **Every HLD case study** follows [the RAG design](./ai_ml/hld/01_rag_platform/design.md): specific requirements, estimates with arithmetic, API and schema, a Mermaid diagram, at least 4 deep dives and a failure table.
 

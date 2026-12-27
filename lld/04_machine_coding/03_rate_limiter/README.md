@@ -3,6 +3,15 @@
 
 ---
 
+## The idea
+- **Hard part**: many requests arrive at the same moment, and each one must be counted exactly once.
+- **Picture it**: a jar that holds 10 coins and gets one new coin every second. Each request takes a coin. When the jar is empty, you wait. When it is full, new coins are lost.
+- **Key idea**: this is a *token bucket*. The jar's size is the largest burst you allow, and the refill speed is the average rate. Nobody has to add coins in the background: when a request comes, work out how many arrived since the last one.
+- **Why the simple way fails**: count requests per clock minute, with a limit of 100. Someone sends 100 at 12:00:59 and 100 more at 12:01:00. Both minutes look fine, but 200 requests passed in about one second.
+- **Remember**: "The bucket size limits the burst, the refill rate limits the average, and check-and-take must be one step."
+
+---
+
 ## 1. Functional Requirements (FR)
 - Rate limit requests per client (by IP or User ID).
 - Support Token Bucket, Sliding Window Log, and Leaky Bucket algorithms.
