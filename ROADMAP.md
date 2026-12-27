@@ -1,6 +1,6 @@
 # SDE-3 Roadmap: What to Learn in Each Phase (for 2 YoE Engineers)
 
-> **Which plan do I follow?** The [study plan](./STUDY_PLAN.md). It has the dates and every topic, for 27 weeks. This page explains *why* each phase matters and covers weeks 1 to 16 with the same week numbers.
+> **Which plan do I follow?** The [study plan](./STUDY_PLAN.md). It has the dates and every topic, for 28 weeks. This page explains *why* each phase matters and covers weeks 1 to 16 with the same week numbers.
 
 > **Profile**: Software Engineer with ~2 years of experience (SDE-1 / early SDE-2).
 > **Goal**: Solidify fundamental engineering mental models, eliminate superficial knowledge, and bridge the gap to **SDE-III / Staff Software Engineer** in both Low-Level Design (Python) and High-Level Distributed Systems.
@@ -119,7 +119,7 @@ This roadmap builds your knowledge from **first principles** up to Staff-level t
 
 ## 🗓️ After week 16, and the short path
 
-The [study plan](./STUDY_PLAN.md) continues to week 27 with the newer topics, and has a [P0-only path](./STUDY_PLAN.md#short-path-p0-only) if your interview is close. Revise with the [interview kit](./interview_kit/when_to_use_what.md).
+The [study plan](./STUDY_PLAN.md) continues to week 28 with the newer topics, and has a [P0-only path](./STUDY_PLAN.md#short-path-p0-only) if your interview is close. Revise with the [interview kit](./interview_kit/when_to_use_what.md).
 
 ---
 

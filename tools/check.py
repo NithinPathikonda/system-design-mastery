@@ -18,7 +18,7 @@ from typing import Dict, List, Tuple
 
 ROOT = Path(__file__).resolve().parent.parent
 TIMEOUT_S = 90
-CODE_DIRS = ("lld", "ai_ml/lld")
+CODE_DIRS = ("lld", "ai_ml/lld", "hld")
 CONCEPT_GLOBS = (
     "hld/01_fundamentals/*/README.md",
     "hld/02_building_blocks/*/README.md",

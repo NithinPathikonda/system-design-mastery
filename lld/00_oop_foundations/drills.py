@@ -1,68 +1,78 @@
-"""
-Day 1: OOP Foundations & Modern Python Typing Drills
-Demonstrates SDE-III mental models:
-1. Value Objects (@dataclass(frozen=True)) vs Domain Entities.
-2. Encapsulation & Invariant enforcement (protecting internal state).
-3. Composition over Inheritance (injecting behaviors instead of deep subclassing).
-4. Structural Subtyping (typing.Protocol) vs Nominal Subtyping (abc.ABC).
+"""OOP drills: a small bank.
+
+1. Money       - a value object: equal by content, never changes.
+2. BankAccount - an entity: has an identity and protects its own rules.
+3. Notifier    - an interface that is injected, so it can be swapped.
+4. LowerKeys   - why inheriting from a class you do not control is risky.
 """
 
 from __future__ import annotations
-from dataclasses import dataclass
-from decimal import Decimal
-from typing import Protocol
-import uuid
+from abc import ABC, abstractmethod
+from dataclasses import FrozenInstanceError, dataclass
+from typing import Callable, Protocol
 
 
-# ==============================================================================
-# 1. VALUE OBJECT (Immutable, identified by attributes, no lifecycle)
-# ==============================================================================
+class BankError(Exception):
+    """Base for every error a caller may want to catch."""
+
+
+class InvalidAmountError(BankError):
+    pass
+
+
+class CurrencyMismatchError(BankError):
+    pass
+
+
+class InsufficientFundsError(BankError):
+    pass
+
+
+# --- 1. Value object ---------------------------------------------------------
+
 
 @dataclass(frozen=True)
 class Money:
-    """Immutable Value Object for financial amounts to avoid float precision drift."""
-    amount: Decimal
+    """Whole cents, because 0.1 + 0.2 != 0.3 with floats."""
+
+    cents: int
     currency: str
 
     def __post_init__(self) -> None:
-        if self.amount < Decimal("0.00"):
-            raise ValueError(f"Amount cannot be negative: {self.amount}")
-        # Standardize currency to uppercase
-        object.__setattr__(self, "currency", self.currency.upper())
+        # bool is a kind of int in Python, so True would pass as 1 cent
+        if not isinstance(self.cents, int) or isinstance(self.cents, bool) or self.cents < 0:
+            raise InvalidAmountError("cents must be a whole number, zero or more")
+        if len(self.currency) != 3 or not self.currency.isupper():
+            raise InvalidAmountError("currency must be a code such as USD")
 
-    def add(self, other: Money) -> Money:
-        if self.currency != other.currency:
-            raise ValueError(
-                f"Currency mismatch: Cannot add {self.currency} and {other.currency}"
-            )
-        return Money(amount=self.amount + other.amount, currency=self.currency)
+    def __add__(self, other: Money) -> Money:
+        self._same_currency(other)
+        return Money(self.cents + other.cents, self.currency)
 
-    def subtract(self, other: Money) -> Money:
-        if self.currency != other.currency:
-            raise ValueError(
-                f"Currency mismatch: Cannot subtract {self.currency} and {other.currency}"
-            )
-        if other.amount > self.amount:
-            raise ValueError(
-                f"Insufficient funds: Cannot subtract {other.amount} from {self.amount}"
-            )
-        return Money(amount=self.amount - other.amount, currency=self.currency)
+    def __sub__(self, other: Money) -> Money:
+        self._same_currency(other)
+        if other.cents > self.cents:
+            raise InsufficientFundsError(f"{self} is less than {other}")
+        return Money(self.cents - other.cents, self.currency)
 
     def __str__(self) -> str:
-        return f"{self.amount:.2f} {self.currency}"
+        return f"{self.cents // 100}.{self.cents % 100:02d} {self.currency}"
+
+    def _same_currency(self, other: Money) -> None:
+        if self.currency != other.currency:
+            raise CurrencyMismatchError(f"{self.currency} and {other.currency}")
 
 
-# ==============================================================================
-# 2. DOMAIN ENTITY (Has unique identity, mutable state protected by invariants)
-# ==============================================================================
+# --- 2. Entity ---------------------------------------------------------------
+
 
 class BankAccount:
-    """Domain Entity representing a user bank account with strict encapsulation."""
+    """Equal by id, not by balance. The balance changes only through its methods."""
 
-    def __init__(self, owner: str, initial_balance: Money) -> None:
-        self._id: str = str(uuid.uuid4())
-        self._owner: str = owner
-        self._balance: Money = initial_balance
+    def __init__(self, account_id: str, owner: str, balance: Money) -> None:
+        self._id = account_id
+        self._owner = owner
+        self._balance = balance
 
     @property
     def id(self) -> str:
@@ -74,99 +84,178 @@ class BankAccount:
 
     @property
     def balance(self) -> Money:
-        """Expose balance as read-only value object. Cannot be reassigned externally."""
         return self._balance
 
-    def deposit(self, money: Money) -> None:
-        if money.amount <= Decimal("0.00"):
-            raise ValueError("Deposit amount must be strictly positive.")
-        self._balance = self._balance.add(money)
+    def deposit(self, amount: Money) -> None:
+        self._require_positive(amount)
+        self._balance = self._balance + amount
 
-    def withdraw(self, money: Money) -> None:
-        if money.amount <= Decimal("0.00"):
-            raise ValueError("Withdrawal amount must be strictly positive.")
-        self._balance = self._balance.subtract(money)
+    def withdraw(self, amount: Money) -> None:
+        self._require_positive(amount)
+        self._balance = self._balance - amount
+
+    def __eq__(self, other: object) -> bool:
+        if not isinstance(other, BankAccount):
+            return NotImplemented
+        return self._id == other._id
+
+    def __hash__(self) -> int:
+        return hash(self._id)  # must use the same field as __eq__, and one that never changes
 
     def __repr__(self) -> str:
-        return f"BankAccount(id={self._id[:8]}..., owner='{self._owner}', balance={self._balance})"
+        return f"BankAccount({self._id!r}, {self._owner!r}, {self._balance})"
+
+    @staticmethod
+    def _require_positive(amount: Money) -> None:
+        if amount.cents == 0:
+            raise InvalidAmountError("amount must be more than zero")
 
 
-# ==============================================================================
-# 3. COMPOSITION OVER INHERITANCE & TYPING PROTOCOLS (Interfaces)
-# ==============================================================================
-
-class NotificationSender(Protocol):
-    """Structural interface (duck-typing) for notification channels.
-    Any class implementing send(recipient, message) automatically satisfies this!
-    """
-    def send(self, recipient: str, message: str) -> bool:
-        ...
+# --- 3. Interface and injection ----------------------------------------------
 
 
-class EmailSender:
-    def send(self, recipient: str, message: str) -> bool:
-        print(f"[EMAIL] To: {recipient} -> {message}")
-        return True
+class Notifier(Protocol):
+    """Any class with this method fits. It does not need to inherit from Notifier."""
+
+    def send(self, recipient: str, message: str) -> None: ...
 
 
-class SMSSender:
-    def send(self, recipient: str, message: str) -> bool:
-        print(f"[SMS] To: {recipient} -> {message}")
-        return True
+class InMemoryNotifier:
+    def __init__(self) -> None:
+        self.sent: list[tuple[str, str]] = []
+
+    def send(self, recipient: str, message: str) -> None:
+        self.sent.append((recipient, message))
 
 
-class AccountService:
-    """Demonstrates Dependency Injection: Injects NotificationSender collaborator."""
+class TransferService:
+    """Single-threaded on purpose. The concurrency pages add locks to this same idea."""
 
-    def __init__(self, notifier: NotificationSender) -> None:
+    def __init__(self, notifier: Notifier, on_error: Callable[[Exception], None] | None = None) -> None:
         self._notifier = notifier
+        self._on_error = on_error
 
     def transfer(self, source: BankAccount, target: BankAccount, amount: Money) -> None:
-        print(f"\n--- Initiating Transfer of {amount} from {source.owner} to {target.owner} ---")
+        if source == target:
+            raise InvalidAmountError("source and target must differ")
+        # Check the target BEFORE taking money. Otherwise a failed deposit would lose it.
+        if target.balance.currency != amount.currency:
+            raise CurrencyMismatchError(f"target account uses {target.balance.currency}")
         source.withdraw(amount)
         target.deposit(amount)
-        self._notifier.send(
-            source.owner,
-            f"Transferred {amount} to {target.owner}. New Balance: {source.balance}",
-        )
-        self._notifier.send(
-            target.owner,
-            f"Received {amount} from {source.owner}. New Balance: {target.balance}",
-        )
+        self._notify(source.owner, f"sent {amount}")
+        self._notify(target.owner, f"received {amount}")
+
+    def _notify(self, recipient: str, message: str) -> None:
+        try:
+            self._notifier.send(recipient, message)
+        except Exception as error:  # the money has moved: a failed email must not look like a failed transfer
+            if self._on_error is not None:
+                self._on_error(error)
 
 
-# ==============================================================================
-# VERIFICATION RUNNER
-# ==============================================================================
+# --- 4. Inheritance or composition -------------------------------------------
+
+
+class LowerKeysByInheritance(dict[str, int]):
+    """Looks right, but dict.update() does not call our __setitem__."""
+
+    def __setitem__(self, key: str, value: int) -> None:
+        super().__setitem__(key.lower(), value)
+
+
+class LowerKeys:
+    """Composition: only our own methods can reach the data."""
+
+    def __init__(self) -> None:
+        self._data: dict[str, int] = {}
+
+    def set(self, key: str, value: int) -> None:
+        self._data[key.lower()] = value
+
+    def update(self, items: dict[str, int]) -> None:
+        for key, value in items.items():
+            self.set(key, value)
+
+    def get(self, key: str) -> int | None:
+        return self._data.get(key.lower())
+
+
+class Exporter(ABC):
+    """ABC: shared code lives here, and an incomplete child cannot be created."""
+
+    def export(self, rows: list[str]) -> str:
+        return "\n".join(self.line(row) for row in rows)
+
+    @abstractmethod
+    def line(self, row: str) -> str: ...
+
+
+class BulletExporter(Exporter):
+    def line(self, row: str) -> str:
+        return f"- {row}"
+
 
 if __name__ == "__main__":
-    print("=== Testing OOP Foundations Drills ===")
+    def rejects(error: type[Exception], action: Callable[[], object]) -> None:
+        try:
+            action()
+        except error:
+            return
+        raise AssertionError(f"expected {error.__name__}")
 
-    # 1. Test Value Objects
-    m1 = Money(Decimal("100.50"), "USD")
-    m2 = Money(Decimal("50.25"), "USD")
-    m3 = m1.add(m2)
-    print(f"Money addition: {m1} + {m2} = {m3}")
-    assert m3.amount == Decimal("150.75")
+    # Value object: equal by content, cannot change, checks itself
+    assert Money(100, "USD") == Money(100, "USD") and len({Money(1, "USD"), Money(1, "USD")}) == 1
+    assert str(Money(10_050, "USD") + Money(5_025, "USD")) == "150.75 USD"
+    rejects(FrozenInstanceError, lambda: setattr(Money(1, "USD"), "cents", 5))
+    for bad in (-1, 1.5, True, float("nan")):
+        rejects(InvalidAmountError, lambda: Money(bad, "USD"))  # type: ignore[arg-type]
+    rejects(InvalidAmountError, lambda: Money(1, "usd"))
 
-    # 2. Test Account Entity
-    alice_acc = BankAccount("Alice", Money(Decimal("500.00"), "USD"))
-    bob_acc = BankAccount("Bob", Money(Decimal("100.00"), "USD"))
-    print(f"Initialized: {alice_acc}")
-    print(f"Initialized: {bob_acc}")
+    # Entity: same id means same account, even when the balance differs
+    alice = BankAccount("a1", "Alice", Money(50_000, "USD"))
+    bob = BankAccount("b1", "Bob", Money(10_000, "USD"))
+    assert alice == BankAccount("a1", "Alice", Money(0, "USD")) and alice != bob
+    rejects(AttributeError, lambda: setattr(alice, "balance", Money(1, "USD")))
+    accounts = {alice}
+    alice.deposit(Money(1, "USD"))
+    assert alice in accounts, "the hash must not change when the balance changes"
+    alice.withdraw(Money(1, "USD"))
 
-    # 3. Test Service with Dependency Injection
-    service = AccountService(notifier=EmailSender())
-    service.transfer(alice_acc, bob_acc, Money(Decimal("150.00"), "USD"))
+    # Transfer: everything or nothing
+    notifier = InMemoryNotifier()
+    service = TransferService(notifier)
+    service.transfer(alice, bob, Money(15_000, "USD"))
+    assert (alice.balance.cents, bob.balance.cents) == (35_000, 25_000)
+    assert notifier.sent == [("Alice", "sent 150.00 USD"), ("Bob", "received 150.00 USD")]
+    euro = BankAccount("e1", "Eva", Money(0, "EUR"))
+    rejects(CurrencyMismatchError, lambda: service.transfer(alice, euro, Money(100, "USD")))
+    rejects(InsufficientFundsError, lambda: service.transfer(alice, bob, Money(35_001, "USD")))
+    rejects(InvalidAmountError, lambda: service.transfer(alice, bob, Money(0, "USD")))
+    rejects(InvalidAmountError, lambda: service.transfer(alice, alice, Money(1, "USD")))
+    assert (alice.balance.cents, bob.balance.cents, euro.balance.cents) == (35_000, 25_000, 0)
+    assert len(notifier.sent) == 2, "a refused transfer sends nothing"
 
-    print("\nState after transfer:")
-    print(f"Alice: {alice_acc.balance}")
-    print(f"Bob:   {bob_acc.balance}")
-    assert alice_acc.balance.amount == Decimal("350.00")
-    assert bob_acc.balance.amount == Decimal("250.00")
+    # Swap the notifier: a broken one cannot undo or hide a finished transfer
+    class BrokenNotifier:
+        def send(self, recipient: str, message: str) -> None:
+            raise ConnectionError("email is down")
 
-    # Swap collaborator dynamically (SMS instead of Email)
-    sms_service = AccountService(notifier=SMSSender())
-    sms_service.transfer(bob_acc, alice_acc, Money(Decimal("50.00"), "USD"))
+    errors: list[Exception] = []
+    TransferService(BrokenNotifier(), errors.append).transfer(bob, alice, Money(5_000, "USD"))
+    assert (alice.balance.cents, bob.balance.cents) == (40_000, 20_000) and len(errors) == 2
 
-    print("\nAll OOP foundation checks passed successfully!")
+    # Inheriting from dict leaves a hole. Composition does not
+    leaky = LowerKeysByInheritance()
+    leaky["A"] = 1
+    leaky.update({"B": 2})
+    assert dict(leaky) == {"a": 1, "B": 2}
+    solid = LowerKeys()
+    solid.update({"B": 2})
+    assert solid.get("b") == solid.get("B") == 2
+
+    # ABC
+    assert BulletExporter().export(["x", "y"]) == "- x\n- y"
+    rejects(TypeError, lambda: Exporter())  # type: ignore[abstract]
+
+    print("All OOP drills passed!")

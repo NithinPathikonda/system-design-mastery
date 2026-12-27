@@ -11,7 +11,7 @@
 
 ## 📑 Table of Contents
 1. [What Separates SDE-II from SDE-III?](#-what-separates-sde-ii-from-sde-iii)
-2. [Study plan (27 weeks, with dates)](./STUDY_PLAN.md) and [why each phase matters](./ROADMAP.md)
+2. [Study plan (28 weeks, with dates)](./STUDY_PLAN.md) and [why each phase matters](./ROADMAP.md)
 3. [Interactive Progress Dashboard (`index.html`)](#-interactive-progress-dashboard-indexhtml)
 4. [Low-Level Design (LLD) Curriculum](#-low-level-design-lld-python)
    - [OOP Foundations in Python](#0-oop-foundations-in-python)
@@ -152,6 +152,7 @@ Each problem includes requirements, edge cases, SDE-III rubrics, and a tested Py
 
 ### 5. Testing
 - [Unit Testing for Machine Coding Rounds](./lld/05_testing/01_unit_testing/README.md)
+- [Clean Code & Refactoring](./lld/05_testing/02_clean_code_and_refactoring/README.md)
 
 ---
 
@@ -181,6 +182,9 @@ Each problem includes requirements, edge cases, SDE-III rubrics, and a tested Py
 - [GraphQL](./hld/01_fundamentals/21_graphql/README.md)
 - [Kubernetes & Service Mesh](./hld/01_fundamentals/22_kubernetes_and_service_mesh/README.md)
 - [Data Warehouse & Lakehouse](./hld/01_fundamentals/23_data_warehouse_and_lakehouse/README.md)
+- [From Monolith to Services](./hld/01_fundamentals/24_monolith_to_services/README.md)
+- [Capacity Planning](./hld/01_fundamentals/25_capacity_planning/README.md)
+- [MVCC & SQL Practice](./hld/01_fundamentals/26_mvcc_and_sql_practice/README.md)
 
 ### 2. Core Building Blocks
 - [Distributed Rate Limiter](./hld/02_building_blocks/01_distributed_rate_limiter/README.md)
