@@ -3,6 +3,8 @@
 ## 1. In one minute
 The Observer pattern lets one object (the **Subject** or **Publisher**) notify an open-ended list of dependent objects (**Observers** or **Subscribers**) whenever its state changes, without knowing who those subscribers are or what they do. When a live cricket score updates, the match publisher emits one `ScoreEvent`, and push notifications, caches, and analytics each react independently.
 
+**Picture it**: Think of a local print newsletter that sends every new issue to everyone on its mailing list without knowing what readers do with it: the editor is the subject (publisher), each reader is an observer (subscriber), and each issue is an event. Adding or removing a reader changes only the mailing list, never how the editor writes the news. The picture stops at delivery: one reader taking hours to finish a paper never slows down anyone else's mailbox, whereas in a synchronous in-memory Observer loop a single slow or crashing subscriber delays or disrupts later ones unless you catch errors and push slow work off the caller's thread.
+
 ---
 
 ## 2. How it works
