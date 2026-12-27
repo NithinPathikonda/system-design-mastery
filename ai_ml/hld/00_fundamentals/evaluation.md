@@ -29,7 +29,7 @@ Without measurement you cannot tell whether a prompt edit, retriever tweak, or n
 - **Sample size rule of thumb** (two-sided 5% significance, 80% power, where $2(z_{0.975}+z_{0.8})^2 \approx 15.7 \approx 16$):
   $$n \text{ per group} \approx \frac{16 \times p(1 - p)}{\delta^2}$$
   *To detect conversion moving from 5.0% to 5.5% (`p = 0.05`, `δ = 0.005`)*: `16 × 0.05 × 0.95 ÷ (0.005)² = 0.76 ÷ 0.000025 = 30,400` users per group (~60,800 total).
-- **Sample Ratio Mismatch (SRM)**: run a $\chi^2$ test on group counts first—if a 50/50 split logs 48.5/51.5, stop and fix the bucketing/logging bug before trusting any metric.
+- **Sample Ratio Mismatch (SRM)**: run a $\chi^2$ test on group counts first—if a large 50/50 test (say *100,000* users) logs 48.5/51.5, stop and fix the bucketing/logging bug before trusting any metric.
 - **Interleaving for ranking**: blending ranker A and ranker B into one result list per user detects ranking improvements with far fewer users than a pure A/B split.
 - **CI/CD release gate**: require both overall score stability and **zero regressions on critical slices** (safety, top intents, minority languages, past incident tests).
 

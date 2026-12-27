@@ -30,7 +30,10 @@ sequenceDiagram
 | Where is the old version? | In the table, beside the new one | Rebuilt from the undo log. The table holds the newest |
 | Clean-up | `VACUUM` (automatic) | Purge threads |
 | Cost of a long transaction | Dead rows pile up in tables and indexes | The undo log grows, and old reads get slower |
-| Snapshot in Repeatable read | Taken at the first query, used until the end | The same |
+| Snapshot in Repeatable read | Taken at the first query, used until the end | Taken at the first plain `SELECT`, and used only by plain `SELECT`s |
+| An update in Repeatable read meets a row changed since the snapshot | Fails, and you retry the transaction | Works on the newest committed row, even if your `SELECT` did not show it |
+
+Sources: [PostgreSQL](https://www.postgresql.org/docs/current/transaction-iso.html), [MySQL 8.4](https://dev.mysql.com/doc/refman/8.4/en/innodb-consistent-read.html).
 
 **What MVCC does not do**: it does not stop two people from deciding on old data. Read 10, both write 9, and one sale is lost. You still need a conditional update, a row lock or a version check. See [database internals](../06_database_internals/README.md).
 

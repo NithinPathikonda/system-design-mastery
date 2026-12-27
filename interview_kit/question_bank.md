@@ -1,4 +1,4 @@
-# Question Bank (150 SDE-III Questions)
+# Question Bank (182 SDE-III Questions)
 
 Cover the answer, say yours out loud, then compare. A strong SDE-III answer names the **trade-off**, not only the label. Every question links to its full topic page for deeper study.
 
@@ -167,7 +167,7 @@ Topic: [Composite Pattern](../lld/02_design_patterns/13_composite/README.md)
 
 **32. Why return a lazy Iterator / generator instead of a full `list` for paginated queries?**
 A lazy iterator fetches pages on demand in $O(\text{page\_size})$ memory instead of buffering millions of rows into RAM at once. Trade-off: iterators are single-pass and can see concurrent mutations mid-scan unless backed by a snapshot or keyset cursor.
-*Follow-up:* What happens if you mutate a Python `dict` or `set` while iterating over it? Python raises `RuntimeError: dictionary changed size during iteration`—snapshot keys first if mutation is needed.
+*Follow-up:* What happens if you add or remove keys of a Python `dict` or `set` while iterating over it? It normally raises `RuntimeError` ("changed size during iteration"). Loop over a copy such as `list(d)`. Replacing the value of an existing key is allowed.
 Topic: [Iterator Pattern](../lld/02_design_patterns/14_iterator/README.md)
 
 **33. When does Mediator reduce complexity, and when does it backfire?**
@@ -226,7 +226,7 @@ Topic: [Thread Pool](../lld/03_concurrency/03_thread_pool/README.md)
 
 **43. What is writer starvation in a Read-Write Lock, and how do you fix it?**
 In a reader-preferring RWLock, a continuous stream of overlapping readers keeps `active_readers > 0` forever so a waiting writer never acquires the lock. Fix with **writer preference** (block new readers whenever `waiting_writers > 0`) or a fair FIFO queue. Trade-off: writer preference lowers read throughput during bursts of writes, and RWLocks cost more overhead than a plain mutex when critical sections are tiny.
-*Follow-up:* When is a plain `threading.Lock` faster than an RWLock? When critical sections are very short (microseconds of dict access) or writes exceed ~20% of operations.
+*Follow-up:* When is a plain `threading.Lock` faster than an RWLock? When critical sections are very short (microseconds of dict access) or writes are frequent. Measure both.
 Topic: [Read-Write Lock](../lld/03_concurrency/04_read_write_lock/README.md)
 
 **44. Two threads miss the same cache key at once. How does single-flight prevent a stampede?**
@@ -240,7 +240,7 @@ Topic: [Caching & Thundering Herd](../hld/01_fundamentals/03_caching_and_thunder
 Topic: [Text Editor & Undo](../lld/04_machine_coding/30_text_editor_undo/README.md)
 
 **46. How does a Semaphore differ from a Lock, and when do you use it?**
-A Lock has strict thread ownership (only the acquiring thread may release it) and enforces mutual exclusion (`count = 1`); a Semaphore tracks *N* permits without ownership, ideal for capping concurrent DB connections or outbound RPC concurrency. Trade-off: releasing a semaphore one extra time silently inflates capacity—use `BoundedSemaphore` to catch over-release bugs.
+A Lock lets one thread in at a time; a Semaphore lets *N* in, ideal for capping concurrent DB connections or outbound RPC concurrency. Python trap: a plain `threading.Lock` has **no owner**, so any thread can release it. Only `RLock` checks the owner. Trade-off: releasing a semaphore one extra time silently inflates capacity—use `BoundedSemaphore` to catch it.
 *Follow-up:* How do you prevent a leaking permit when a caller times out or raises? Acquire inside a `with sem:` context manager so release is guaranteed on exit.
 Topic: [Classic Concurrency Problems](../lld/03_concurrency/06_classic_problems/README.md)
 
@@ -250,8 +250,8 @@ Between releasing lock 1 and acquiring lock 2, another thread may have taken the
 Topic: [Inventory Management](../lld/04_machine_coding/28_inventory_management/README.md)
 
 **48. How do you test a multi-thread race deterministically without relying on lucky timing?**
-Use `threading.Barrier(N)` so all *N* threads start simultaneously on the exact contested operation, and use `threading.Event` hooks inside fakes to pause Thread A right inside the critical window while Thread B executes. Trade-off: requires lightweight injectable hooks, but turns a 1-in-50 flaky bug into a 100%-reproducible test.
-*Follow-up:* How do you verify your race test actually catches races? Temporarily comment out the lock and confirm the test fails reliably.
+Use `threading.Event` hooks inside fakes to pause Thread A exactly in the critical window while Thread B runs. That makes the order certain. A `threading.Barrier(N)` only makes threads start close together, which raises the chance of a clash but does not guarantee it. Trade-off: requires lightweight injectable hooks, but turns a 1-in-50 flaky bug into a 100%-reproducible test.
+*Follow-up:* How do you verify your race test actually catches races? Remove the lock or the re-check for a moment and confirm that the test fails every time.
 Topic: [Unit Testing](../lld/05_testing/01_unit_testing/README.md)
 
 **49. In `asyncio`, what happens if you cancel a task while it is holding an `asyncio.Lock` or mid-transaction?**
@@ -299,7 +299,7 @@ Fixed Window is $O(1)$ memory but allows **2× burst** across a window boundary;
 Topic: [Rate Limiter (LLD)](../lld/04_machine_coding/03_rate_limiter/README.md)
 
 **57. How do you build an $O(1)$ LFU cache—and why is it trickier than LRU?**
-LRU needs one hash map + one doubly linked list (`O(1)` promote and evict tail). LFU needs a key→node map, a `freq → doubly-linked-list` map (LRU tie-breaker within each frequency), and a `min_freq` pointer incremented only when `freq_lists[min_freq]` becomes empty. Trade-off: LFU resists one-time scan pollution better than LRU, but old hot items can linger ("frequency pollution") unless counts decay over time.
+LRU needs one hash map + one doubly linked list (`O(1)` promote and evict tail). LFU needs a key→node map, a `freq → doubly-linked-list` map (LRU tie-breaker within each frequency), and a `min_freq` pointer that goes up when an access empties `freq_lists[min_freq]`, and back to 1 whenever a new key is inserted. Trade-off: LFU resists one-time scan pollution better than LRU, but old hot items can linger ("frequency pollution") unless counts decay over time.
 *Follow-up:* What happens on `put()` when capacity is `0`? Return immediately without storing or throwing a `KeyError` during eviction.
 Topic: [LRU / LFU Cache](../lld/04_machine_coding/04_lru_lfu_cache/README.md)
 
@@ -324,7 +324,7 @@ Producers append formatted log records to a bounded in-memory ring buffer/queue 
 Topic: [Logging Framework](../lld/04_machine_coding/10_logging_framework/README.md)
 
 **62. How do you design Chess move validation so check, pin, and castling rules don't become spaghetti?**
-Keep a pure `Board` state, let each `Piece` generate pseudo-legal moves, and filter them by simulating the move on a copy (or apply+revert) to verify the mover's own king is not left in check. Handle special moves (castling, en passant, promotion) as explicit validated rules tracking king/rook moved flags and last double-step pawn. Trade-off: simulating moves costs slightly more CPU per turn, while making pin/discovered-check bugs impossible.
+Keep a pure `Board` state, let each `Piece` generate pseudo-legal moves, and filter them by simulating the move on a copy (or apply+revert) to verify the mover's own king is not left in check. Handle special moves (castling, en passant, promotion) as explicit validated rules tracking king/rook moved flags and last double-step pawn. Trade-off: simulating moves costs slightly more CPU per turn, while one rule covers pins and discovered checks.
 *Follow-up:* How do you detect stalemate vs. checkmate cleanly? Both have zero legal moves; checkmate means the king is currently in check, stalemate means it is not.
 Topic: [Chess](../lld/04_machine_coding/11_chess/README.md)
 
@@ -374,8 +374,8 @@ Plain strings copy $O(N)$ bytes on every keystroke; Gap Buffers degrade to $O(N)
 Topic: [Text Editor & Undo](../lld/04_machine_coding/30_text_editor_undo/README.md)
 
 **72. In an Auction System, how do you stop last-second "sniping" and concurrent bid races?**
-Serialize bids per auction (row lock or lock per `auction_id`) checking `now < ends_at` and `amount > highest_bid + min_increment` atomically; optionally extend `ends_at` by a short window (e.g., *2 minutes*, "soft close") when a bid arrives in the final seconds. Trade-off: soft-close prevents sniping and raises seller revenue, at the cost of less predictable auction end times.
-*Follow-up:* How do you handle a bidder who bids twice concurrently with the same amount? Only the first strictly exceeds `highest_bid`; the second sees the updated highest bid and fails (or returns idempotently if carrying the same `idempotency_key`).
+Serialize bids per auction (row lock or lock per `auction_id`) checking `now < ends_at` and `amount >= highest_bid + min_increment` atomically; optionally extend `ends_at` by a short window (e.g., *2 minutes*, "soft close") when a bid arrives in the final seconds. Trade-off: soft-close prevents sniping and raises seller revenue, at the cost of less predictable auction end times.
+*Follow-up:* How do you handle a bidder who bids twice concurrently with the same amount? The first is accepted; the second sees the updated highest bid, is below the new minimum and fails (or returns idempotently if carrying the same `idempotency_key`).
 Topic: [Auction System](../lld/04_machine_coding/13_auction_system/README.md)
 
 ---
@@ -383,7 +383,7 @@ Topic: [Auction System](../lld/04_machine_coding/13_auction_system/README.md)
 ## 5. HLD Fundamentals (73–100)
 
 **73. What does CAP actually prove—and why do interviewers prefer PACELC?**
-CAP says that *during a network partition*, a replicated store must choose between linearizable Consistency and 100% Availability on every non-failing node. PACELC extends it: even **Else** (when there is no partition, 99.9% of the time), you still trade **Latency** against **Consistency** (e.g., synchronous cross-region quorum vs. local read). Trade-off: waiting for quorum protects reads at the cost of cross-AZ/region RTT.
+CAP says that *during a network partition*, a replicated store must choose between linearizable Consistency and 100% Availability on every non-failing node. PACELC extends it: even **Else** (when there is no partition, which is nearly always), you still trade **Latency** against **Consistency** (e.g., synchronous cross-region quorum vs. local read). Trade-off: waiting for quorum protects reads at the cost of cross-AZ/region RTT.
 *Follow-up:* Can a system be "CA" over a real network? No—networks drop packets and partition, so every distributed system must specify its behavior during a partition.
 Topic: [CAP & PACELC](../hld/01_fundamentals/01_cap_and_pacelc/README.md)
 
@@ -438,7 +438,7 @@ Topic: [Load Balancing](../hld/01_fundamentals/07_load_balancing/README.md)
 Topic: [API Design](../hld/01_fundamentals/09_api_design/README.md)
 
 **84. When should you pick SQL vs. a NoSQL store?**
-Default to relational SQL (PostgreSQL/MySQL) when you need ACID transactions, rich ad-hoc queries, schema invariants, or moderate scale (up to tens of thousands of writes/s with sharding). Pick specialized NoSQL when access patterns are strictly key-value/partition-range at massive write scale (wide-column ScyllaDB/Cassandra), flexible nested documents (MongoDB), or sub-millisecond in-memory data structures (Redis). Trade-off: NoSQL scales writes linearly at the cost of denormalization, manual joins, and weaker cross-entity invariants.
+Default to relational SQL (PostgreSQL/MySQL) when you need ACID transactions, rich ad-hoc queries, schema invariants, or a scale that one primary with replicas can carry. Pick specialized NoSQL when access patterns are strictly key-value/partition-range at massive write scale (wide-column ScyllaDB/Cassandra), flexible nested documents (MongoDB), or sub-millisecond in-memory data structures (Redis). Trade-off: NoSQL scales writes linearly at the cost of denormalization, manual joins, and weaker cross-entity invariants.
 *Follow-up:* Can PostgreSQL handle JSON documents well? Yes—`JSONB` with GIN indexes handles semi-structured attributes cleanly inside an ACID relational schema without running a second database.
 Topic: [SQL vs. NoSQL](../hld/01_fundamentals/10_sql_vs_nosql/README.md)
 
@@ -489,9 +489,9 @@ Topic: [Security Fundamentals](../hld/01_fundamentals/17_security/README.md)
 
 **94. Compare Bloom Filter, HyperLogLog, and Count-Min Sketch.**
 - **Bloom Filter**: membership test ("definitely not in set" or "probably in set"—zero false negatives, tunable false positives; standard version does not support deletes).
-- **HyperLogLog**: distinct-element cardinality (~1.5 KB RAM estimates billions of unique visitors within ~1–2% error).
+- **HyperLogLog**: distinct-element cardinality (about 1.5 KB of memory estimates more than a billion unique visitors with about 2% typical error; more memory gives less error).
 - **Count-Min Sketch**: approximate item frequencies (never underestimates, may overestimate on hash collisions—great for heavy-hitter detection).
-Trade-off: orders-of-magnitude memory savings in exchange for bounded, one-sided approximation error.
+Trade-off: orders-of-magnitude memory savings in exchange for approximate answers. The errors differ: a Bloom filter and Count-Min err in one direction only, HyperLogLog can be too high or too low.
 *Follow-up:* How do you support deletions in a Bloom-like filter? Use a **Counting Bloom Filter** (small counters instead of bits, ~4× RAM) or a **Cuckoo Filter**.
 Topic: [Probabilistic Structures](../hld/01_fundamentals/18_probabilistic_structures/README.md)
 
@@ -563,12 +563,12 @@ Put cross-cutting edge concerns in the gateway: TLS termination, JWT/API-key aut
 Topic: [API Gateway](../hld/02_building_blocks/06_api_gateway/README.md)
 
 **107. How does an Inverted Search Index (Elasticsearch/OpenSearch) work, and why is near-real-time search eventually consistent?**
-Documents are tokenized (lowercasing, stemming) into an inverted map `term → sorted posting list of (doc_id, positions)` scored with **BM25** (term frequency with saturation + inverse document frequency + length normalization). Writes land in an in-memory buffer flushed every ~1 s into immutable Lucene segments (merged in the background), making newly written docs searchable after ~1 s rather than instantaneously. Trade-off: immutable segments make concurrent reads lock-free and fast, at the cost of refresh lag and merge I/O.
+Documents are tokenized (lowercasing, stemming) into an inverted map `term → sorted posting list of (doc_id, positions)` scored with **BM25** (term frequency with saturation + inverse document frequency + length normalization). Writes land in an in-memory buffer that a **refresh** (every 1 s by default) turns into immutable Lucene segments (merged in the background), making newly written docs searchable after ~1 s rather than instantaneously. Trade-off: immutable segments make concurrent reads lock-free and fast, at the cost of refresh lag and merge I/O.
 *Follow-up:* Why shouldn't you use Elasticsearch as your primary system of record? It lacks full multi-document ACID transactions and is optimized for search; keep authoritative state in SQL/NoSQL and stream updates to the search index via CDC/outbox.
 Topic: [Search Index](../hld/02_building_blocks/07_search_index/README.md)
 
 **108. How do you upload and serve 5 GB videos or backups efficiently with Object Storage + CDN?**
-Never stream 5 GB through your app servers! Have the API return **presigned multipart upload URLs** so clients upload chunks directly to S3/GCS in parallel with resume support; on completion, verify checksums and serve downloads through a **CDN** with immutable content-addressed or versioned URLs (`v2/file.mp4`) so you never need slow global cache purges. Trade-off: presigned URLs offload bandwidth completely, requiring strict expiry times, content-length bounds, and content-type checks in the signed policy.
+Never stream 5 GB through your app servers! Have the API return **presigned multipart upload URLs** so clients upload chunks directly to S3/GCS in parallel with resume support; on completion, verify checksums and serve downloads through a **CDN** with immutable content-addressed or versioned URLs (`v2/file.mp4`) so you never need slow global cache purges. Trade-off: presigned URLs offload bandwidth completely, requiring short expiry times, and a check of real size and type after the upload (a size limit inside the signature is only possible with a presigned POST policy, not with multipart).
 *Follow-up:* What is an **Origin Shield** in a CDN? An extra intermediate cache tier between regional edge PoPs and your origin so 100 edge PoPs missing the same viral object trigger only 1 fetch to S3/origin instead of 100.
 Topic: [Object Storage & CDN](../hld/02_building_blocks/08_object_storage_and_cdn/README.md)
 
@@ -607,7 +607,7 @@ Assign a monotonic `seq_id` per conversation from a single partition/owner, and 
 Topic: [WhatsApp Chat](../hld/03_case_studies/03_whatsapp/design.md)
 
 **115. Uber / Proximity Service: why use Geohash, S2, or H3 instead of `WHERE lat BETWEEN ... AND lon BETWEEN ...`?**
-2D lat/lon range queries scan poorly on single-column B-Trees and distort near the poles. Spatial grids (Geohash, Google S2, Uber H3) map 2D locations into 1D cell IDs so nearby cells share prefixes or fixed neighbor sets (checking the target cell + 8 surrounding cells to avoid boundary misses). Trade-off: **H3 hexagons** have uniform center-to-neighbor distances (no diagonal corner skew like squares), while **S2/Geohash** give clean hierarchical containment.
+2D lat/lon range queries scan poorly on single-column B-Trees and distort near the poles. Spatial grids (Geohash, Google S2, Uber H3) map 2D locations into 1D cell IDs so nearby places usually share a prefix. Two places on opposite sides of a cell border may not, so also check the neighbouring cells (8 for a square grid, 6 for hexagons). Trade-off: **H3 hexagons** have uniform center-to-neighbor distances (no diagonal corner skew like squares), while **S2/Geohash** give clean hierarchical containment.
 *Follow-up:* Why keep active driver locations in memory (Redis/RAM) instead of updating PostgreSQL every 4 seconds? Millions of drivers × 1 update every 4 s = hundreds of thousands of ephemeral writes/s that don't need disk durability—only trip state transitions need ACID SQL.
 Topic: [Uber](../hld/03_case_studies/02_uber/design.md)
 
@@ -628,7 +628,7 @@ Topic: [Payment Gateway](../hld/03_case_studies/06_payment_gateway/design.md)
 
 **119. Google Docs: Operational Transformation (OT) vs. CRDTs for real-time collaborative editing?**
 **OT** transforms incoming operations against concurrent operations on a central server (compact ops, well-understood undo, requires a central authority to sequence). **CRDTs** assign unique globally ordered IDs to every character/operation so replicas merge in *any* order mathematically (great for offline-first and P2P sync, at the cost of higher metadata/tombstone memory overhead). Trade-off: OT simplifies memory when a central server already exists; CRDTs shine when offline edits and multi-master sync are first-class.
-*Follow-up:* Why can't a global collaborative editor promise "< 50 ms sync worldwide"? Speed of light in fiber alone from New York to Tokyo exceeds ~80 ms one-way—local edits render in < 10 ms optimistically while remote sync takes network RTT.
+*Follow-up:* Why can't a global collaborative editor promise "< 50 ms sync worldwide"? Light in fibre covers about 200,000 km/s, so New York to Tokyo (*about 10,850 km*) takes at least 54 ms one way, and real cables are longer—local edits render in < 10 ms optimistically while remote sync takes network RTT.
 Topic: [Google Docs](../hld/03_case_studies/08_google_docs/design.md)
 
 **120. Web Crawler: how do you enforce politeness and avoid infinite spider traps?**
@@ -637,7 +637,7 @@ Separate the **URL frontier** into priority queues (importance) mapped to per-ho
 Topic: [Web Crawler](../hld/03_case_studies/09_web_crawler/design.md)
 
 **121. Monitoring System (Datadog): why do Time-Series Databases (TSDBs) explode on high-cardinality tags?**
-A TSDB indexes every unique `(metric_name, label_set)` combination as a distinct time series. Adding `user_id` or `request_id` as a metric tag creates millions of short-lived series, blowing up inverted-index RAM and compaction CPU. Keep metric tags low-cardinality (`service`, `region`, `status_code`), compress timestamps/values with delta-of-delta + XOR encoding (Gorilla), and downsample old data into rollups (10 s → 1 min → 1 hour). Trade-off: rollups lose fine second-level spikes after retention windows in exchange for 100× cheaper long-term storage.
+A TSDB indexes every unique `(metric_name, label_set)` combination as a distinct time series. Adding `user_id` or `request_id` as a metric tag creates millions of short-lived series, blowing up inverted-index RAM and compaction CPU. Keep metric tags low-cardinality (`service`, `region`, `status_code`), compress timestamps/values with delta-of-delta + XOR encoding (Gorilla), and downsample old data into rollups (10 s → 1 min → 1 hour). Trade-off: rollups lose fine second-level spikes after retention windows in exchange for far fewer stored points (10 s → 1 hour is 360 times fewer).
 *Follow-up:* Pull (Prometheus) vs. Push (StatsD/agent) metric collection? Pull simplifies target discovery and avoids flood storms; Push works better for short-lived serverless/batch jobs and firewalled NAT nodes.
 Topic: [Monitoring / Datadog](../hld/03_case_studies/10_monitoring_datadog/design.md)
 
@@ -647,7 +647,7 @@ Build an in-memory **Trie** (or FST) where every prefix node pre-caches its **to
 Topic: [Typeahead](../hld/03_case_studies/12_typeahead/design.md)
 
 **123. File Storage (Dropbox): why chunk files into 4 MB blocks instead of uploading whole files?**
-Splitting files into content-addressed *~4 MB* chunks (`SHA-256` hash) gives **delta sync** (editing 1 slide in a 100 MB deck uploads only 1 changed chunk), **deduplication** across copies/versions, and resumable parallel transfers. Keep metadata (folder hierarchy, chunk lists, version vectors) in a strongly consistent sharded SQL DB and immutable chunk blobs in object storage. Trade-off: chunking adds metadata overhead and requires reference-counted/delayed GC for deleted blocks.
+Splitting files into content-addressed *~4 MB* chunks (`SHA-256` hash) gives **delta sync** (changing a few bytes in place uploads only the changed chunk; inserting bytes shifts every later fixed-size chunk, which content-defined chunking avoids), **deduplication** across copies/versions, and resumable parallel transfers. Keep metadata (folder hierarchy, chunk lists, version vectors) in a strongly consistent sharded SQL DB and immutable chunk blobs in object storage. Trade-off: chunking adds metadata overhead and requires reference-counted/delayed GC for deleted blocks.
 *Follow-up:* What happens when two offline laptops edit the same document and reconnect? Detect the conflicting parent version via optimistic concurrency (`expected_version`) and save the second edit as a "conflicted copy" so neither user's work is silently overwritten.
 Topic: [Dropbox File Storage](../hld/03_case_studies/15_file_storage_dropbox/design.md)
 
@@ -667,7 +667,7 @@ Assigning physical rooms at booking fragments inventory (Room 101 free Mon–Wed
 Topic: [Hotel Reservation](../hld/03_case_studies/22_hotel_reservation/design.md)
 
 **127. Video Conferencing (Zoom / Meet): P2P Mesh vs. SFU vs. MCU—and how do you scale a 1,000-person call?**
-P2P Mesh ($N - 1$ uplinks) collapses past 3–4 users; MCUs decode/mix/re-encode everything (huge CPU/GPU cost + latency, reserved for cloud recording or legacy SIP); **SFUs** forward encrypted SRTP packets without decoding video, using **Simulcast/SVC** + RTCP TWCC feedback to send each viewer the right bitrate layer while protecting Opus audio first. For 1,000 participants globally, **cascade regional SFUs** over a private backbone and forward only active speakers + visible gallery tiles. Trade-off: SFUs are NIC-bandwidth bound and require a new peer connection (new DTLS handshake, not just ICE restart) when failing over to a backup SFU.
+P2P Mesh ($N - 1$ uplinks) collapses past 3–4 users; MCUs decode/mix/re-encode everything (huge CPU/GPU cost + latency, reserved for cloud recording or legacy SIP); **SFUs** forward media packets without decoding the video, using **Simulcast/SVC** + RTCP TWCC feedback to send each viewer the right bitrate layer while protecting Opus audio first. For 1,000 participants globally, **cascade regional SFUs** over a private backbone and forward only active speakers + visible gallery tiles. Trade-off: SFUs are NIC-bandwidth bound and require a new peer connection (new DTLS handshake, not just ICE restart) when failing over to a backup SFU.
 *Follow-up:* How do participants behind strict corporate firewalls that block all UDP still join? ICE automatically falls back to **TURN over TCP/TLS on port 443**, mimicking HTTPS traffic at slightly higher relay cost and jitter.
 Topic: [Video Conferencing](../hld/03_case_studies/23_video_conferencing/design.md)
 
@@ -724,7 +724,7 @@ Topic: [Token Rate Limiter](../ai_ml/lld/12_token_rate_limiter/README.md)
 
 **137. What actually bottlenecks LLM inference serving, and how do Continuous Batching + PagedAttention help?**
 **Prefill** is compute-bound (sets TTFT); **decode** is memory-bandwidth and **KV-cache** bound (every token reads all model weights and grows the KV cache). Static batching wastes GPU cycles waiting for the longest sequence in a batch; **continuous (iteration-level) batching** inserts new requests and evicts finished ones at every token step. **PagedAttention** splits KV caches into fixed-size virtual pages, eliminating contiguous-memory fragmentation and raising concurrent batch size. Trade-off: continuous batching complicates scheduling (long prefills can stall active decodes unless chunked or disaggregated).
-*Follow-up:* Why is raw GPU compute % a poor autoscaling signal for LLM servers? Decode can saturate memory bandwidth or fill 95% of KV-cache VRAM while SM compute looks low—scale on queue wait time, TTFT, and KV-cache utilization instead.
+*Follow-up:* Why is raw GPU compute % a poor autoscaling signal for LLM servers? The usual `nvidia-smi` number only says how often *some* kernel was running, not how full the server is—scale on queue wait time, TTFT, and KV-cache utilization instead.
 Topic: [LLM Inference Serving](../ai_ml/hld/02_llm_inference_serving/design.md)
 
 **138. How does Mixture-of-Experts (MoE) change GPU capacity planning compared to a dense LLM?**
@@ -799,3 +799,173 @@ Topic: [Content Moderation](../ai_ml/hld/10_content_moderation/design.md) · [Co
 Trade-off: frequent checkpointing uses storage I/O while bounding lost GPU-hours when a node fails mid-run.
 *Follow-up:* Why does a 1,024-GPU synchronous training job fail far more often than a 1-GPU job? Even if one GPU node has a 99.9% daily survival rate, the probability that *all* 128 eight-GPU nodes survive a day is `0.999^128 ≈ 88%`—making automated failure detection and fast checkpoint recovery mandatory.
 Topic: [Image Generation](../ai_ml/hld/12_image_generation/design.md) · [Training Platform](../ai_ml/hld/06_training_platform/design.md)
+
+---
+
+## 9. AI/ML Coding Problems (151–164)
+
+**151. Vector Index: how do you know that approximate search is good enough?**
+Keep an exact index behind the same interface and measure **recall@k**: how many of the true top k did the fast index return? Then raise the search width until the target is met. Trade-off: a wider search gives better recall and slower queries.
+*Follow-up:* Why not remove a deleted vector from the graph at once? Other nodes use it as a bridge. Mark it deleted, hide it from results, and rebuild later.
+Topic: [Vector Index](../ai_ml/lld/01_vector_index/README.md)
+
+**152. Inference Batcher: one bad input makes the whole batch fail. What do you do?**
+Split the batch in half and run each half again, until only the bad request fails. Run the model outside the lock so that new requests can still queue. Trade-off: extra model calls when an error happens, in return for not punishing the others.
+*Follow-up:* The model returns 7 answers for 8 inputs. Now what? Fail the whole batch, because nobody can tell which answer belongs to whom.
+Topic: [Inference Batcher](../ai_ml/lld/02_inference_batcher/README.md)
+
+**153. LLM Gateway: which errors go to a backup provider, and which do not?**
+Timeouts, rate limits and server errors may move to the next provider. An invalid request must not: it will fail everywhere and only costs time. Each provider has its own circuit breaker. Trade-off: a backup keeps you online, but its answers can differ in style and quality.
+*Follow-up:* What happens to the reserved token budget if every provider fails? It is settled in a `finally` block, so failed calls do not use up the tenant's quota.
+Topic: [LLM Gateway](../ai_ml/lld/03_llm_gateway/README.md)
+
+**154. Feature Store: a value describes 10:00 but arrives at 12:00. May a training row for 11:00 use it?**
+No. At 11:00 the live system did not have it yet. Store two times, when it happened and when it became **available**, and filter on the second. Trade-off: one more timestamp per value, but no leak from the future.
+*Follow-up:* The late value reaches the online store. Does it replace the current one? Only if its event time is newer.
+Topic: [Feature Store](../ai_ml/lld/04_feature_store/README.md)
+
+**155. Agent Executor: a tool fails. Do you stop the run?**
+Usually not. Give the error to the model as the tool's result, so it can try another way, and let the hard limits on steps, tokens and time end a run that goes nowhere. Trade-off: some extra steps, but far fewer runs fail for a small reason.
+*Follow-up:* How do you stop a repeated step from sending an email twice? Give each side-effecting call an idempotency key and return the saved result for a repeat.
+Topic: [Agent Executor](../ai_ml/lld/05_agent_executor/README.md)
+
+**156. Model Registry: how do you move a canary from 5% to 20% without users jumping between versions?**
+Hash the user id to a fixed number from 0 to 99, and give the canary all numbers below the percentage. Raising it only **adds** users. Trade-off: the same early users always carry the risk, so mix the model name into the hash.
+*Follow-up:* How do you avoid a moment with no production version? Swap both in one locked step, or in one database transaction.
+Topic: [Model Registry](../ai_ml/lld/06_model_registry/README.md)
+
+**157. ML Pipeline: how do you decide that a step may be skipped on a second run?**
+Hash everything that can change its result: code version, parameters and the outputs of its parents. Same hash, same result, so use the cache. Trade-off: anything you forget to include gives a stale result, and steps with random output need a fixed seed.
+*Follow-up:* One step fails. What happens to the rest? Its descendants are skipped, and branches that do not depend on it finish.
+Topic: [ML Pipeline](../ai_ml/lld/07_ml_pipeline_dag/README.md)
+
+**158. Eval Harness: a model call times out for 3 of 100 cases. Do they score zero?**
+No, and do not drop them in silence. Mark them as **errors**, report the count, and let the release gate fail if errors grow. A zero mixes "bad answer" with "no answer". Trade-off: the report has two numbers to read instead of one.
+*Follow-up:* Why check groups as well as the average? A clear drop for one language can hide behind small gains elsewhere.
+Topic: [Eval Harness](../ai_ml/lld/08_llm_eval_harness/README.md)
+
+**159. RAG Pipeline: the permission service is down. Do you answer anyway?**
+No. Fail closed: a missing answer is better than a leaked document. Say clearly that the search is not available. Trade-off: the assistant depends on the permission service, so that service needs high availability.
+*Follow-up:* The model cites a document that was not in its context. What do you do? Reject the answer or retry once. Check every citation in code against the retrieved ids.
+Topic: [RAG Pipeline](../ai_ml/lld/09_rag_pipeline/README.md)
+
+**160. Conversation Memory: new messages arrive while old ones are being summarised. How do you lose none?**
+Remember the last sequence number included in the summary. When it is ready, remove only messages up to that number. Trade-off: the context is a little longer until the summary is done, but no lock is held during the slow call.
+*Follow-up:* The summary call times out. What do you keep? All original messages, until you know that the summary exists.
+Topic: [Conversation Memory](../ai_ml/lld/11_conversation_memory/README.md)
+
+**161. Continuous Batching: every KV-cache block is in use and a running request needs one more. What now?**
+Pause the lowest-priority request, free its blocks and queue it again. Its tokens are recomputed later or its cache is copied to CPU memory. Trade-off: repeated work for one request, but the others keep moving.
+*Follow-up:* What must be true to be sure of progress? Any single request must fit in the total memory. Reject one that never can.
+Topic: [Continuous Batching Scheduler](../ai_ml/lld/13_continuous_batching_scheduler/README.md)
+
+**162. Drift Detector: a bucket has zero live values. Why does the PSI formula break, and what do you do?**
+It takes the logarithm of actual divided by expected, and log of zero is not defined. Use a tiny minimum share for each bucket. Trade-off: the size of that minimum changes the score, so keep it fixed when you compare days.
+*Follow-up:* How do you treat missing values? Count them separately. A jump in the missing rate is often the real alarm.
+Topic: [Drift Detector](../ai_ml/lld/14_drift_detector/README.md)
+
+**163. Experiment Assignment: why use two hashes, one for traffic and one for the variant?**
+With one hash, raising traffic from 10% to 50% could move people from A to B and spoil the test. With two, the first decides *whether* you are in, the second decides *which* variant, and it never changes. Trade-off: slightly more to explain and test.
+*Follow-up:* How can retries damage an experiment? They log one user's exposure twice. Use an idempotency key for each exposure.
+Topic: [Experiment Assignment](../ai_ml/lld/15_experiment_assignment/README.md)
+
+**164. Prompt Registry: an evaluation takes 10 minutes, and meanwhile someone rolls back. May the promotion still go through?**
+No. Remember the alias's change number before the evaluation, and compare it after. If it moved, the newer decision wins. Trade-off: somebody must start the promotion again, but a slow job never overwrites a rollback.
+*Follow-up:* Why never edit a published prompt version? You could no longer explain or repeat past answers. Publish a new version and move the alias.
+Topic: [Prompt Registry](../ai_ml/lld/16_prompt_registry/README.md)
+
+
+## 10. More Coding Problems (165–173)
+
+**165. Live cricket score: a wide is bowled. What must change, and what must not?**
+The team total goes up, but the ball does not count as one of the six in the over. Put this rule in the type of delivery, not in `if` checks across the scoreboard. Trade-off: a few more small types, but each special ball is explained in one place.
+*Follow-up:* Who decides that the match is won? The match, not the innings. An innings only knows its own score.
+Topic: [Cricbuzz](../lld/04_machine_coding/08_cricbuzz/README.md)
+
+**166. Vending Machine: when do you check that you can give change?**
+**Before** you release the product. If change is not possible, refuse the selection and keep or return the money. Trade-off: some sales are refused, but no customer loses money.
+*Follow-up:* What does the State pattern give you here? Each state allows only its own actions, so "select without money" is refused in one place.
+Topic: [Vending Machine](../lld/04_machine_coding/12_vending_machine/README.md)
+
+**167. Snake and Ladder: a ladder ends where a snake begins. How do you handle it?**
+Decide the rule with the interviewer. If jumps chain, resolve each chain once when the board is built, and reject a cycle there. Each turn is then one lookup. Trade-off: slower set-up, simpler and faster play.
+*Follow-up:* How do you test a game with dice? Pass the dice in, and use one with a fixed list of numbers.
+Topic: [Snake and Ladder](../lld/04_machine_coding/14_snake_ladder/README.md)
+
+**168. In-memory Pub/Sub: a consumer crashes after handling a message but before saving its position. What happens?**
+It gets the message again: **at least once** delivery. So the handler must be safe to repeat. Saving the position first gives at most once, and a crash then loses the message. Trade-off: repeated work or lost work.
+*Follow-up:* How can two groups read the same topic at different speeds? Each group keeps its own position in one shared log.
+Topic: [Pub/Sub](../lld/04_machine_coding/15_pub_sub/README.md)
+
+**169. Tic Tac Toe: how do you find a winner without scanning the board?**
+Keep a count per row, column and diagonal for each player, and update up to four of them per move. A count of N wins. Trade-off: a little more state, and undo must reduce the same counts.
+*Follow-up:* Where does the bot think: inside or outside the game lock? Outside, on a copy. Then check again that the move is still legal.
+Topic: [Tic Tac Toe](../lld/04_machine_coding/16_tic_tac_toe/README.md)
+
+**170. In-memory File System: what must you check before moving a folder?**
+That the target is not the folder itself or anything inside it, or the tree gets a loop that nobody can reach. Also check the name and the quota, all in the same locked step as the move. Trade-off: one lock for the tree is simple, but writers wait for each other.
+*Follow-up:* Why store the size on each folder? Asking for it is then instant, but every write must update all parents.
+Topic: [File System](../lld/04_machine_coding/18_file_system/README.md)
+
+**171. Food Delivery: a customer cancels. Do the ingredients go back into stock?**
+Only if cooking has not started. After pickup, cancelling is not possible at all. Make each rule part of the order's states. Trade-off: a strict state machine needs changes when the business adds a case, but wrong moves are impossible to miss.
+*Follow-up:* Two orders want the same courier. How do you avoid a double assignment? Check that the courier is free and assign them in one locked step.
+Topic: [Food Delivery](../lld/04_machine_coding/20_food_delivery/README.md)
+
+**172. Ride Matching: a driver accepts at the same moment as the offer expires. Who wins?**
+Whoever changes the state first, under the lock. The timeout may free the driver only if they are **still offered this same ride**. Trade-off: every timer must carry the ride id and check it again.
+*Follow-up:* Payment at the end times out. Is the driver still busy? No. The trip and its payment are two separate states, so the driver is free.
+Topic: [Ride Matching](../lld/04_machine_coding/21_ride_matching/README.md)
+
+**173. Shopping Cart: a coupon has one use left, and two people check out at once. What happens?**
+Check and **reserve** the use in one locked step at checkout. One succeeds, the other gets a clear error. If payment is declined, release it. If the result is unknown, keep it reserved. Trade-off: a use can be blocked for a while by an unclear payment.
+*Follow-up:* Why put a version number on the cart? Prices are worked out without a lock. The version shows if the cart changed meanwhile, and then you calculate again.
+Topic: [Shopping Cart](../lld/04_machine_coding/23_shopping_cart_coupons/README.md)
+
+
+## 11. More Design Questions (174–182)
+
+**174. Notification System: a marketing campaign of 10 million messages starts. How do login codes still arrive in seconds?**
+Separate queues and workers by priority, and give urgent messages their own provider capacity. Trade-off: some urgent capacity is idle most of the time.
+*Follow-up:* The SMS provider times out. Do you send again? The result is unknown. Ask the provider with the same delivery id first. Many support an idempotency key, which makes a second try safe.
+Topic: [Notification System](../hld/03_case_studies/13_notification_system/design.md)
+
+**175. Key-Value Store: a write returns an error because only 1 of 3 copies saved it. Is the value gone?**
+Not necessarily. That one copy has it, and a later repair can spread it. The error means "unknown", not "failed", so the client should repeat the same write with the same version. Trade-off: this is the price of staying available without a leader.
+*Follow-up:* How do two copies find their differences without comparing all keys? They compare Merkle trees and only send the parts whose hashes differ.
+Topic: [Key-Value Store](../hld/03_case_studies/14_key_value_store/design.md)
+
+**176. "Restaurants near me": the city centre has thousands in one cell and the countryside has none. How do you search both?**
+Start with a cell size that fits the radius. Too few results: zoom out one level. Too many: use smaller cells and a limit. Then filter by the exact distance. Trade-off: sparse areas need several lookups.
+*Follow-up:* Why can this be cached for longer than driver positions? Shops hardly ever move, so data that is a few minutes old is fine.
+Topic: [Proximity Service](../hld/03_case_studies/17_proximity_service/design.md)
+
+**177. Ad Click Counting: one ad gets half of all clicks. How do you spread the load and still remove duplicates?**
+Add a small number made from the **click id** to the key. Repeats of one click then land on the same shard, where they are removed, and a second step adds the parts. Trade-off: one more step and slightly later results.
+*Follow-up:* Why not use a random number instead? Two copies of the same click could land on different shards and both be counted.
+Topic: [Ad Click Aggregation](../hld/03_case_studies/18_ad_click_aggregation/design.md)
+
+**178. Leaderboard: how do you show the exact rank of one player among millions?**
+A Redis sorted set finds a rank in O(log N), while a database would count all higher scores. Keep the database as the source of truth and rebuild Redis from it. Trade-off: two stores to keep in step, usually through an outbox.
+*Follow-up:* One Redis node is not enough. What changes? Split by score range: your rank is the number of players in higher ranges plus your place in your own.
+Topic: [Leaderboard](../hld/03_case_studies/19_leaderboard/design.md)
+
+**179. Chat Assistant: the user's connection drops in the middle of an answer. What should happen?**
+The answer keeps being generated and saved with numbered pieces. On reconnect the client sends the last number it has and gets the rest. Trade-off: you may pay for text nobody reads, so stop after a limit.
+*Follow-up:* The client sends the same message twice. How do you avoid two answers? A unique message id per conversation. The second request joins the first answer.
+Topic: [Chat Assistant](../ai_ml/hld/07_chat_assistant/design.md)
+
+**180. Semantic Search for a shop: why keep keyword search when you have embeddings?**
+Embeddings understand "warm jacket for skiing" but are weak on exact model numbers such as "XR-2041". Run both and merge the two lists. Trade-off: two indexes to feed and keep fresh.
+*Follow-up:* The model that encodes the query is slow today. What do users see? Keyword results only. Slightly worse results are better than none.
+Topic: [Semantic Search](../ai_ml/hld/08_semantic_search/design.md)
+
+**181. Estimation: 50 million users open the app 4 times a day. How many requests per second?**
+*Assume one request per open*: 200 million a day ÷ 86,400 ≈ 2,300 per second, and about 7,000 at a *3× peak*. So a handful of servers, but plan the database reads. Trade-off: rough numbers are enough to choose a design, not to buy hardware.
+*Follow-up:* Which number do you ask for first? The peak, because systems fail at the peak and not at the average.
+Topic: [Estimation](../hld/01_fundamentals/08_estimation/README.md)
+
+**182. An incident starts right after a release. Do you look for the cause or roll back?**
+Roll back first, if it is safe. Stop the harm, then find the cause with logs and data. Trade-off: you may lose some evidence, so save logs and a snapshot before you restart things.
+*Follow-up:* What makes a review after the incident useful? No blame, a clear timeline, and a few actions that have an owner and a date.
+Topic: [Incidents, Privacy and Cost](../hld/01_fundamentals/20_incidents_privacy_and_cost/README.md)

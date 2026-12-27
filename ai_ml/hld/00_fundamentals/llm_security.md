@@ -15,7 +15,7 @@ A language model processes **instructions** and **untrusted data** in the same t
 | **Cross-user / RAG data leak** | Vector search or semantic cache returns another user's private document | Enforce ACLs at retrieval + live permission re-check; include `tenant_id`/ACL in cache keys |
 | **Denial of wallet (cost abuse)** | Attacker triggers huge contexts or infinite agent tool loops | Per-user token/dollar rate limits, max context length, hard step and wall-clock caps |
 
-**The three-factor risk rule**: critical exploits almost always require a single session to combine all three: (1) **private data**, (2) **untrusted external content**, and (3) a **channel to send data out** (external email, HTTP fetch, rendered external links/images). Removing even one leg structurally blocks most exfiltration chains.
+**The three-factor risk rule**: stealing data needs a single session to combine all three: (1) **private data**, (2) **untrusted external content**, and (3) a **channel to send data out** (external email, HTTP fetch, rendered external links/images). Remove one leg and that chain breaks. **It does not cover damage**: untrusted content plus a delete or payment tool is already dangerous, so those tools need their own limits and approval.
 
 ```text
 untrusted input / tool result ──► quarantined reader (no tools)

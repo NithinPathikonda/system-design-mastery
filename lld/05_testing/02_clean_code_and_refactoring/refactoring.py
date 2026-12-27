@@ -60,6 +60,9 @@ class Line:
     unit_cents: int
 
     def __post_init__(self) -> None:
+        for value in (self.quantity, self.unit_cents):
+            if not isinstance(value, int) or isinstance(value, bool):  # NaN would pass every < check
+                raise ValueError("quantity and price must be whole numbers")
         if self.quantity <= 0 or self.unit_cents < 0:
             raise ValueError("quantity must be positive and price not negative")
 
@@ -111,6 +114,9 @@ if __name__ == "__main__":
 
     rejects(lambda: CustomerType("glod"))
     rejects(lambda: Line(0, 100))
+    rejects(lambda: Line(True, 100))
+    rejects(lambda: Line(float("nan"), 100))  # type: ignore[arg-type]
+    rejects(lambda: Line(1, 9.5))  # type: ignore[arg-type]
     assert set(DISCOUNT_PERCENT) == set(CustomerType), "every customer type needs a discount"
 
     print(f"Refactoring verified on {compared} inputs!")
