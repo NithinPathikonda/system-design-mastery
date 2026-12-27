@@ -3,6 +3,10 @@
 ## In one minute
 Object-oriented design is about **where a rule lives**. Put data and the rules that protect it in one class, let other code depend on a small interface, and build big things by combining small ones. Interviewers rarely want definitions. They want to see that you can point at a class and say *why* it exists and what it refuses to do.
 
+**Picture it**: a bank counter. You never walk into the vault. You ask the clerk, and the clerk refuses if your account is too low. The vault is the data, the clerk is the methods, and the counter window is the interface: a new clerk can take over and you notice nothing.
+
+**Where the picture stops**: In Python the vault has no real lock. A name like `_balance` only says "please do not touch", and other code can still change it.
+
 ## How it works
 Read [drills.py](./drills.py) beside this page. Every idea below is in it, and every claim is checked when you run it:
 

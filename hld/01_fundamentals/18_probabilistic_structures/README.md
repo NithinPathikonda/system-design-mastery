@@ -6,6 +6,10 @@ Accept a small, known error and save a huge amount of memory:
 - **HyperLogLog**: "How many different ones?" → about right.
 - **Count-Min Sketch**: "How often did this appear?" → never too low, sometimes too high.
 
+**Picture it**: a wall of lamps at a party. Your name decides which three lamps you switch on when you arrive. If one of your three is off, you were certainly never here. If all three are on, you were probably here, but other guests may have switched them on. That is a *Bloom filter*, and nobody stored a single name. *HyperLogLog* is like hearing "my longest run of heads was 12": the person has probably flipped a coin thousands of times.
+
+**Where the picture stops**: One lucky person can get 12 heads early, so a single story is a bad estimate. HyperLogLog keeps many such records and combines them. Also, its "coin flips" come from the item itself, so the same visitor always gives the same flips and is not counted twice.
+
 ## How it works
 **Bloom filter**: an array of `m` bits and `k` hash functions. To add, set `k` bits. To check, look at those bits: any 0 means it was never added.
 - `m = −n × ln(p) ÷ (ln 2)²` and `k = (m ÷ n) × ln 2`

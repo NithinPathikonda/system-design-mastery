@@ -5,6 +5,10 @@ A distributed lock lets one worker at a time do something across many servers. B
 - **Efficiency** (avoid doing work twice): a simple Redis lock is fine.
 - **Correctness** (twice causes damage): the *storage* must also check, with a **fencing token** or a unique constraint.
 
+**Picture it**: a meeting room key that you may keep for 30 minutes. After that, the desk gives a new key to the next person. You fell asleep inside, wake up, and go on writing on the whiteboard over their work. The desk is the lock service, your nap is a long pause of the program, and the whiteboard is the storage. The cure is a number on each key that always goes up, and a whiteboard that refuses any number lower than the highest it has seen (*fencing token*).
+
+**Where the picture stops**: You would notice another person in the room. A program that wakes up notices nothing, which is why the storage has to check.
+
 ## How it works
 **Take the lock in one command**: `SET lock:report <random id> NX PX 30000`. `NX` means only if free; `PX` sets the expiry in milliseconds.
 

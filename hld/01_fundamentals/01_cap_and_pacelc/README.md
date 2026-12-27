@@ -7,6 +7,10 @@ When a network failure splits your servers into groups that cannot talk, you mus
 
 You cannot opt out of **partitions (P)**, because networks do fail. PACELC adds the everyday part: *if Partition, choose A or C; **E**lse, choose **L**atency or **C**onsistency.* Most of the time there is no partition, so the latency choice affects users far more often.
 
+**Picture it**: two ticket offices that sell seats for the same show and call each other before each sale. One day the phone line is cut. They can stop selling until it works again (consistency), or keep selling and risk selling one seat twice (availability). When the line works, calling before each sale is still slower than not calling: that is the "else" part of PACELC.
+
+**Where the picture stops**: With more than two servers it is not always all or nothing. The side that still has a majority can often continue, and only the smaller side must refuse.
+
 ## How it works
 The words have strict meanings here:
 - **Consistency** means *linearizability*: once a write finishes, every later read sees it, as if there were one copy. It is not the C in ACID, which means the data keeps its rules.

@@ -5,6 +5,10 @@ A queue lets one service hand work to another without waiting. It absorbs bursts
 - **Queue** (RabbitMQ, SQS): a message is work, removed when done.
 - **Log** (Kafka): a message is a record, kept for a time, read by many groups at their own pace.
 
+**Picture it**: two ways to use paper in a kitchen. A *queue* is the rail with order tickets: a cook takes one, cooks it, and throws the ticket away. A *log* is the kitchen diary: nobody tears out pages, and each reader has their own bookmark and can turn back.
+
+**Where the picture stops**: A cook knows whether a meal is finished. If a worker crashes after doing the job but before saying "done", the queue hands the message out again, so doing it twice must be harmless.
+
 ## How it works
 ```mermaid
 graph LR

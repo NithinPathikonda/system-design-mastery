@@ -5,6 +5,10 @@ Sharding splits one large dataset across many servers, so each holds a part. It 
 
 *Partitioning* means splitting data, even inside one server. *Sharding* means the parts live on different servers.
 
+**Picture it**: a library that has outgrown its building and now uses ten, sorted by the author's name. If you know the author, you visit one building. If you want every book about cooking, you visit all ten. If one author is a sensation, that building is crowded while the others are empty. The building is a shard, and the author's name is the shard key.
+
+**Where the picture stops**: A library can close for a week to move its books. A database must move data to a new shard while people keep reading and writing it.
+
 ## How it works
 | Strategy | How a key finds its shard | Strength | Weakness |
 |---|---|---|---|

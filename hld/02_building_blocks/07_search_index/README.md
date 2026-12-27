@@ -3,6 +3,10 @@
 ## In one minute
 A search engine uses an **inverted index**: for each word, a list of the documents that contain it. That makes text search fast, where `LIKE '%shoe%'` would read every row. The engine is a **copy**; the database stays the source of truth.
 
+**Picture it**: the index at the back of a book: next to each word are the pages where it appears. For two words, take both page lists and keep the pages that are in both. Without it you would read the whole book for every question.
+
+**Where the picture stops**: A printed index lists pages in order and never changes. A search engine also puts the best matches first, and new documents appear only after a short delay.
+
 ## How it works
 **Building**: text → split into words → lower case → reduce to a stem ("running" → "run") → add to each word's list. Queries go through the same steps.
 

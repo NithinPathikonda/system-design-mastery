@@ -7,6 +7,10 @@
 
 They are separate ideas. You can use any one without the others.
 
+**Picture it**: a restaurant that pins each new order to a board. The kitchen, the bar and the cashier all read it, and the waiter does not need to know who looks (*event-driven*). The menu for guests is written differently from the kitchen's recipes, although both describe the same food (*CQRS*). The cashier never stores just "142 in the till" but every payment, and adds them up (*event sourcing*).
+
+**Where the picture stops**: A pinned order is seen once, by people who notice a copy. An event can arrive twice, late or in the wrong order, and each listener must handle that itself.
+
 ## How it works
 | Message type | Meaning | Example |
 |---|---|---|
