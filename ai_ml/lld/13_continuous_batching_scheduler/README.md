@@ -3,6 +3,15 @@
 
 ---
 
+## The idea
+- **Hard part**: packing GPU decode steps tightly with paged KV-cache blocks while preempting cleanly when memory fills and handling GPU step timeouts without leaking blocks.
+- **Picture it**: a busy airport boarding gate that fills freed seats between every short hop instead of holding the plane until the longest passenger finishes, and temporarily checks the lowest-priority bag when overhead bins fill up.
+- **Key idea**: schedule at *iteration level* with fixed-size *paged KV blocks*, preempt lowest-priority running requests back to the front of `_waiting` when blocks run out, and run `StepExecutor.run_step()` outside the lock with explicit timeout reconciliation.
+- **Why the simple way fails**: static batching 8 requests where 7 finish in 20 tokens and 1 takes 500 leaves 7 of 8 GPU slots idle for 480 steps, and pre-allocating max length wastes most KV memory.
+- **Remember**: "Admit and evict requests at every token step, allocate KV memory in fixed blocks, and keep `free + allocated == total` across preemption and timeouts."
+
+---
+
 ## 1. Functional Requirements (FR)
 - Schedule incoming LLM inference requests with iteration-level **continuous batching**: finished requests exit the batch immediately on the exact iteration they emit EOS or reach `max_output_tokens`, and waiting requests join on the next iteration.
 - Manage a bounded **paged KV-cache block pool** (`total_kv_blocks × block_size` tokens), allocating blocks lazily as sequences grow and reclaiming them immediately on completion or cancellation.
@@ -37,7 +46,29 @@
 
 ---
 
-## 5. Interviewer Follow-ups
+## 5. Build Order and Costs
+A plan for 60 minutes. Get the first three rows running before you add more.
+
+| Minutes | Build | Say or ask |
+|---|---|---|
+| 0–10 | `SeqState`, `_SeqRecord`, paged KV block math (`ceil(tokens / block_size)`), `StepExecutor` | Ask: when KV memory runs out mid-decode, should we fail or preempt lowest-priority work? |
+| 10–25 | `submit()` upfront capacity checks, `cancel()`, and single-flight `step()` admission | Validate `prompt + max_output` fits in total blocks and `prompt + max_output - 1` fits in one step |
+| 25–40 | `_preempt_victim_locked()` freeing blocks and re-queuing preempted work at the front | Remove a preempted sequence from `scheduled` if it was already picked for this step |
+| 40–50 | Lock-free `run_step()`, `_commit_step()`, `_rollback_step_locked()`, `reconcile_step()` | On GPU timeout, keep blocks held in `_unknown_step` and reject new steps until reconciled |
+| 50–60 | Fault-isolated completion listeners, `verify_kv_invariant()`, preemption and timeout tests | Assert `free + sum(allocated) == total` after every preemption, decline, and timeout |
+
+| Operation | Cost | Why |
+|---|---|---|
+| `submit()` | O(1) | Validates token/block bounds and appends to `_waiting` under lock |
+| `cancel()` | O(W + R) | Linear membership check and `list.remove()` on `_waiting` (`W`) and `_running` (`R`) |
+| `step()` | O(W log W + R × (R + W) + F × listeners) + GPU I/O | Sorts `W` waiting requests by preemption/priority/arrival; each preemption scans `R` and calls `_waiting.insert(0, ...)`; commit removes finished items from `_running` and notifies `L` listeners for `F` completed sequences |
+| `reconcile_step()` | O(B × (R + W)) or O(B × R + F × listeners) | Rolls back `B` step items to `_waiting` or commits them and notifies listeners |
+| `verify_kv_invariant()` | O(S) | Scans all `S` ever-submitted sequences in `_seqs` |
+| Memory | O(S × avg_generated + idempotency_keys) | `_seqs` and `_idem` keep completed records in memory |
+
+---
+
+## 6. Interviewer Follow-ups
 1. **Why does iteration-level continuous batching achieve much higher GPU utilization than static request-level batching?**
    With a static batch, finished requests leave empty places until the longest one ends. Continuous batching fills each place at the next step, so the GPU does useful work.
 2. **How does paged KV-cache (PagedAttention) reduce memory fragmentation compared to contiguous `max_seq_len` pre-allocation?**
@@ -49,7 +80,7 @@
 
 ---
 
-## 6. Solution
+## 7. Solution
 Try it yourself first, then compare with [solution.py](./solution.py).
 
 ```bash
@@ -58,7 +89,7 @@ python3 ai_ml/lld/13_continuous_batching_scheduler/solution.py
 
 ---
 
-## 7. Diagrams
+## 8. Diagrams
 Draw these yourself first, then compare. [How to draw them](../../../interview_kit/drawing_guide.md).
 
 ### Classes
