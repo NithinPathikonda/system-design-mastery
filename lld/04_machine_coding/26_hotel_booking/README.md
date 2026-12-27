@@ -4,11 +4,11 @@
 ---
 
 ## The idea
-- **Hard part**: preventing two guests from booking overlapping nights for the same room when a hold can expire mid-payment or a payment gateway can time out.
-- **Picture it**: a small inn's reservation book with one page per room. A guest pencils in a 3-night hold while paying at the desk; if their card times out, those nights stay penciled until the bank confirms.
-- **Key idea**: represent stays as *half-open date ranges* `[check_in, check_out)`, freeze expiry via `HELD -> PAYING` before calling the payment gateway outside the lock, and hold dates in `PAYMENT_UNKNOWN` until reconciled.
-- **Why the simple way fails**: freeing a room after a 5-second payment timeout lets guest B book Friday–Sunday while guest A's first 400-dollar charge actually settles, double-booking the room.
-- **Remember**: "Use half-open stay intervals, freeze TTL with a `PAYING` state before charging outside the lock, and block rooms during `PAYMENT_UNKNOWN`."
+- **Hard part**: never giving the same nights to two guests, although a hold can run out during payment and the payment can time out.
+- **Picture it**: the book of a small inn, with one page per room. A guest's 3 nights are written in pencil while they pay. If the card machine does not answer, the pencil stays until the bank has confirmed.
+- **Key idea**: store a stay as a *half-open range* `[check_in, check_out)`, so one guest can arrive on the day another one leaves. Move `HELD -> PAYING` before you charge, so the hold cannot run out. During `PAYMENT_UNKNOWN` the nights stay blocked.
+- **Why the simple way fails**: free the room after a 5-second payment timeout. Guest B books Friday to Sunday. Then guest A's payment of 400 dollars turns out to have worked. Two guests now have the same room.
+- **Remember**: "Half-open dates, stop the timer before you charge, and keep the room blocked while the payment is unknown."
 
 ---
 

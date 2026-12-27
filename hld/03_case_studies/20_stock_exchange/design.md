@@ -1,11 +1,11 @@
 # System Design: Electronic Stock Exchange & Matching Engine
 
 ## The idea
-- **Hard part**: matching 50,000 orders/s on one stock in under 1 ms with strict price-time order and zero lost fills on crash.
-- **Picture it**: two identical calculators fed the exact same numbered paper tape of bids, one live and one ready beside it. Neither checks a clock or filing room; if the first breaks, the second already holds the exact same book.
-- **Key idea**: *single-threaded deterministic matching* with *state-machine replication*. A replicated sequencer stamps each order with `seq_id`; one pinned core matches in RAM using doubly-linked FIFO price levels + an `O(1)` cancel map, while a hot standby replays the same stream.
-- **Why the simple way fails**: writing each match to a SQL database (*2–5 ms* each) caps one symbol at 200–500 orders/s—100× slower than the 50,000 orders/s peak (20 µs budget). Locks add jitter and break deterministic replay.
-- **Remember**: "Sequence first, match single-threaded in RAM with integer ticks and zero I/O, and replicate the log to a hot standby."
+- **Hard part**: matching 50,000 orders per second for one stock, each in under 1 ms, in strict order, and losing nothing in a crash.
+- **Picture it**: two equal calculators that read the same numbered paper tape. One is in use, and the other works along beside it. Neither looks at a clock or asks anybody. If the first one breaks, the second already has the same result.
+- **Key idea**: a *sequencer* gives every order a number (`seq_id`) and copies it to other machines. *One thread* then matches the orders in memory, in that order. A second machine reads the same list and is always ready to take over.
+- **Why the simple way fails**: save every match in an SQL database. At *2–5 ms* each, that is only 200 to 500 orders per second, at least 100 times too slow. Many threads with locks do not help: the order would change from run to run, and a replay would give another result.
+- **Remember**: "Number the orders first, match them in memory with one thread, and let a second machine follow the same list."
 
 ---
 

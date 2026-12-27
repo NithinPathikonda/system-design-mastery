@@ -4,11 +4,11 @@
 ---
 
 ## The idea
-- **Hard part**: enforcing RPM, TPM, and concurrent-flight limits together when you only learn the real output token count after the slow LLM call finishes.
-- **Picture it**: a highway weighbridge that meters trucks by cargo weight instead of truck count. At the gate it reserves the truck's maximum legal weight, lets the truck drive across, and refunds the unused margin once the final weight prints.
-- **Key idea**: check RPM, TPM, and `max_concurrent` atomically under a per-tenant lock, *reserve* `input + max_output` tokens upfront, run the LLM outside the lock, and *settle* the exact difference afterward (or hold worst-case TPM on timeout until reconciled).
-- **Why the simple way fails**: counting only requests per minute lets 10 calls of 10,000 tokens burn 100,000 TPM on a 20,000-TPM quota, and checking TPM only after the call lets 20 concurrent calls slip past together.
-- **Remember**: "Check RPM, TPM, and concurrency atomically, reserve worst-case tokens upfront, settle actual usage after, and reconcile timeouts without holding locks."
+- **Hard part**: limiting requests, tokens and parallel calls together, although you learn the real number of tokens only at the end.
+- **Picture it**: a petrol pump that you pay by card. It first blocks the largest possible amount. After you have filled up, you pay for what you took, and the rest is free again.
+- **Key idea**: check the requests per minute (RPM), the tokens per minute (TPM) and `max_concurrent` in one step. *Reserve* `input + max_output` tokens before the call, and *settle* the real number afterwards. After a timeout, keep the tokens reserved until you know what happened.
+- **Why the simple way fails**: count only requests. 10 calls with 10,000 tokens each use 100,000 tokens, but only 20,000 per minute are allowed. Checking tokens after the call does not help either, because 20 calls can start together before the first one is counted.
+- **Remember**: "Check all three limits together, reserve the most a call can use, and give back what it did not use."
 
 ---
 

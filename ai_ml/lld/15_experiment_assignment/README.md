@@ -4,11 +4,11 @@
 ---
 
 ## The idea
-- **Hard part**: assigning users deterministically across many experiments so ramping traffic from 10% to 50% never flips existing users between variants and never double-counts exposures.
-- **Picture it**: two separate lottery wheels for a clinical trial. The first wheel decides whether a volunteer enters the trial; the second wheel decides which treatment they receive, so expanding the trial only adds volunteers without switching anyone's group.
-- **Key idea**: use *two-stage salted SHA-256 hashing* (`layer_salt` for disjoint `BucketRange`s across mutually exclusive experiments, `exp_salt` for variant weights), run targeting rules and exposure logging outside the lock, and track timed-out exposures for reconciliation.
-- **Why the simple way fails**: using one `hash(user) % 100` for both ramp and split puts buckets 0–9 all in variant A at 10% (zero users in B), or reshuffles buckets 5–9 from B to A when ramping to 50%.
-- **Remember**: "Hash twice with separate salts—layer salt for enrollment, experiment salt for variant—and log exposures idempotently outside the lock."
+- **Hard part**: giving each user the same version every time, also when the test grows from 10% to 50% of users.
+- **Picture it**: two wheels of fortune for a medical study. The first decides who takes part. The second decides which treatment they get. If more people may take part, only new people join, and nobody changes treatment.
+- **Key idea**: *hash twice* with SHA-256 and two different salts. `layer_salt` decides who is in the experiment, and `exp_salt` decides the version. Targeting rules and logging run outside the lock.
+- **Why the simple way fails**: use one `hash(user) % 100` for both. With 10% of users, only numbers 0–9 take part, and all of them get version A. If you split inside the group instead, numbers 5–9 have version B at 10% and suddenly get A at 50%.
+- **Remember**: "One hash for who takes part, another hash for which version, and log every view only once."
 
 ---
 

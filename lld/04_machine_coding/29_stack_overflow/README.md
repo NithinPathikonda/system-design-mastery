@@ -4,11 +4,11 @@
 ---
 
 ## The idea
-- **Hard part**: keeping votes, accepted-answer switches, reputation scores, and keyword/tag search consistent without double voting or reputation-floor exploits.
-- **Picture it**: a community bulletin board with signed upvote stickers and one movable "accepted answer" ribbon. Each member gets one sticker per post, moving the ribbon shifts points between authors, and an index notebook lists posts by tag and word.
-- **Key idea**: index questions and answers in one unified `_PostRecord` map with per-post `votes`, store uncapped `raw_reputation` internally (exposing `max(1, raw)`), and intersect *inverted tag and word indexes* smallest-first for search.
-- **Why the simple way fails**: if the stored score is clamped at 1, a new user with 1 point loses nothing from a `-2` downvote, but `unvote()` still gives `+2` back. If 100 people downvote and then all undo it, the user ends with 201 points instead of 1.
-- **Remember**: "Store uncapped `raw_reputation` behind a `max(1, raw)` view, unify voting across posts, and intersect inverted index sets from smallest first."
+- **Hard part**: keeping votes, accepted answers, reputation and search correct, without a trick that creates free points.
+- **Picture it**: a notice board. Each member has one sticker per post, for or against it. The author of the question has one ribbon for the best answer and can move it. A small notebook lists the posts for each tag and word.
+- **Key idea**: questions and answers share one type, `_PostRecord`, so voting works the same for both. Store `raw_reputation` without a limit, and show `max(1, raw)`. Search with an *inverted index* and start with the shortest list.
+- **Why the simple way fails**: never let the stored score go below 1. A new user with 1 point then loses nothing from a `-2` downvote, but `unvote()` still gives `+2` back. If 100 people downvote and then all undo it, the user has 201 points instead of 1.
+- **Remember**: "Store the real number and limit only what you show, use one post type for votes, and start the search with the rarest word."
 
 ---
 

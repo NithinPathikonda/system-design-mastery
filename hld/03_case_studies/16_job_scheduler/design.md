@@ -1,11 +1,11 @@
 # System Design: Distributed Job & Cron Scheduler
 
 ## The idea
-- **Hard part**: firing 30,000 cron jobs/s at the top of the hour without dropping jobs or letting a stalled worker corrupt a retry.
-- **Picture it**: a railway timetable split across 64 signal boxes. Each box watches its own tracks and hands a numbered track pass to one driver. If a train stalls and another driver gets pass #2, the gates reject old pass #1.
-- **Key idea**: *sharded time-bucket polling* with *leases and fencing tokens*. Each shard poller pre-fetches due jobs *5–10 s* ahead, creates one `job_runs` row per cron slot via a unique key, and guards worker updates with a monotonic `fencing_token`.
-- **Why the simple way fails**: scanning one unsharded table at `:00` hits one DB with all 30,000 claims/s instead of ~470/s across 64 shards. Without a `fencing_token`, a worker paused past its *30 s* lease overwrites a newer run.
-- **Remember**: "Shard due-job scans, pre-fetch before `:00`, enforce one run per slot, and protect retries with leases and fencing tokens."
+- **Hard part**: starting 30,000 jobs per second at the full hour, each one once, even when a worker hangs.
+- **Picture it**: a railway with 64 signal boxes. Each box watches only its own tracks and gives one driver a pass with a number. If the train stops for too long, another driver gets pass 2. From then on, the gates refuse pass 1.
+- **Key idea**: split the jobs into *shards*, and let one poller read each of them *5–10 s* ahead. A unique key allows only one `job_runs` row for each planned time. A worker has a *lease* and a `fencing_token`, a number that only goes up.
+- **Why the simple way fails**: one table for all jobs. At `:00`, all 30,000 jobs per second hit it together, instead of about 470 on each of 64 shards. And without a `fencing_token`, a worker that slept longer than its *30 s* lease can overwrite the result of the new worker.
+- **Remember**: "Split the schedule, read a little ahead, one row per planned time, and refuse old workers by their token."
 
 ---
 

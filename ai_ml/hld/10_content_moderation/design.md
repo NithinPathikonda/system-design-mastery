@@ -1,11 +1,11 @@
 # System Design: Content Moderation
 
 ## The idea
-- **Hard part**: catching harmful content among 500M daily posts—blocking known illegal material before publishing—when human reviewers can check only 2M items/day.
-- **Picture it**: airport baggage screening. Automated X-ray belts wave clearly safe bags through and stop banned items immediately; only uncertain bags go to the hand-search lane, ordered by risk so inspectors are never flooded.
-- **Key idea**: *perceptual hash block plus a two-threshold model cascade*. Block known illegal hashes pre-publish, run a fast classifier then a stronger multimodal model with separate high/low thresholds per policy, and queue only uncertain cases by `severity × expected views × uncertainty`.
-- **Why the simple way fails**: one classifier with a *1%* false-positive rate on 497.5M clean posts plus 2.5M bad posts sends ~7.5M items/day to humans—nearly 4× above their 2M/day limit. Running heavy models on all 17,000 peak posts/s costs too much.
-- **Remember**: "Block known hashes first, cascade fast-to-deep models with two per-policy thresholds, prioritize human review, and measure missed harm by random sampling."
+- **Hard part**: finding harmful posts among 500M per day, when people can check only 2M of them.
+- **Picture it**: the baggage check at an airport. A machine lets clearly safe bags through and stops forbidden things at once. Only unclear bags go to a person, the most dangerous first.
+- **Key idea**: compare with a list of *known* illegal images before a post appears. Then use a fast model, and a stronger one only when needed. Each rule has *two limits*: above the high one the system acts alone, below the low one the post stays, and in between a person decides.
+- **Why the simple way fails**: one model with one limit. If it is wrong on *1%* of the 497.5M good posts, that is about 5M. With 2.5M bad posts, about 7.5M per day go to people, almost 4 times more than they can check.
+- **Remember**: "Block what is known, use two limits for each rule, send only unclear posts to people, and check a random sample for what you missed."
 
 ---
 

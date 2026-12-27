@@ -1,11 +1,11 @@
 # System Design: Hotel Reservation System (Booking.com)
 
 ## The idea
-- **Hard part**: handling 200 searches for every booking across 912.5M room-night rows while guaranteeing multi-night stays never exceed a hotel's room limit.
-- **Picture it**: a bike-rental shop that books by bike size (small, medium, large) instead of reserving bike #7. For a 3-day trip, the clerk checks medium bikes across Monday, Tuesday, and Wednesday in date order, and assigns a real bike at pickup.
-- **Key idea**: *fungible room-type counts* per `(hotel_id, room_type_id, stay_date)` sharded by `hotel_id` so multi-night holds and edits lock in `stay_date ASC` order inside one SQL transaction, while OpenSearch + Redis serve 200:1 search via outbox updates.
-- **Why the simple way fails**: running 5,800 peak searches/s directly on 912.5M SQL rows swamps a booking DB sized for 60 peak bookings/s. Assigning physical room numbers early rejects a Mon–Fri stay even when Room 201 is free Mon–Wed and Room 202 Wed–Fri.
-- **Remember**: "Count fungible room types per night, shard by `hotel_id` for single-shard ACID stays, and split search into OpenSearch plus Redis."
+- **Hard part**: answering 200 searches for every booking, and never selling more rooms than there are on any night.
+- **Picture it**: a shop that rents bikes by size. You book "a medium bike", not bike number 7. For three days, the clerk checks that a medium one is free on each day. You get a real bike when you arrive.
+- **Key idea**: count rooms *per type and night*: `(hotel_id, room_type_id, stay_date)`. All nights of a hotel are in one shard, so one transaction can lock them in date order. Searches go to *OpenSearch and Redis*, which get every change a little later.
+- **Why the simple way fails**: search in the booking database. It has 912.5M rows and is built for 60 bookings per second, but 5,800 searches per second arrive. Giving out room numbers early is also bad. Room 201 is free from Monday to Wednesday and room 202 from Wednesday to Friday, but a guest who wants Monday to Friday is refused.
+- **Remember**: "Count room types per night, keep one hotel in one shard, and search somewhere else."
 
 ---
 

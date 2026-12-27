@@ -4,11 +4,11 @@
 ---
 
 ## The idea
-- **Hard part**: packing GPU decode steps tightly with paged KV-cache blocks while preempting cleanly when memory fills and handling GPU step timeouts without leaking blocks.
-- **Picture it**: a city bus. At every stop some people get off and new people take the free seats at once; the bus does not wait until everyone has finished their trip. If it gets too full, the least urgent rider steps off and goes to the front of the queue for the next bus.
-- **Key idea**: schedule at *iteration level* with fixed-size *paged KV blocks*, preempt lowest-priority running requests back to the front of `_waiting` when blocks run out, and run `StepExecutor.run_step()` outside the lock with explicit timeout reconciliation.
-- **Why the simple way fails**: static batching 8 requests where 7 finish in 20 tokens and 1 takes 500 leaves 7 of 8 GPU slots idle for 480 steps, and pre-allocating max length wastes most KV memory.
-- **Remember**: "Admit and evict requests at every token step, allocate KV memory in fixed blocks, and keep `free + allocated == total` across preemption and timeouts."
+- **Hard part**: filling every place on the GPU at each step, and staying correct when memory runs out or a step does not answer.
+- **Picture it**: a city bus. At every stop some people get off and new people take the free seats at once; the bus does not wait until everyone has arrived. If it gets too full, the least urgent rider steps off and goes first in the queue for the next bus.
+- **Key idea**: plan again at *every step*. Give out memory in small *blocks*. If no block is free, pause the least important request and put it at the front of `_waiting`. `StepExecutor.run_step()` runs outside the lock, and after a timeout you check what happened.
+- **Why the simple way fails**: fixed groups. Of 8 requests, 7 are finished after 20 tokens and 1 needs 500. Then 7 of 8 places are empty for 480 steps. Reserving the longest answer for everyone also wastes memory.
+- **Remember**: "Let requests join and leave at every step, give memory in blocks, and free plus used blocks must always equal the total."
 
 ---
 

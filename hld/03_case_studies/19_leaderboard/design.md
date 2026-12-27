@@ -1,11 +1,11 @@
 # System Design: Real-Time Gaming Leaderboard
 
 ## The idea
-- **Hard part**: returning any player's exact rank among 50M players in under 50 ms without double-counting retried match scores or losing data if RAM fails.
-- **Picture it**: a golf tournament board with movable name tiles kept in rank order. After a round, a clerk moves only that tile to its new total instead of re-sorting 50M names, while the official scorecard stays in the club ledger.
-- **Key idea**: *PostgreSQL as source of truth* plus a *Redis Sorted Set (`ZSET`)* serving index. Scores commit once via a unique `(season_id, match_id, user_id)` key and outbox, then write absolute 53-bit tie-broken totals with `ZADD ... GT`.
-- **Why the simple way fails**: counting higher SQL scores across 50M rows at 5,800 peak reads/s scans up to 290 billion rows/s, blowing the 50 ms budget. Using `ZINCRBY` on Kafka replay double-adds points.
-- **Remember**: "Commit scores once in SQL, serve `O(log N)` ranks from a ~4 GB Redis ZSET, and write absolute scores via `ZADD`."
+- **Hard part**: telling any of 50M players their exact rank in under 50 ms, without counting a match twice.
+- **Picture it**: the big board at a golf tournament, with name plates in order. After a round, somebody moves only one plate to its new place. The signed score cards stay in the office, and they are what counts.
+- **Key idea**: *PostgreSQL* holds the truth, and a *Redis sorted set* answers questions about ranks. A unique key `(season_id, match_id, user_id)` lets each match count once. Redis always gets the new total, never "add 10".
+- **Why the simple way fails**: count in SQL how many players have more points. With 50M rows and 5,800 reads per second, that can be 290 billion rows per second. And with `ZINCRBY`, a message that arrives twice adds its points twice.
+- **Remember**: "The database is the truth, Redis gives the rank in `O(log N)`, and always write the total, not the difference."
 
 ---
 

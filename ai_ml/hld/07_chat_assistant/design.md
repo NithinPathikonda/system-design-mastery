@@ -1,11 +1,11 @@
 # System Design: LLM Chat Assistant
 
 ## The idea
-- **Hard part**: streaming multi-turn answers across 28,000 open connections without losing replies on disconnects, duplicating retries, or wasting GPUs.
-- **Picture it**: a deli counter with numbered slips and a pickup shelf. Your slip is logged once so retries never cook twice; finished pieces land on your shelf so you can resume after stepping away, or cancel to stop cooking at once.
-- **Key idea**: *decoupled buffered streaming* with *idempotent turns*. Save the user message and `generations` row (`UNIQUE (conversation_id, client_msg_id)`) in one transaction, put fixed instructions first for prefix caching, stream checked chunks via a buffer, and route to smaller models under load.
-- **Why the simple way fails**: tying GPU work to the socket drops replies across 28,000 streams or triggers duplicate retries that overload ~900 GPUs (1.75M output tokens/s). Sending the whole history, *20,000* tokens instead of 2,000, raises daily input from 200B to 2T.
-- **Remember**: "Log turns idempotently, stream via a reconnectable buffer, keep prefixes stable, and cancel GPU work on stop."
+- **Hard part**: streaming answers over 28,000 open connections, without losing one when the connection breaks.
+- **Picture it**: the counter of a sandwich shop. You get a number, and your order is written down once, so asking again does not make a second sandwich. What is ready waits on a shelf. You can leave, come back, or cancel.
+- **Key idea**: the answer is created *independently of the connection* and goes into a buffer. After a break, the client continues from there. The message and its `generations` row are saved together, with a unique `(conversation_id, client_msg_id)`. The fixed instructions come first, so the model can reuse them.
+- **Why the simple way fails**: create the answer inside the connection. If the connection breaks, the answer is lost, and the client asks again. That makes about 900 busy GPUs do the same work twice. Sending the whole history, *20,000* tokens instead of 2,000, raises daily input from 200B to 2T.
+- **Remember**: "Save the turn once, stream from a buffer, keep the start of the prompt the same, and stop the GPU when the user stops."
 
 ---
 

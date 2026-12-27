@@ -4,11 +4,11 @@
 ---
 
 ## The idea
-- **Hard part**: coordinating stock, external payments, and courier assignment when a payment can time out and two orders want the same courier.
-- **Picture it**: a bakery order ticket stamped at each stage—ordered, baking, out with cyclist, delivered. Once the cyclist rides off you cannot cancel, and one cyclist never carries two tickets at once.
-- **Key idea**: reserve stock under a lock, call the *payment gateway* and *courier selector* outside the lock, mark timeouts as `PAYMENT_UNKNOWN` for later reconciliation, and re-verify courier state atomically before claiming.
-- **Why the simple way fails**: treating a 5-second payment timeout as a failure restocks 2 burgers and lets the customer retry—double-charging 20 dollars when the first payment actually succeeded on the gateway.
-- **Remember**: "Keep external payment and courier selection outside the lock, never treat a timeout as a decline, and re-check state before committing."
+- **Hard part**: keeping stock, payment and courier correct together, when a payment can time out and two orders want the same courier.
+- **Picture it**: an order ticket in a bakery. It gets a stamp at each step: ordered, baking, on the way, delivered. Once the cyclist has left, you cannot cancel. And one cyclist never carries two tickets.
+- **Key idea**: reserve stock under the lock. Call the *payment gateway* and choose the courier outside the lock. After a timeout, set `PAYMENT_UNKNOWN` and find out later. Check again that the courier is free before you assign them.
+- **Why the simple way fails**: treat a 5-second payment timeout as a failure. The 2 burgers go back into stock, and the customer pays again. If the first payment of 20 dollars had worked, they have now paid twice.
+- **Remember**: "Never wait for others while you hold the lock, a timeout is not a decline, and check again before you commit."
 
 ---
 

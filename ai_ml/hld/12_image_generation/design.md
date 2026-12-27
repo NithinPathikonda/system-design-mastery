@@ -1,11 +1,11 @@
 # System Design: Image Generation Service
 
 ## The idea
-- **Hard part**: generating 5M images/day on costly GPUs without losing jobs, showing unsafe images, or charging credits twice on retries.
-- **Picture it**: a picture-framing shop with prepaid tokens. You drop off your request, place tokens in a holding jar, and take a ticket instead of waiting by the saw. Rush orders get a fast lane, and the shop keeps the tokens only after inspection passes.
-- **Key idea**: *asynchronous priority queues* with *atomic credit reservation and fenced completion*. Reserve credits, create the job (`UNIQUE (user_id, idem_key)`), and write an outbox row in one transaction; workers batch jobs, check prompt and image safety, and mark `CHARGED` guarded by `lease_epoch`.
-- **Why the simple way fails**: running *5 GPU-seconds* inside HTTP drops calls on timeout, and sizing for a *10×* spike instead of ~174/s (~1,250 GPUs) wastes thousands of GPUs. Retrying without `lease_epoch` risks double charges.
-- **Remember**: "Queue jobs by tier, reserve credits with an outbox atomically, fence completion with `lease_epoch`, and check safety twice."
+- **Hard part**: creating 5M images per day on expensive GPUs, without losing a job or charging for it twice.
+- **Picture it**: a shop that frames pictures, paid with tokens. You leave your picture, your tokens go into a jar, and you get a ticket. Nobody waits next to the saw. The shop keeps the tokens only when the finished frame has been checked.
+- **Key idea**: put the work in a *queue*. One transaction reserves the credits, creates the job and writes the message for the queue. A worker checks the prompt first and the image at the end. It may mark the job `CHARGED` only if its `lease_epoch` is still the current one.
+- **Why the simple way fails**: create the image inside the web request. It needs *5 GPU-seconds*, and a timeout loses the work. Without a queue, you must also buy GPUs for the worst minute. And without `lease_epoch`, two workers on the same job can charge twice.
+- **Remember**: "Queue the work, reserve the credits together with the job, let only the current worker finish it, and check safety twice."
 
 ---
 

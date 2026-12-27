@@ -4,11 +4,11 @@
 ---
 
 ## The idea
-- **Hard part**: reusing answers for differently worded questions without leaking across tenants, returning stale entries after invalidation, or letting 50 identical misses stampede the LLM at once.
-- **Picture it**: a help desk keeping a binder of answered questions per customer, grouped by meaning. If a colleague is already asking the specialist the exact same question, everyone else waits for that one answer instead of calling the specialist 50 times.
-- **Key idea**: partition by `(tenant, model, system_prompt)`, run *two-tier lookup* (exact prompt then cosine similarity), coalesce concurrent misses via *single-flight* `Event`s outside the lock, and bump a partition *generation* counter on invalidation.
-- **Why the simple way fails**: caching across tenants or without a generation check lets an in-flight call started before invalidation write a 2024 price back into the cache after the 2025 price was deployed.
-- **Remember**: "Partition by tenant, model, and system prompt, coalesce concurrent misses with single-flight, and guard cache writes with a generation counter."
+- **Hard part**: using one answer again for questions with other words, without mixing customers, without old answers, and without 50 calls at once for the same question.
+- **Picture it**: a help desk with a separate folder of answers for each customer. If a colleague is already asking the expert exactly your question, you wait for that answer. The expert is not called 50 times.
+- **Key idea**: separate the cache by `(tenant, model, system_prompt)`. Look for the exact question first, then for a similar one. Equal questions at the same time share one call (*single-flight*). A *generation* number goes up when the cache is cleared.
+- **Why the simple way fails**: clear the cache and think you are done. A call that started before still comes back later and writes the 2024 price into the cache, although the 2025 price is already valid. The generation number shows that this answer is too old.
+- **Remember**: "Separate by customer, model and system prompt, share one call for equal questions, and check the generation before you write."
 
 ---
 

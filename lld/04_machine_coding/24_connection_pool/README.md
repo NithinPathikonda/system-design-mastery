@@ -4,11 +4,11 @@
 ---
 
 ## The idea
-- **Hard part**: capping total connections strictly at `max_size` while keeping slow network opens, health checks, and closes outside the pool lock.
-- **Picture it**: a car-sharing garage with 5 keys on a pegboard. You grab a key, check the car starts outside the office, wait with a timer if all 5 keys are out, and scrap any broken car so a fresh one replaces it.
-- **Key idea**: use a *Lock + Condition monitor* with a LIFO idle stack, reserve a slot (`_total += 1`) under the lock before calling `factory()` outside it, and release that slot on any failure.
-- **Why the simple way fails**: checking `_total < 5` without pre-reserving lets 20 threads arrive at an empty pool, all see 0, and open 20 connections at once, four times the limit of 5 you promised the database.
-- **Remember**: "Reserve the slot under the monitor lock, run factory, validator, reset, and close outside the lock, and roll back the slot on error."
+- **Hard part**: never opening more than `max_size` connections, although opening, testing and closing one is slow and must not happen under the lock.
+- **Picture it**: a car-sharing garage with 5 keys on a board. You take a key and check the car outside. If all 5 keys are gone, you wait, but not forever. A broken car is replaced by a new one.
+- **Key idea**: use a *Lock and a Condition* and reuse the connection that came back last (LIFO). Count the new connection first (`_total += 1`) under the lock, then call `factory()` outside it. If that fails, take the count back.
+- **Why the simple way fails**: check `_total < 5` and count only after opening. 20 threads arrive at an empty pool, all of them see 0, and all open a connection. That is 20 connections, four times the limit of 5 that you promised the database.
+- **Remember**: "Reserve the place first, do the slow work outside the lock, and give the place back on any error."
 
 ---
 

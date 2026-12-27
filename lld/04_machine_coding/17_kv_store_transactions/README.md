@@ -4,11 +4,11 @@
 ---
 
 ## The idea
-- **Hard part**: letting concurrent transactions read a stable view, nest rollbacks, and still catch conflicting writes without holding one lock while callers think.
-- **Picture it**: transparent tracing sheets stacked over a blueprint. Each nested transaction writes on a fresh top sheet; committing copies it onto the sheet below, and rolling back throws the top sheet away.
-- **Key idea**: take a *snapshot* at `begin()`, buffer edits in a *savepoint layer stack*, and validate versions under the store lock at commit (*optimistic concurrency control* with tombstones for deletes).
-- **Why the simple way fails**: updating live keys directly lets two transactions both read balance 100 and write 90, losing one withdrawal, and rolling back an inner step erases the outer work too.
-- **Remember**: "Isolate work on a snapshot plus nested overlay layers, and check version numbers atomically under the store lock at commit."
+- **Hard part**: giving each transaction a stable view of the data, letting it undo a part of its work, and still noticing when two transactions change the same key.
+- **Picture it**: sheets of tracing paper on top of a drawing. A nested transaction gets a new sheet on top. Commit copies it onto the sheet below. Rollback throws the top sheet away.
+- **Key idea**: take a *snapshot* at `begin()` and collect the changes in *layers*. At commit, compare version numbers under the lock (*optimistic concurrency control*). A deleted key leaves a marker, a *tombstone*, so the delete is noticed too.
+- **Why the simple way fails**: change the live data directly. Two transactions both read a balance of 100, both take 10, and both write 90. One withdrawal is lost. And undoing the inner step would also undo the outer work.
+- **Remember**: "Work on a snapshot with layers on top, and check the versions in one step at commit."
 
 ---
 

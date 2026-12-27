@@ -1,11 +1,11 @@
 # System Design: Event Ticket Booking (Ticketmaster)
 
 ## The idea
-- **Hard part**: selling 50,000 seats to 500,000 fans arriving at the same second without crashing the database or double-selling a seat.
-- **Picture it**: a museum with timed entry and a floor map outside the lobby. The gate admits a small batch each minute with stamped passes; inside, the clerk marks your seats "paying" so no cleaner releases them while your card runs.
-- **Key idea**: *edge virtual waiting room* plus *ordered row-locked holds*. Signed `admission_token`s pace *2,000 buyers/s* to PostgreSQL, `ORDER BY seat_id FOR UPDATE` prevents deadlocks, `PAYMENT_PENDING` freezes hold expiry before calling the PSP, and a cached bitset serves seat maps.
-- **Why the simple way fails**: letting 500,000 users fetch a *100 KB* seat map directly from the DB dumps 50 GB in seconds and crashes checkout. Without `PAYMENT_PENDING`, an *8-minute* hold expires mid-payment and double-sells the seats.
-- **Remember**: "Pace the T=0 burst at the edge, lock seats in `seat_id` order, and freeze expiry in `PAYMENT_PENDING` before calling the PSP."
+- **Hard part**: selling 50,000 seats to 500,000 people who all come in the same second.
+- **Picture it**: a popular museum. A gate lets in a small group each minute, and everybody gets a stamped pass. A map of the rooms hangs outside, so nobody goes in just to look. When you pay, the clerk marks your place "paying", so nobody gives it away.
+- **Key idea**: a *waiting room* at the edge lets in *2,000 buyers* per second with a signed `admission_token`. Seats are locked in `seat_id` order, so buyers do not block each other forever. `PAYMENT_PENDING` stops the timer before the payment starts. The seat map comes from a cache.
+- **Why the simple way fails**: let everybody in. 500,000 people who each load a *100 KB* seat map from the database need 50 GB within seconds, and nobody can buy any more. And without `PAYMENT_PENDING`, the *8-minute* hold can run out during payment, and the seat is sold twice.
+- **Remember**: "Slow the crowd down at the door, lock seats in a fixed order, and stop the timer before you take the money."
 
 ---
 

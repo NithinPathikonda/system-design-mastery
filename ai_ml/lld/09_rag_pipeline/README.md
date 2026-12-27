@@ -4,11 +4,11 @@
 ---
 
 ## The idea
-- **Hard part**: retrieving relevant chunks quickly while enforcing live document permissions, rejecting made-up citations, and handling LLM timeouts safely.
-- **Picture it**: a paralegal preparing a cited legal brief from a locked filing room. They pull memos matching both exact codes and meaning, check your clearance badge on every memo before reading it, and verify every footnote points to a real memo on the desk.
-- **Key idea**: fuse *BM25* and *cosine vector* rankings with *Reciprocal Rank Fusion*, walk results in batches through a fail-closed live `ACLAuthorizer` outside the lock, and check every cited `chunk_id` in code.
-- **Why the simple way fails**: taking the top 5 vector hits first and filtering permissions afterward can return 0 results when a user may read only 10 of the 1,000 indexed memos, because all 5 hits can be memos they may not see, and stale cached answers leak revoked files.
-- **Remember**: "Fuse keyword and vector search with RRF, filter permissions live and fail closed, and verify every citation against retrieved chunk IDs."
+- **Hard part**: finding the right passages, showing only what this user may read, and refusing sources that the model made up.
+- **Picture it**: an assistant in a law firm with a locked archive. They look for papers by exact number and by meaning. They check your badge for every paper before you see it. At the end, they check that every footnote points to a real paper on the desk.
+- **Key idea**: join a word search (*BM25*) and a *vector* search with *Reciprocal Rank Fusion*. Go through the results in small groups and ask the live `ACLAuthorizer` each time. If it does not answer, show nothing. Check every quoted `chunk_id` in code.
+- **Why the simple way fails**: take the best 5 results and check permissions afterwards. If the user may read only 10 of 1,000 memos, all 5 can be forbidden, and 0 results are left. Old answers from a cache can also show files that are now closed to this user.
+- **Remember**: "Search by words and by meaning, check permissions live, and check every source in code."
 
 ---
 

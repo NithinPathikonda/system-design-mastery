@@ -1,11 +1,11 @@
 # System Design: Maps and Navigation (Google Maps)
 
 ## The idea
-- **Hard part**: finding car routes across 200M junctions in under 500 ms while road speeds change every minute from 10M live drivers.
-- **Picture it**: a regional shipping network with border transfer hubs. You search local streets near the start and end, and use pre-timed hub shortcuts in between. When one bridge jams, you re-time crossings only in that region.
-- **Key idea**: *partition-based routing (customizable route planning)* over a ~23 GB in-RAM road graph. Separate slow area partitioning from fast border-cost updates fed by map-matched median speeds, blend live and future usual speeds for ETA, and serve versioned vector tiles via CDN.
-- **Why the simple way fails**: plain Dijkstra at 11,600 peak routes/s can visit much of 200M junctions on a long trip, blowing 500 ms. Serving 58,000 tile requests/s without a CDN (*95%* hit rate -> ~2,900/s) multiplies origin load 20×.
-- **Remember**: "Keep the ~23 GB graph in RAM, separate area partitions from live border costs, and serve versioned tiles via CDN."
+- **Hard part**: finding a route between 200M junctions in under 500 ms, while traffic changes every minute.
+- **Picture it**: a parcel company with big stations at the borders of its regions. You look at small streets only near the start and the end. Between stations, the times are already known. If one bridge is blocked, only that region needs new times.
+- **Key idea**: divide the map into *regions* once, which is slow. The travel times between their borders can then be updated quickly and often (*customizable route planning*). The road map needs about 23 GB and stays in memory. Map images come from a *CDN*.
+- **Why the simple way fails**: start at one point and search in all directions (Dijkstra). On a long trip this can visit a large part of the 200M junctions, and there are 11,600 routes per second at the peak. Without a CDN, all 58,000 image requests per second reach us instead of about 2,900.
+- **Remember**: "Prepare the regions once, update the times often, and let the CDN serve the images."
 
 ---
 

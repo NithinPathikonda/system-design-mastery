@@ -1,11 +1,11 @@
 # System Design: Online Code Judge (LeetCode / Codeforces)
 
 ## The idea
-- **Hard part**: running untrusted code safely and fairly at 555 contest submissions/s without sandbox escapes or noisy neighbours skewing runtimes.
-- **Picture it**: a sealed crash-test bay for unknown engines. Each engine runs alone in a locked fireproof booth with a fuel cap, stopwatch, and no outside pipes; the inspector feeds fuel through a hatch and sweeps the booth clean after.
-- **Key idea**: *priority-queued microVM sandboxes* on dedicated pinned cores. Pre-warmed contest workers read the 100 GB test corpus from local NVMe, compile and run in Firecracker/gVisor + seccomp + cgroups v2 with piped stdin/stdout, and fence verdicts with `attempt`.
-- **Why the simple way fails**: running 555 peak submissions/s (*2 s* each = 1,110 cores) on web API servers crashes intake, and fetching *20 MB* suites per run wastes 11.1 GB/s from object storage. Shared-kernel containers risk host escape.
-- **Remember**: "Use priority queues, isolate compile and run in no-network microVMs on pinned cores, and cache tests on local NVMe."
+- **Hard part**: running unknown and maybe dangerous code, and still measuring its time fairly, at 555 submissions per second.
+- **Picture it**: a test room for unknown engines. Each engine runs alone in a closed fireproof box, with limited fuel and a stopwatch. No pipe leads outside. Afterwards the box is cleaned.
+- **Key idea**: every submission runs in its own *small virtual machine* without network, on processor cores that it does not share. Contest work has its own *queue* with priority. The tests are already on the local disk. `attempt` makes sure that an old worker cannot change a newer result.
+- **Why the simple way fails**: run the code on the web servers. 555 submissions of *2 s* need 1,110 cores, so the site stops accepting new ones. Loading *20 MB* of tests each time is 11.1 GB per second. And in a normal container, bad code may break out, because the kernel is shared.
+- **Remember**: "Contest work first, one closed machine per run, cores that are not shared, and tests on the local disk."
 
 ---
 

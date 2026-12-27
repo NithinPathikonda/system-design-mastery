@@ -4,11 +4,11 @@
 ---
 
 ## The idea
-- **Hard part**: keeping physical cash cassettes and remote bank balances in sync when a network debit can time out or the cash dispenser can jam mid-payout.
-- **Picture it**: a bank cashier counting notes from fixed cash trays. They verify they can assemble the exact bills before debiting your account, keep the window busy during the transaction, and file a reversal if the tray jams.
-- **Key idea**: guard sessions with a strict *ATM state machine* (`PROCESSING` during I/O), plan notes with *backtracking exact-change search* before calling the bank outside the lock, and track unknown debits or failed reversals explicitly.
-- **Why the simple way fails**: greedy denomination picking tries to withdraw 600 from one 500 note and three 200 notes, takes 500, and fails on the leftover 100 even though `3 × 200 = 600` is right there.
-- **Remember**: "Use backtracking for exact change, reserve notes before debiting outside the lock, and record jams or timeouts instead of wedging the ATM."
+- **Hard part**: keeping the cash in the machine and the balance at the bank in step, when the bank may not answer or the notes may jam.
+- **Picture it**: a cashier who first checks the drawer: can I make exactly this amount? Only then do they take the money from your account. If the drawer jams, they write a note so the bank gives the money back.
+- **Key idea**: a strict *state machine*, which is `PROCESSING` while the machine waits for others. Find the notes with a search that can go back and try again (*backtracking*), before you call the bank. Record every debit or refund whose result is unknown.
+- **Why the simple way fails**: always take the biggest note first. For 600 with one 500 note and three 200 notes, it takes the 500 and cannot make the last 100. But `3 × 200 = 600` was possible.
+- **Remember**: "Plan the exact notes first, reserve them before the debit, and write down jams and timeouts instead of getting stuck."
 
 ---
 

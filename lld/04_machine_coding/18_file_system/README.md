@@ -4,11 +4,11 @@
 ---
 
 ## The idea
-- **Hard part**: keeping directory trees, byte quotas, and path moves consistent so a folder can never be moved inside itself or exceed the storage limit.
-- **Picture it**: nested cardboard moving boxes on a scale. You cannot place a box inside one of its own inner boxes, and the scale tells you at once if adding a heavy book breaks the weight limit.
-- **Key idea**: represent files and folders as a *Composite tree* normalized from `/`, check path cycles and the global byte quota under one lock, and run search filters and watchers outside the lock.
-- **Why the simple way fails**: moving `/a` into `/a/b` without a prefix check cuts the folder off from `/` in a loop nobody can reach, so if it held 500 KB, that 500 KB of quota is lost forever, and checking quota after writing leaks partial directories.
-- **Remember**: "Normalize paths first, check cycles and quotas atomically before mutating the tree, and run search filters and watchers outside the lock."
+- **Hard part**: keeping the tree correct, so that no folder ends up inside itself and the storage limit is never passed.
+- **Picture it**: moving boxes that stand on a scale. A box cannot go inside a box that it already contains. And the scale shows at once if one more book is too heavy.
+- **Key idea**: files and folders form one tree (*Composite pattern*). First bring every path into one standard form. Then check for loops and for the storage limit under one lock, before anything changes. Search filters and watchers run outside the lock.
+- **Why the simple way fails**: move `/a` into `/a/b` without a check. Now the folder hangs in a loop, and nobody can reach it from `/`. If it held 500 KB, that 500 KB of quota is lost forever. And if you check the limit only after creating folders, half-made folders stay behind.
+- **Remember**: "Clean the path, check loops and quota, and only then change the tree."
 
 ---
 

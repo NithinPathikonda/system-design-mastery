@@ -4,11 +4,11 @@
 ---
 
 ## The idea
-- **Hard part**: applying stacked coupon rules accurately while stopping two checkouts from grabbing the last coupon use or charging stale prices after a cart edit.
-- **Picture it**: a supermarket checkout lane with one paper discount voucher left. The cashier holds the voucher while the card terminal runs, puts it back only on a clear decline, and keeps it held if the terminal times out.
-- **Key idea**: run *ordered coupon tiers* (`ITEM -> CATEGORY -> CART`) lock-free against a *cart version*, re-check that version and reserve coupon uses atomically before payment, and move items out of the cart while charging.
-- **Why the simple way fails**: applying a 20% discount before a 10-dollar flat coupon instead of after changes a 100-dollar cart from 72 to 70 dollars, and two shoppers racing for the final 1-use coupon both pass an unlocked check.
-- **Remember**: "Price lock-free with a cart version check, reserve coupon uses atomically in tier order, and keep uses held on payment timeouts."
+- **Hard part**: calculating several coupons correctly, while two customers want the last coupon or the cart changes during checkout.
+- **Picture it**: a supermarket till with one paper voucher left. The cashier holds it while the card is checked. If the card is refused, it goes back. If the terminal gives no answer, the cashier keeps holding it.
+- **Key idea**: apply coupons in fixed *tiers*: `ITEM -> CATEGORY -> CART`. Calculate the price without a lock and remember the *cart version*. Before payment, check that version again and reserve the coupons in one step.
+- **Why the simple way fails**: leave the order of coupons open. On a 100-dollar cart, 20% off and then 10 dollars off gives 70. The other way round it gives 72. And two shoppers who both check the last coupon without a lock can both use it.
+- **Remember**: "Fixed order for coupons, a version check before payment, and coupons stay reserved while a payment is unknown."
 
 ---
 
