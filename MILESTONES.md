@@ -174,10 +174,10 @@ Add **The idea** above section 1 of each README. The model to match is the [rate
 
 | Claude (23 pages) | Antigravity (23 pages) |
 |---|---|
-| [x] P0 `lld/04_machine_coding` 01, 04, 05, 12, 14 (week 5 and 6) | [ ] P0 `lld/04_machine_coding` 16 to 21 |
-| [x] P0 `lld/04_machine_coding` 02, 06, 07, 08, 09, 10, 11, 13, 15 | [ ] P0 `lld/04_machine_coding` 22 to 30 |
-| [x] P0 `lld/04_machine_coding` 03 (the model page) | [ ] P1 `ai_ml/lld` 09 to 16 |
-| [x] P1 `ai_ml/lld` 01 to 08 | [ ] P1 "Build Order and Costs" on the same 23 pages, as on 01 to 15 |
+| [x] P0 `lld/04_machine_coding` 01, 04, 05, 12, 14 (week 5 and 6) | [x] P0 `lld/04_machine_coding` 16 to 21 |
+| [x] P0 `lld/04_machine_coding` 02, 06, 07, 08, 09, 10, 11, 13, 15 | [x] P0 `lld/04_machine_coding` 22 to 30 |
+| [x] P0 `lld/04_machine_coding` 03 (the model page) | [x] P1 `ai_ml/lld` 09 to 16 |
+| [x] P1 `ai_ml/lld` 01 to 08 | [x] P1 "Build Order and Costs" on the same 23 pages, as on 01 to 15 |
 
 **Gate 10**: the reviewer compares every idea and every cost with `solution.py`. An idea that the code does not use is a mistake.
 

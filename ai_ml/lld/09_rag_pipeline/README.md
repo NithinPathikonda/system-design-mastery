@@ -7,7 +7,7 @@
 - **Hard part**: retrieving relevant chunks quickly while enforcing live document permissions, rejecting made-up citations, and handling LLM timeouts safely.
 - **Picture it**: a paralegal preparing a cited legal brief from a locked filing room. They pull memos matching both exact codes and meaning, check your clearance badge on every memo before reading it, and verify every footnote points to a real memo on the desk.
 - **Key idea**: fuse *BM25* and *cosine vector* rankings with *Reciprocal Rank Fusion*, walk results in batches through a fail-closed live `ACLAuthorizer` outside the lock, and check every cited `chunk_id` in code.
-- **Why the simple way fails**: taking the top 5 vector hits first and filtering permissions afterward returns 0 results when a user only has access to 1% of the 1,000 indexed memos, and stale cached answers leak revoked files.
+- **Why the simple way fails**: taking the top 5 vector hits first and filtering permissions afterward can return 0 results when a user may read only 10 of the 1,000 indexed memos, because all 5 hits can be memos they may not see, and stale cached answers leak revoked files.
 - **Remember**: "Fuse keyword and vector search with RRF, filter permissions live and fail closed, and verify every citation against retrieved chunk IDs."
 
 ---

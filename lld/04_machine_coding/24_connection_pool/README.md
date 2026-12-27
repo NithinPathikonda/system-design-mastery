@@ -7,7 +7,7 @@
 - **Hard part**: capping total connections strictly at `max_size` while keeping slow network opens, health checks, and closes outside the pool lock.
 - **Picture it**: a car-sharing garage with 5 keys on a pegboard. You grab a key, check the car starts outside the office, wait with a timer if all 5 keys are out, and scrap any broken car so a fresh one replaces it.
 - **Key idea**: use a *Lock + Condition monitor* with a LIFO idle stack, reserve a slot (`_total += 1`) under the lock before calling `factory()` outside it, and release that slot on any failure.
-- **Why the simple way fails**: checking `_total < 5` without pre-reserving lets 20 threads arrive at an empty pool, all see 0, and open 20 database connections at once, crashing a database capped at 5.
+- **Why the simple way fails**: checking `_total < 5` without pre-reserving lets 20 threads arrive at an empty pool, all see 0, and open 20 connections at once, four times the limit of 5 you promised the database.
 - **Remember**: "Reserve the slot under the monitor lock, run factory, validator, reset, and close outside the lock, and roll back the slot on error."
 
 ---

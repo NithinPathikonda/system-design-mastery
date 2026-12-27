@@ -5,7 +5,7 @@
 
 ## The idea
 - **Hard part**: packing GPU decode steps tightly with paged KV-cache blocks while preempting cleanly when memory fills and handling GPU step timeouts without leaking blocks.
-- **Picture it**: a busy airport boarding gate that fills freed seats between every short hop instead of holding the plane until the longest passenger finishes, and temporarily checks the lowest-priority bag when overhead bins fill up.
+- **Picture it**: a city bus. At every stop some people get off and new people take the free seats at once; the bus does not wait until everyone has finished their trip. If it gets too full, the least urgent rider steps off and goes to the front of the queue for the next bus.
 - **Key idea**: schedule at *iteration level* with fixed-size *paged KV blocks*, preempt lowest-priority running requests back to the front of `_waiting` when blocks run out, and run `StepExecutor.run_step()` outside the lock with explicit timeout reconciliation.
 - **Why the simple way fails**: static batching 8 requests where 7 finish in 20 tokens and 1 takes 500 leaves 7 of 8 GPU slots idle for 480 steps, and pre-allocating max length wastes most KV memory.
 - **Remember**: "Admit and evict requests at every token step, allocate KV memory in fixed blocks, and keep `free + allocated == total` across preemption and timeouts."
