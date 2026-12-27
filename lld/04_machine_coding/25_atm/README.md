@@ -3,6 +3,15 @@
 
 ---
 
+## The idea
+- **Hard part**: keeping physical cash cassettes and remote bank balances in sync when a network debit can time out or the cash dispenser can jam mid-payout.
+- **Picture it**: a bank cashier counting notes from fixed cash trays. They verify they can assemble the exact bills before debiting your account, keep the window busy during the transaction, and file a reversal if the tray jams.
+- **Key idea**: guard sessions with a strict *ATM state machine* (`PROCESSING` during I/O), plan notes with *backtracking exact-change search* before calling the bank outside the lock, and track unknown debits or failed reversals explicitly.
+- **Why the simple way fails**: greedy denomination picking tries to withdraw 600 from one 500 note and three 200 notes, takes 500, and fails on the leftover 100 even though `3 × 200 = 600` is right there.
+- **Remember**: "Use backtracking for exact change, reserve notes before debiting outside the lock, and record jams or timeouts instead of wedging the ATM."
+
+---
+
 ## 1. Functional Requirements (FR)
 - Full ATM session lifecycle via explicit states: `IDLE` -> `CARD_INSERTED` -> `AUTHENTICATED` -> `PROCESSING` -> `AUTHENTICATED` / `IDLE` (plus `OUT_OF_SERVICE` on physical hardware jam).
 - Card insertion, PIN verification against a remote `BankBackend` with configurable max PIN retries (card ejected after 3 consecutive failures), and automatic session inactivity expiry.
@@ -44,7 +53,28 @@
 
 ---
 
-## 5. Follow-Up Interview Questions
+## 5. Build Order and Costs
+A plan for 60 minutes. Get the first three rows running before you add more.
+
+| Minutes | Build | Say or ask |
+|---|---|---|
+| 0–10 | `ATMState`, `Card`, `BankBackend`, `HardwareDispenser` protocols | Ask: how should the ATM react if the bank times out or cash jams mid-payout? |
+| 10–25 | `plan_exact_change()` with sorted denominations and memoized backtracking | Greedy fails on cases like 600 from `{500: 1, 200: 3}` |
+| 25–40 | `insert_card()`, `authenticate()`, session expiry, and `withdraw()` saga | Reserve notes under lock, enter `PROCESSING`, call bank and dispenser outside lock |
+| 40–50 | `reconcile_debit()`, `retry_reversal()`, `deposit_cash()`, `retry_credit()` | Never wedge the ATM in `PROCESSING` after a bank timeout |
+| 50–60 | Fault-isolated `ReceiptPrinter`, idempotency, and jam/timeout tests | Verify cassette counts stay exact across declines, jams, and timeouts |
+
+| Operation | Cost | Why |
+|---|---|---|
+| `insert_card()`, `authenticate()`, `check_balance()`, `eject_card()` | O(1) | Dict and state checks plus external bank I/O outside lock |
+| `withdraw()` | O(D log D) typical, pseudo-polynomial worst case | `plan_exact_change()` sorts `D` denominations and backtracks with `memo_fail` under lock, then calls bank, dispenser, and printer outside lock |
+| `deposit_cash()` | O(D_in log D_in) | Sorts deposited denominations for the idempotency fingerprint, plus external bank credit and printer |
+| `retry_reversal()` | O(pending_reversals + idempotency_keys) | Scans `_pending_reversals` and `_idem` to clear the reversed key |
+| Memory | O(D + idempotency_keys + pending_reversals + blocked_cards) | Idempotency, blocked-card, and refund records stay in memory |
+
+---
+
+## 6. Follow-Up Interview Questions
 1. **Why does a naive Chain of Responsibility (`2000 -> 500 -> 200 -> 100`) fail on real ATMs?**
    Greedy denomination selection fails whenever a larger bill leaves an unmakeable remainder—for example, requesting `600` from `{500: 1, 200: 3}` takes `500` and fails on the leftover `100`, even though `3 x 200` is exact. Backtracking over the small set of denominations finds an exact answer if one exists. It tries larger notes first, which does **not** guarantee the fewest notes (from `400, 300, 100`, `600` comes out as `400+100+100`, not `300+300`); use dynamic programming if you must minimise the count.
 2. **Why must the ATM reserve bills *before* calling `BankBackend.debit()`, yet return them on a bank timeout?**
@@ -56,7 +86,7 @@
 
 ---
 
-## 6. Practise, Then Compare
+## 7. Practise, Then Compare
 1. Start a 60 to 90 minute timer and write your own version in `my_solution.py`, using [the template](../../../templates/lld_template.py).
 2. Only then open [solution.py](./solution.py) and compare. Its checks at the bottom show the edge cases to cover.
 
@@ -66,7 +96,7 @@ python3 lld/04_machine_coding/25_atm/solution.py
 
 ---
 
-## 7. Diagrams
+## 8. Diagrams
 Draw these yourself first, then compare. [How to draw them](../../../interview_kit/drawing_guide.md).
 
 ### Classes
