@@ -1,5 +1,14 @@
 # System Design: AI Coding Assistant
 
+## The idea
+- **Hard part**: returning helpful inline code suggestions in under 500 ms across 35,000 peak requests/s without blocking typing or leaking private repository code.
+- **Picture it**: a workshop apprentice watching you build a chair. They wait for a brief pause before handing you the next screw, pull their hand back the instant you grab another tool, and pick from the nearby toolbox—while a master builder handles big blueprint questions.
+- **Key idea**: *split fast completion from repository chat*. Debounce keystrokes, cancel stale calls on new typing, send budgeted cursor/open-file context to a small fill-in-the-middle model with prefix caching, and keep chat on a larger model over a tenant-isolated repo index.
+- **Why the simple way fails**: firing on every keystroke (*5×* more calls = 175,000/s peak) wastes GPUs on typed-past guesses. Sending *20,000* input tokens instead of *2,000* jumps daily input 10×—from 2 trillion to 20 trillion tokens/day—blowing 500 ms.
+- **Remember**: "Separate fast debounced fill-in-the-middle completion from tenant-isolated repo chat, cancel stale requests, and never block typing."
+
+---
+
 ## 1. Requirements & Scope
 - **Functional**: inline completion while typing; chat about the repository; respect ignored files.
 - **Non-functional**: completion P95 < 500 ms; customer code not used for training unless agreed; tenants isolated.
