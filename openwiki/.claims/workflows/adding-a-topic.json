@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:3413b5f7ad48bc68fa82afe0f7f7b857634be67dcf52627454c0c331fed1cbf4",
+  "claims": [
+    {
+      "id": "claim_d4fd5a5631ec47babf4d3692218321b3",
+      "statement": "The idea needs five labels in a fixed order.",
+      "evidence": [
+        {
+          "resource": "repo://tools/check.py#L142-L142",
+          "version": "repo-lines-v1:sha256:8aa019b2f8ba50ef45132b5d93ee0f6083ea67f490dbd2e507ee86307b5359ae:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiOGFhMDE5YjJmOGJhNTBlZjQ1MTMyYjVkOTNlZTBmNjA4M2VhNjdmNDkwZGJkMmU1MDdlZTg2MzA3YjUzNTlhZSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiOGFhMDE5YjJmOGJhNTBlZjQ1MTMyYjVkOTNlZTBmNjA4M2VhNjdmNDkwZGJkMmU1MDdlZTg2MzA3YjUzNTlhZSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNGFmMGM0ZDVkNjQxNzI1NzdjNDhlMzAwMzhlZDM5NzMzNTFjNTUwYWIyNWVkYzE0YTE4Mjc5ZmE0NjJkNThmNCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiODM3NWNlMjVmZjA4YjE2ZGRjZDUyZTRiNDc2ZDk3ZWU5ZjJiYTBlNjc0Mjk3NTA5MmJiZDkyYmU3Zjc1NGE3ZSJ9"
+        },
+        {
+          "resource": "repo://tools/check.py#L39-L39",
+          "version": "repo-lines-v1:sha256:0d6c6651e773bd3b4814cb8e126dfe925792b1298ff9fdcb1443c30cea1060d2:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMGQ2YzY2NTFlNzczYmQzYjQ4MTRjYjhlMTI2ZGZlOTI1NzkyYjEyOThmZjlmZGNiMTQ0M2MzMGNlYTEwNjBkMiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMGQ2YzY2NTFlNzczYmQzYjQ4MTRjYjhlMTI2ZGZlOTI1NzkyYjEyOThmZjlmZGNiMTQ0M2MzMGNlYTEwNjBkMiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZTNkM2UyZjM3ZGEzN2Y3ZTRkNzczMjJmMGVmZWFkMDcwMjBlNWEyNWEwYmQ3MWEzNjM3MTY3ZDY2ZmU3ZGQzNiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiODliYjg4YWVjMmY1ZmNlYThjN2M4ZTgyMDY1OTY3MGQyY2RiZGU0M2NhZWZmZmQwM2EzMDQ1NzM5MTM4M2VlOSJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_ed6af30b671649218dabae8fdfccac9e",
+      "statement": "Assumptions are written in italics with their arithmetic, and unconfirmed claims are removed or labelled.",
+      "evidence": [
+        {
+          "resource": "repo://MILESTONES.md#L238-L240",
+          "version": "repo-lines-v1:sha256:98a87a23c9cad22ad96c4fd0dbc2b5219d57697105cfb4829f6482485823e242:eyJzZWxlY3RlZExpbmVDb3VudCI6MywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZmQzOGJjZmUxOGIxNzkwNWVlMDhmYTZkNDA1OGQxZjBiMzhiYTA1ODM0NDgyYzljN2M2NGY1YjZjYWE0ZDgzMCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiOWY4OGJkMTIyMjIyZDMyNmQwMDdiOGE4ODY0YzQ0Yjg4OGYzMzYyYjdjOGNiYzUyMTJmN2JlYTNiYjVlOGFhOSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMzJiOWI4YWNkNWVjY2VkY2Y3ZjFjN2E4ZGExM2I0NTdmYmM3OGZkNGE4MThlMWI2NmNjNzBmNzNkYmM4MTU4MSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNDJmOWVkMzZhODc0NzJmM2U3ZWYzNTIwNjM0ZDE2ZTBmNmEyOWQxMjIyNjVkYmNkZDI4MWQzNjM0MmNkZDAzNSJ9"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.11.0",
+    "at": "2026-12-27T18:28:04.842Z"
+  }
+}

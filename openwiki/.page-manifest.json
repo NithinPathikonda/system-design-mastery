@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "pages": {
+    "/openwiki/architecture/content-map.md": {
+      "pageVersion": "sha256:31e69dda8ef5bd4aea7025bd6ff263f474a84d5dc93cf081c41ae32364d40046",
+      "completedBy": "claude-code",
+      "completedRunId": "ae3a0142-b3ae-48bc-b153-6adf21b9be51",
+      "gitHead": "2808c17f157543af46ef2560fefcee6474491d69",
+      "sourceFingerprint": "sha256:14b89555ab8d685171b71b48c0a9735af34eb44db5ba17051d1f3c18e3a0cb13"
+    },
+    "/openwiki/concepts/recurring-ideas.md": {
+      "pageVersion": "sha256:93291c34b02403e5f1016eaf20f4e2d0960e5775ef9f129e3e0b5488fd2d93ac",
+      "completedBy": "claude-code",
+      "completedRunId": "ae3a0142-b3ae-48bc-b153-6adf21b9be51",
+      "gitHead": "2808c17f157543af46ef2560fefcee6474491d69",
+      "sourceFingerprint": "sha256:14b89555ab8d685171b71b48c0a9735af34eb44db5ba17051d1f3c18e3a0cb13"
+    },
+    "/openwiki/operations/checks-and-hooks.md": {
+      "pageVersion": "sha256:1c79232684de6d3a546a6095e5f3d79d5f4f4d4fd6f69e9389f8ce54febdd60b",
+      "completedBy": "claude-code",
+      "completedRunId": "ae3a0142-b3ae-48bc-b153-6adf21b9be51",
+      "gitHead": "2808c17f157543af46ef2560fefcee6474491d69",
+      "sourceFingerprint": "sha256:14b89555ab8d685171b71b48c0a9735af34eb44db5ba17051d1f3c18e3a0cb13"
+    },
+    "/openwiki/quickstart.md": {
+      "pageVersion": "sha256:5d86cd0765b51869c87499d7a57457ffeca1100b0b4458760df266d8e65e8fa5",
+      "completedBy": "claude-code",
+      "completedRunId": "ae3a0142-b3ae-48bc-b153-6adf21b9be51",
+      "gitHead": "2808c17f157543af46ef2560fefcee6474491d69",
+      "sourceFingerprint": "sha256:14b89555ab8d685171b71b48c0a9735af34eb44db5ba17051d1f3c18e3a0cb13"
+    },
+    "/openwiki/workflows/adding-a-topic.md": {
+      "pageVersion": "sha256:3413b5f7ad48bc68fa82afe0f7f7b857634be67dcf52627454c0c331fed1cbf4",
+      "completedBy": "claude-code",
+      "completedRunId": "ae3a0142-b3ae-48bc-b153-6adf21b9be51",
+      "gitHead": "2808c17f157543af46ef2560fefcee6474491d69",
+      "sourceFingerprint": "sha256:14b89555ab8d685171b71b48c0a9735af34eb44db5ba17051d1f3c18e3a0cb13"
+    }
+  }
+}

@@ -1,0 +1,56 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:93291c34b02403e5f1016eaf20f4e2d0960e5775ef9f129e3e0b5488fd2d93ac",
+  "claims": [
+    {
+      "id": "claim_57361da4ae0e440db3fe14d02aa5ebb7",
+      "statement": "Food delivery, the digital wallet and the payment gateway design all keep an unclear state after a payment timeout instead of treating it as a failure.",
+      "evidence": [
+        {
+          "resource": "repo://hld/03_case_studies/06_payment_gateway/design.md#L8-L8",
+          "version": "repo-lines-v1:sha256:21e7e1b5f81a50c6f26641f22144a42cfcf05fec86bc3b499f992aaa76d002ad:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMjFlN2UxYjVmODFhNTBjNmYyNjY0MWYyMjE0NGE0MmNmY2YwNWZlYzg2YmMzYjQ5OWY5OTJhYWE3NmQwMDJhZCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMjFlN2UxYjVmODFhNTBjNmYyNjY0MWYyMjE0NGE0MmNmY2YwNWZlYzg2YmMzYjQ5OWY5OTJhYWE3NmQwMDJhZCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYzM3ZTI1ZTVhNjlhZjA4MzFhYmZiYWU1ZDM3ODMxOTRlM2RjMDVkZGFjNDVhMGViNGZmOGM5YTZiNTUyMzFjMCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMDAxZjJlYzE3NTkzYzEwNTRlYjQ2MzY3ZDg0NTNlZjI0YTE3M2NlOTZiNzExN2Q5MWY5YTY4ZDQ0ZmVmOGIwMSJ9"
+        },
+        {
+          "resource": "repo://lld/04_machine_coding/20_food_delivery/README.md#L29-L29",
+          "version": "repo-lines-v1:sha256:83f0408eb7d0d039ce08f093f0481edd4a57831848c86a105e500f7d120f4c72:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiODNmMDQwOGViN2QwZDAzOWNlMDhmMDkzZjA0ODFlZGQ0YTU3ODMxODQ4Yzg2YTEwNWU1MDBmN2QxMjBmNGM3MiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiODNmMDQwOGViN2QwZDAzOWNlMDhmMDkzZjA0ODFlZGQ0YTU3ODMxODQ4Yzg2YTEwNWU1MDBmN2QxMjBmNGM3MiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiM2Y5NDIxOTljZjVjMWQ2Yjc4YTI1MzE5NDVhZTQ5NDcwMTQ1MWI0NzZkZWUwMmFmNjAxNDQwNmMzZjgyZGExNiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiYzhkYmEzOWM3YWE3ZTBmNGY3NThmODYyNjcwMDBjYTNjMWQ0Yjk1MzJiNzg5NGY3MzQ2YzhlZTE3YTZlYzI2MiJ9"
+        },
+        {
+          "resource": "repo://lld/04_machine_coding/22_digital_wallet/README.md#L28-L28",
+          "version": "repo-lines-v1:sha256:51e75e87864fb26edc66b2892d2ff6fc1927400bfb154c2fa663294d5118a736:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNTFlNzVlODc4NjRmYjI2ZWRjNjZiMjg5MmQyZmY2ZmMxOTI3NDAwYmZiMTU0YzJmYTY2MzI5NGQ1MTE4YTczNiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNTFlNzVlODc4NjRmYjI2ZWRjNjZiMjg5MmQyZmY2ZmMxOTI3NDAwYmZiMTU0YzJmYTY2MzI5NGQ1MTE4YTczNiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMTA0NTNkY2NmMmEzYWYxYTg0ZjEyYTJhZjE0MGZiMjdlMTM0NDBkZDEyMzM1ODU0ZDMxMTg5ZTUyODkzMGYyOCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMTFkNDVhOTNjZWUxNzQwOWE0ZDc1NDNlMmRjYjc5MWVjOTAzNWNlY2JiYWYyN2E0N2IzMjViYmMyNWYwZGY2MiJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_3645864d0533435486c94c4981685fc6",
+      "statement": "The job scheduler uses fencing_token and image generation uses lease_epoch to refuse the result of an old worker.",
+      "evidence": [
+        {
+          "resource": "repo://ai_ml/hld/12_image_generation/design.md#L104-L104",
+          "version": "repo-lines-v1:sha256:41768622bc5d43fea0ab396c2c55054257376d95a68e5f082617898df864ced4:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNDE3Njg2MjJiYzVkNDNmZWEwYWIzOTZjMmM1NTA1NDI1NzM3NmQ5NWE2OGU1ZjA4MjYxNzg5OGRmODY0Y2VkNCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNDE3Njg2MjJiYzVkNDNmZWEwYWIzOTZjMmM1NTA1NDI1NzM3NmQ5NWE2OGU1ZjA4MjYxNzg5OGRmODY0Y2VkNCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMDYzMWU5YTc0Y2RkMjU0NjllMzYyNGNhMjk2M2RkZGM1MTVkMzA5YTI4MTJiNmY2MDdkNmRjYjQwY2ZjYTQ4MCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiYzZmYWRkNzdlNTY5OWNmMTExNGQ4OTllOGJmMGRmNzU5N2YzYjJlZTVhZjdkMjYyZmM3MjczN2VkYWMyNGJiNiJ9"
+        },
+        {
+          "resource": "repo://hld/03_case_studies/16_job_scheduler/design.md#L51-L51",
+          "version": "repo-lines-v1:sha256:3827171581eda4831bdb1726081e1783fbd20a6069ce43242159db8784c13698:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMzgyNzE3MTU4MWVkYTQ4MzFiZGIxNzI2MDgxZTE3ODNmYmQyMGE2MDY5Y2U0MzI0MjE1OWRiODc4NGMxMzY5OCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMzgyNzE3MTU4MWVkYTQ4MzFiZGIxNzI2MDgxZTE3ODNmYmQyMGE2MDY5Y2U0MzI0MjE1OWRiODc4NGMxMzY5OCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMGEzMTVlYWYzZTc4Mjk0NGFiNDUwMTIxYzc0ZjNhZTRlZGFlMjIxZTM0OWQwMDQ1OGE5NjgyMmQwZWQyZGE3YyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMzExY2M1MTQwNjM0YmY0OTAyNGFiY2IyNTIxZjI2MzFhNWRhMDZhYjkxN2VlYTYyYjEzZTFhMjRiYjJmODJkMCJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_3c8548623b0c4dac80214649577524d8",
+      "statement": "The leaderboard design and the unit of work pattern both save an outbox entry together with the data.",
+      "evidence": [
+        {
+          "resource": "repo://hld/03_case_studies/19_leaderboard/design.md#L42-L42",
+          "version": "repo-lines-v1:sha256:53116d5fac03544163e3ffae57a526e5236c20a0a7d9ec983956f8f602841364:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNTMxMTZkNWZhYzAzNTQ0MTYzZTNmZmFlNTdhNTI2ZTUyMzZjMjBhMGE3ZDllYzk4Mzk1NmY4ZjYwMjg0MTM2NCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNTMxMTZkNWZhYzAzNTQ0MTYzZTNmZmFlNTdhNTI2ZTUyMzZjMjBhMGE3ZDllYzk4Mzk1NmY4ZjYwMjg0MTM2NCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZWJiYThiZmQ5NTBlOTkzYjU4YzA3MWI3NTQ5NzBiMmVlNTg5NTQxN2MyN2EzNmZjNzYzZDljZmYwZGU4MWRjNCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNmNhMDBjY2VjMTlmNDUxZjZlMTM1Yjk0YTcwNGU5OWZiZDI4NjA2ZDA3YTNlNGU0ZDIzNDI5NGM3NGIzMGM0MyJ9"
+        },
+        {
+          "resource": "repo://lld/02_design_patterns/16_repository_unit_of_work/README.md#L11-L11",
+          "version": "repo-lines-v1:sha256:779959f5203e4eeec6c511b52857c87894df6509105078d14eb0c932ce96006e:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNzc5OTU5ZjUyMDNlNGVlZWM2YzUxMWI1Mjg1N2M4Nzg5NGRmNjUwOTEwNTA3OGQxNGViMGM5MzJjZTk2MDA2ZSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNzc5OTU5ZjUyMDNlNGVlZWM2YzUxMWI1Mjg1N2M4Nzg5NGRmNjUwOTEwNTA3OGQxNGViMGM5MzJjZTk2MDA2ZSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNzM2OGZiMTA0OGEwYTVmY2JlYmFjOTFmZDkyMDdhY2ZlOTlmM2MyODFlNmNiZjcwOTg4OWNkYTA2MTRjZjdhMiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNDA1OWVmY2E5ODY1Y2ExOGE5YmJiMzIzNmYxZTIyZTBkOTdhZDAxMzUzZWM3NGY2ZWZlMDU1YmYwOTM5ZjBlYSJ9"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.11.0",
+    "at": "2026-12-27T18:28:04.842Z"
+  }
+}

@@ -1,0 +1,42 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:31e69dda8ef5bd4aea7025bd6ff263f474a84d5dc93cf081c41ae32364d40046",
+  "claims": [
+    {
+      "id": "claim_069ddb30f54048339555b6628c4438cf",
+      "statement": "The checker recognises concept pages, system designs and coding problems by separate path patterns.",
+      "evidence": [
+        {
+          "resource": "repo://tools/check.py#L22-L29",
+          "version": "repo-lines-v1:sha256:7422b3112aa2d54ae0ef07564556bf32d6eade3f6881cc07f7ad98860b5ae0a8:eyJzZWxlY3RlZExpbmVDb3VudCI6OCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZjYxZDQ3NWRiMDk5ZjdlYjg5ZWM4YmQ5ZDU0ZGFmYTc4Nzg1ZTg1NzE5ZTRkZGE5OTVkMThhZmYwN2MxNjdkMiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZjAyM2JkMGY1NzkxOTdiOWMyOWRkNjUyOWY5ZWY3OTcxMTcxY2Y2NTVjMjgzMGM5NWQwMDcwZDZlZmRhYTM5YiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNTVlYzJmZmE0NjgwZjA4OTM2OWU3ZmEwYTYyOWY1NDk2MTljYjdhNWVjYWQwZDU2NGQxMmE5MGNhZDI0Zjc0YiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZTgxYjE1ZWNhNTkzOWJjYTQwMzA2ZTk0NWQ3N2EzZDI3ODEzM2ZmNGZiM2U4Y2VlNWI2YTI0OTE4MDZhNWRkYiJ9"
+        },
+        {
+          "resource": "repo://tools/check.py#L34-L34",
+          "version": "repo-lines-v1:sha256:d3310922893d2e4d68d67d34b38242a31c2a0476fe1374ef537012473a42f7b4:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZDMzMTA5MjI4OTNkMmU0ZDY4ZDY3ZDM0YjM4MjQyYTMxYzJhMDQ3NmZlMTM3NGVmNTM3MDEyNDczYTQyZjdiNCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZDMzMTA5MjI4OTNkMmU0ZDY4ZDY3ZDM0YjM4MjQyYTMxYzJhMDQ3NmZlMTM3NGVmNTM3MDEyNDczYTQyZjdiNCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZTA3NjE5NmNiMWVlZTA0NzQ3N2ZhOWFkZjNmYWU3NzU4MDQzNDgxMjYwMmJiODdhZGQwYTYzYTUwMTdkZGVjZiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNDdkYTk5OGEwMjhkMjdkYjllYTk2YjU0NmJiYTJmZDU0YzU0OWNlY2Y2NjM4NzU3YTUyMGY2NDVhZWRlNDhjMyJ9"
+        },
+        {
+          "resource": "repo://tools/check.py#L37-L37",
+          "version": "repo-lines-v1:sha256:2c2bf1e0b99b39f248d52b5789e7c1f3ba3003ae997108faef1b4f91779262c3:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMmMyYmYxZTBiOTliMzlmMjQ4ZDUyYjU3ODllN2MxZjNiYTMwMDNhZTk5NzEwOGZhZWYxYjRmOTE3NzkyNjJjMyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMmMyYmYxZTBiOTliMzlmMjQ4ZDUyYjU3ODllN2MxZjNiYTMwMDNhZTk5NzEwOGZhZWYxYjRmOTE3NzkyNjJjMyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMjFjYjViZjVjY2M3MDI2ZGI0YmQ4OTc2ZTg2MDk0ODFjNzZkYTgwMTk1MTA0ZDY4MDlmM2U2NWVkNzJhMDc0NyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiYjY0NTFkMDJmODNlZTIxYjgyOWNjZWJhNjFmMzMzMTEzYjhkYmFkMDkxZjc3MWU0ODU3NDEyYWVjN2UzYjkzYiJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_720d86435629413baf23a79194e718b7",
+      "statement": "The tracker saves progress in the browser's localStorage, so it is not shared between devices.",
+      "evidence": [
+        {
+          "resource": "repo://README.md#L68-L68",
+          "version": "repo-lines-v1:sha256:7fb20de3bb5a2ba64db8b920905fd605760c0c62494c37efb8eb8c78b2e0a10a:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiN2ZiMjBkZTNiYjVhMmJhNjRkYjhiOTIwOTA1ZmQ2MDU3NjBjMGM2MjQ5NGMzN2VmYjhlYjhjNzhiMmUwYTEwYSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiN2ZiMjBkZTNiYjVhMmJhNjRkYjhiOTIwOTA1ZmQ2MDU3NjBjMGM2MjQ5NGMzN2VmYjhlYjhjNzhiMmUwYTEwYSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMGFmMDYzMjJiMzRlZGE1ZWJmYTQ1NmY5OTFjYmQxYTZkMzhiZGZhZGM0Y2IwMDFlYjI0MzM2NDkyMjM5ZDQ1NCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiM2NkMzg3YTVlODk5YmRjMzYzODkzMDQ1NGJjNWZkMjUwODhjYTdjODE3OWJhZTIyN2JhZmE1NGQyZTY5NjhjNCJ9"
+        },
+        {
+          "resource": "repo://index.html#L1805-L1805",
+          "version": "repo-lines-v1:sha256:04b12311018184f315998faabfa28a937ad4034c98aac859b67f354b84a95c5d:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMDRiMTIzMTEwMTgxODRmMzE1OTk4ZmFhYmZhMjhhOTM3YWQ0MDM0Yzk4YWFjODU5YjY3ZjM1NGI4NGE5NWM1ZCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMDRiMTIzMTEwMTgxODRmMzE1OTk4ZmFhYmZhMjhhOTM3YWQ0MDM0Yzk4YWFjODU5YjY3ZjM1NGI4NGE5NWM1ZCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZDk0NmZkMDQ0Y2MxM2YxZjc2M2VmMTUxMDIzN2UyYTY4YzI2Y2ViZTUyODNiNDgwNWU3MTM0YWFkNTQ2ZjRiOCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiN2JlMmNjZDQ3NDczY2FjNDkyMjc1YWYyMTUyNjJjZjYxMDg1YzQyMzg1NGViNThhZmEyZjU4YzUyMjRjOTE2MSJ9"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.11.0",
+    "at": "2026-12-27T18:28:04.842Z"
+  }
+}

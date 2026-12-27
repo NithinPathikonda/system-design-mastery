@@ -254,6 +254,7 @@ Rules for both: simple English, no new facts without a source, and a different p
 3. One commit per topic. No merging to `main`.
 4. Finish all P0 items in a milestone before P1, and P1 before P2.
 5. Run `pre-commit install` once per clone. Never skip a hook with `--no-verify`.
+6. After adding or moving topics, update the wiki in `openwiki/` with [OpenWiki](https://github.com/langchain-ai/openwiki). It is a map, so it links to pages and does not explain topics again.
 
 ## 5. Prompt for Antigravity
 Paste this and change the milestone number each time.
