@@ -42,3 +42,65 @@ python3 lld/04_machine_coding/03_rate_limiter/solution.py
    Decide per endpoint. For general traffic, fail open but keep a local limit as a safety net. For login attempts or paid calls, fail closed or use a strict local limit.
 4. **Why use a monotonic clock?**
    Wall-clock time can jump when it is corrected. A jump back could block a client for a long time, and a jump forward would hand out free tokens. A monotonic clock never goes back, but it only makes sense within one machine.
+
+---
+
+## 6. Diagrams
+Draw these yourself first, then compare. [How to draw them](../../../interview_kit/drawing_guide.md).
+
+### Classes
+```mermaid
+classDiagram
+    class RateLimiter {
+        +check(client_id, cost) Decision
+        +purge_idle() int
+    }
+    class _Shard {
+        +Lock lock
+        +dict clients
+    }
+    class Algorithm {
+        <<interface>>
+        +check(now, cost) Decision
+        +is_idle(now) bool
+    }
+    class TokenBucket {
+        +check(now, cost) Decision
+        +is_idle(now) bool
+    }
+    class SlidingWindowLog {
+        +check(now, cost) Decision
+        +is_idle(now) bool
+    }
+    class LeakyBucket {
+        +check(now, cost) Decision
+        +is_idle(now) bool
+    }
+    class Decision {
+        +bool allowed
+        +float retry_after_s
+        +float delay_s
+    }
+    RateLimiter "1" *-- "many" _Shard
+    _Shard "1" o-- "many" Algorithm : one per client
+    Algorithm <|.. TokenBucket
+    Algorithm <|.. SlidingWindowLog
+    Algorithm <|.. LeakyBucket
+    Algorithm ..> Decision : returns
+```
+
+### One request
+```mermaid
+flowchart TD
+    A["check(client_id, cost)"] --> B{"cost a positive whole number?"}
+    B -->|no| X["InvalidCostError"]
+    B -->|yes| C["hash the client to a shard, take its lock"]
+    C --> D["read the clock, get or create the client's state"]
+    D --> E{"cost above the limit?"}
+    E -->|yes| X
+    E -->|no| F{"enough room now?"}
+    F -->|yes| G["allowed"]
+    F -->|no| H["refused, with retry_after_s"]
+```
+
+**Say while drawing:** Clients in different shards never wait for each other. The clock is read inside the lock so time cannot run backwards for one client.

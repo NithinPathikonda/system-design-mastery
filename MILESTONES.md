@@ -99,6 +99,15 @@ Priority: **P0** = asked very often, **P1** = common, **P2** = nice to have.
 
 **Gate 3**: cross-review of M6, same rules as Gate 1.
 
+#### M7: Diagrams
+| Claude | Antigravity |
+|---|---|
+| [x] `interview_kit/drawing_guide.md` and drawing drills | [ ] A `### Key flow` sequence diagram in all 20 HLD case studies |
+| [x] Class diagram plus a state, sequence or flow diagram in all 25 LLD problems | [ ] The same in all 12 AI/ML system designs |
+| [x] `tools/check.py` fails when a diagram names something the code does not have | [ ] Class diagram plus one more in all 16 AI/ML LLD problems |
+
+**Gate 4**: cross-review of M7, same rules as Gate 1.
+
 ---
 
 ## 3. Quality standard (both tools)

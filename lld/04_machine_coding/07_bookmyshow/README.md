@@ -43,3 +43,96 @@ python3 lld/04_machine_coding/07_bookmyshow/solution.py
    A row per show and seat, claimed in one transaction with a conditional update such as `WHERE status = 'FREE' OR (status = 'HELD' AND expires_at < now())`. If fewer rows change than seats requested, roll back. Exclude seats in payment, as this code does.
 4. **Why is no background job needed to release expired holds?**
    Expiry is checked whenever a seat is read or taken, so an expired hold is treated as free at once. A cleanup job is still useful to save space and to notify waiting users.
+
+---
+
+## 6. Diagrams
+Draw these yourself first, then compare. [How to draw them](../../../interview_kit/drawing_guide.md).
+
+### Classes
+```mermaid
+classDiagram
+    class BookingService {
+        +add_show(show)
+        +search(movie, cinema, on) List
+        +available_seats(show_id) List
+        +hold(show_id, user_id, seat_ids) Booking
+        +confirm(booking_id) Booking
+        +resolve_payment(booking_id, paid) Booking
+        +cancel(booking_id)
+    }
+    class _ShowState {
+        +Lock lock
+        +Dict taken
+    }
+    class Show {
+        +str show_id
+        +datetime starts_at
+        +Mapping seats
+    }
+    class Booking {
+        +int booking_id
+        +int amount
+        +float expires_at
+        +BookingState state
+    }
+    class PricingStrategy {
+        <<interface>>
+        +price(show, seat_type) int
+    }
+    class StandardPricing {
+        +price(show, seat_type) int
+    }
+    class WeekendPricing {
+        +price(show, seat_type) int
+    }
+    BookingService "1" *-- "many" _ShowState : one lock per show
+    _ShowState --> Show
+    _ShowState "1" o-- "many" Booking
+    BookingService --> PricingStrategy
+    PricingStrategy <|.. StandardPricing
+    StandardPricing <|-- WeekendPricing
+```
+
+### States of a booking
+```mermaid
+stateDiagram-v2
+    [*] --> HELD: hold()
+    HELD --> PAYING: confirm()
+    HELD --> RELEASED: cancel() or time is up
+    PAYING --> CONFIRMED: paid
+    PAYING --> RELEASED: declined
+    PAYING --> PAYMENT_UNKNOWN: no answer
+    PAYMENT_UNKNOWN --> CONFIRMED: resolve_payment(paid)
+    PAYMENT_UNKNOWN --> RELEASED: resolve_payment(not paid)
+    CONFIRMED --> [*]
+    RELEASED --> [*]
+```
+
+### Paying for a booking
+```mermaid
+sequenceDiagram
+    actor U as User
+    participant B as BookingService
+    participant P as Payment gateway
+    U->>B: hold(show, user, seats)
+    Note over B: show lock, all seats or none
+    B-->>U: Booking, HELD
+    U->>B: confirm(booking_id)
+    Note over B: show lock, HELD to PAYING, unlock
+    B->>P: charge with the booking's key
+    alt paid
+        P-->>B: yes
+        B-->>U: CONFIRMED
+    else declined
+        P-->>B: no
+        B--xU: PaymentFailedError, seats released
+    else no answer
+        P--xB: timeout
+        B--xU: PaymentUnknownError, seats stay taken
+        P->>B: resolve_payment(booking_id, paid)
+        Note over B: CONFIRMED or RELEASED
+    end
+```
+
+**Say while drawing:** Seats are free only in RELEASED. A timeout is not a decline, so it has its own state.

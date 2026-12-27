@@ -60,3 +60,94 @@
 ```bash
 python3 lld/04_machine_coding/21_ride_matching/solution.py
 ```
+
+---
+
+## 7. Diagrams
+Draw these yourself first, then compare. [How to draw them](../../../interview_kit/drawing_guide.md).
+
+### Classes
+```mermaid
+classDiagram
+    class RideMatchingService {
+        +register_driver(driver_id, name, vehicle_type, location, rating)
+        +request_ride(rider_id, pickup, dropoff, vehicle_type) Ride
+        +offer_to_driver(ride_id, exclude_driver_ids) Ride
+        +accept_offer(ride_id, driver_id) Ride
+        +release_offer(ride_id, driver_id) Ride
+        +start_ride(ride_id, driver_id) Ride
+        +complete_ride(ride_id, driver_id) Ride
+        +reconcile_fare(ride_id, actually_paid, tx_id) Ride
+        +retry_fare(ride_id) Ride
+        +cancel_ride(ride_id) Ride
+    }
+    class MatchingStrategy {
+        <<interface>>
+        +rank_and_pick(pickup, candidates) DriverSnapshot
+    }
+    class NearestHighestRatedStrategy {
+        +rank_and_pick(pickup, candidates) DriverSnapshot
+    }
+    class PricingStrategy {
+        <<interface>>
+        +estimate_minor(pickup, dropoff, vehicle_type, surge_numerator) int
+    }
+    class DistancePricingStrategy {
+        +estimate_minor(pickup, dropoff, vehicle_type, surge_numerator) int
+    }
+    class FarePaymentGateway {
+        <<interface>>
+        +charge(ride_id, rider_id, amount_minor) ChargeResult
+    }
+    class _SpatialGrid {
+        +upsert(driver_id, loc)
+        +nearby_driver_ids(loc, max_radius) set
+    }
+    class _DriverState {
+        +DriverStatus status
+        +float offer_expires_at
+    }
+    class _RideState {
+        +RideState state
+        +PaymentState payment_state
+    }
+    RideMatchingService --> MatchingStrategy
+    MatchingStrategy <|.. NearestHighestRatedStrategy
+    RideMatchingService --> PricingStrategy
+    PricingStrategy <|.. DistancePricingStrategy
+    RideMatchingService --> FarePaymentGateway
+    RideMatchingService *-- _SpatialGrid
+    RideMatchingService "1" *-- "many" _DriverState
+    RideMatchingService "1" *-- "many" _RideState
+```
+
+### States of a ride
+```mermaid
+stateDiagram-v2
+    [*] --> SEARCHING: request_ride()
+    SEARCHING --> OFFERED: offer_to_driver()
+    OFFERED --> SEARCHING: release_offer() or the offer expires
+    OFFERED --> ACCEPTED: accept_offer() in time
+    ACCEPTED --> IN_PROGRESS: start_ride()
+    IN_PROGRESS --> COMPLETED: complete_ride()
+    SEARCHING --> CANCELLED: cancel_ride()
+    OFFERED --> CANCELLED: cancel_ride()
+    ACCEPTED --> CANCELLED: cancel_ride()
+    COMPLETED --> [*]
+    CANCELLED --> [*]
+```
+
+### States of the fare
+```mermaid
+stateDiagram-v2
+    [*] --> UNPAID
+    UNPAID --> CHARGING: complete_ride()
+    CHARGING --> PAID: charged
+    CHARGING --> DECLINED: declined
+    CHARGING --> UNKNOWN: no clear answer
+    UNKNOWN --> PAID: found paid
+    UNKNOWN --> DECLINED: found unpaid
+    DECLINED --> CHARGING: retry_fare()
+```
+
+**Say while drawing:** `reconcile_fare` settles an unknown fare. A completed trip and a paid trip are two different things, so they are two state machines. The driver is free as soon as the trip ends.

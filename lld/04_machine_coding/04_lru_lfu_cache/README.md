@@ -42,3 +42,53 @@ python3 lld/04_machine_coding/04_lru_lfu_cache/solution.py
    When popularity changes. An item that was popular yesterday keeps its high count and stays, while new items are evicted. Fix it by ageing the counts. LRU has the opposite weakness: one big scan can push out useful items.
 4. **How would you reduce lock contention?**
    Split keys over several smaller caches, each with its own lock. Eviction is then per shard and not exactly global LRU, which is normally acceptable.
+
+---
+
+## 6. Diagrams
+Draw these yourself first, then compare. [How to draw them](../../../interview_kit/drawing_guide.md).
+
+### Classes
+```mermaid
+classDiagram
+    class LRUCache {
+        +get(key) V
+        +put(key, value)
+    }
+    class LFUCache {
+        -int _min_freq
+        +get(key) V
+        +put(key, value)
+    }
+    class DoublyLinkedList {
+        +int size
+        +add_to_head(node)
+        +remove_node(node)
+        +remove_tail() Node
+    }
+    class Node {
+        +K key
+        +V value
+        +int freq
+        +Node prev
+        +Node next
+    }
+    LRUCache "1" *-- "1" DoublyLinkedList : newest first
+    LFUCache "1" *-- "many" DoublyLinkedList : one per frequency
+    DoublyLinkedList o-- Node
+    LRUCache --> Node : key to node map
+    LFUCache --> Node : key to node map
+```
+
+### LRU put
+```mermaid
+flowchart TD
+    A["put(key, value), under the lock"] --> B{"key in the map?"}
+    B -->|yes| C["update the value, move the node to the head"]
+    B -->|no| D{"cache full?"}
+    D -->|yes| E["remove the tail node and its map entry"]
+    D -->|no| F["add a new node at the head and in the map"]
+    E --> F
+```
+
+**Say while drawing:** The map finds the node in O(1), and the linked list moves it in O(1). Neither can do both alone.

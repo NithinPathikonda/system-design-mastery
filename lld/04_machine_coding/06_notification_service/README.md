@@ -42,3 +42,79 @@ python3 lld/04_machine_coding/06_notification_service/solution.py
    Put sends on queues and give OTPs their own queue and workers. One shared queue would make an OTP wait behind the campaign.
 4. **The process restarts. What is lost?**
    The claimed keys and anything being sent, because they are in memory. In production, store a delivery row with a unique key first, send from a worker, and update its status.
+
+---
+
+## 6. Diagrams
+Draw these yourself first, then compare. [How to draw them](../../../interview_kit/drawing_guide.md).
+
+### Classes
+```mermaid
+classDiagram
+    class NotificationService {
+        +add_user(user)
+        +set_opt_out(user_id, channel, opted_out)
+        +notify(user_id, template, variables, channels, idempotency_key) List
+    }
+    class TemplateStore {
+        +register(name, text)
+        +render(name, variables) str
+    }
+    class Provider {
+        <<interface>>
+        +send(message)
+    }
+    class RetryingProvider {
+        -int _max_attempts
+        +send(message)
+    }
+    class RateLimitedProvider {
+        -int _capacity
+        +send(message)
+    }
+    class OutboundMessage {
+        +str address
+        +str body
+    }
+    class DeliveryResult {
+        +Channel channel
+        +Status status
+        +str detail
+    }
+    NotificationService --> TemplateStore
+    NotificationService "1" o-- "many" Provider : one per channel
+    Provider <|.. RetryingProvider
+    Provider <|.. RateLimitedProvider
+    RetryingProvider --> Provider : wraps
+    RateLimitedProvider --> Provider : wraps
+    NotificationService ..> DeliveryResult : returns
+    Provider ..> OutboundMessage
+```
+
+### One channel, with an idempotency key
+```mermaid
+sequenceDiagram
+    participant C as Client
+    participant N as NotificationService
+    participant P as Provider
+    C->>N: notify(user, template, key)
+    Note over N: lock, look up the key
+    alt key already used
+        N-->>C: DUPLICATE, IN_PROGRESS or KEY_CONFLICT
+    else new key
+        Note over N: save the key as IN_PROGRESS, unlock
+        N->>P: send(message)
+        alt sent
+            P-->>N: ok
+            N-->>C: SENT, a repeat gets DUPLICATE
+        else known failure
+            P--xN: NotificationError
+            N-->>C: FAILED, the key is free again
+        else unexpected error
+            P--xN: any other error
+            N-->>C: FAILED, outcome unknown, never sent again
+        end
+    end
+```
+
+**Say while drawing:** The key is claimed before sending, so two parallel calls cannot both send. Retry and rate limit wrap the provider, so the service does not know about them.

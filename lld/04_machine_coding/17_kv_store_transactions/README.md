@@ -63,3 +63,75 @@
 ```bash
 python3 lld/04_machine_coding/17_kv_store_transactions/solution.py
 ```
+
+---
+
+## 7. Diagrams
+Draw these yourself first, then compare. [How to draw them](../../../interview_kit/drawing_guide.md).
+
+### Classes
+```mermaid
+classDiagram
+    class TransactionalKVStore {
+        +begin(isolation, timeout_s) Transaction
+        +get(key, default) Any
+        +set(key, value, ttl_s, idempotency_key)
+        +delete(key, idempotency_key)
+        +run_in_tx(fn) Any
+    }
+    class Transaction {
+        -int _snapshot_seq
+        +get(key, default) Any
+        +set(key, value, ttl_s)
+        +delete(key)
+        +begin()
+        +rollback()
+        +commit(idempotency_key) CommitResult
+    }
+    class _Entry {
+        +Any value
+        +float expires_at
+        +int version
+    }
+    class _PendingOp {
+        +Any value
+        +float ttl_s
+    }
+    class CommitResult {
+        +int commit_seq
+        +frozenset keys_written
+    }
+    class IsolationLevel {
+        <<enumeration>>
+        SNAPSHOT
+        SERIALIZABLE
+    }
+    TransactionalKVStore "1" *-- "many" _Entry
+    TransactionalKVStore ..> Transaction : creates
+    Transaction --> TransactionalKVStore
+    Transaction "1" *-- "many" _PendingOp : layers of writes
+    Transaction --> IsolationLevel
+    Transaction ..> CommitResult : returns
+```
+
+### Two transactions change the same key
+```mermaid
+sequenceDiagram
+    participant A as Transaction A
+    participant S as TransactionalKVStore
+    participant B as Transaction B
+    A->>S: begin()
+    B->>S: begin()
+    Note over A,B: both read the same snapshot
+    A->>A: set(x, 1), kept in the transaction
+    B->>B: set(x, 2), kept in the transaction
+    A->>S: commit()
+    Note over S: lock, x is unchanged since the snapshot, write it
+    S-->>A: CommitResult
+    B->>S: commit()
+    Note over S: lock, x is newer than the snapshot
+    S--xB: WriteConflictError, rolled back
+    Note over B: the caller starts again
+```
+
+**Say while drawing:** Reads never block. SNAPSHOT checks only written keys; SERIALIZABLE also checks the keys that were read.

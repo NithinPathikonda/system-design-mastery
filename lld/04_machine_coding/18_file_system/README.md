@@ -58,3 +58,90 @@
 ```bash
 python3 lld/04_machine_coding/18_file_system/solution.py
 ```
+
+---
+
+## 7. Diagrams
+Draw these yourself first, then compare. [How to draw them](../../../interview_kit/drawing_guide.md).
+
+### Classes
+```mermaid
+classDiagram
+    class InMemoryFileSystem {
+        +mkdir(path, parents, exist_ok) FileStat
+        +write_file(path, data, append) FileStat
+        +read_file(path) bytes
+        +ls(path) list
+        +move(src, dst) FileStat
+        +delete(path, recursive)
+        +search(root_path, criteria) list
+        +watch(prefix, watcher)
+    }
+    class _FSNode {
+        +str name
+        +int version
+    }
+    class _FileNode {
+        +bytes content
+    }
+    class _DirNode {
+        +dict children
+    }
+    class SearchFilter {
+        <<interface>>
+        +matches(stat) bool
+    }
+    class ExtensionFilter {
+        +matches(stat) bool
+    }
+    class MinSizeFilter {
+        +matches(stat) bool
+    }
+    class NameGlobFilter {
+        +matches(stat) bool
+    }
+    class AndFilter {
+        +matches(stat) bool
+    }
+    class OrFilter {
+        +matches(stat) bool
+    }
+    class NotFilter {
+        +matches(stat) bool
+    }
+    class FSEvent {
+        +EventType event_type
+        +str path
+    }
+    InMemoryFileSystem *-- _DirNode : root
+    _FSNode <|-- _FileNode
+    _FSNode <|-- _DirNode
+    _DirNode "1" *-- "many" _FSNode : children
+    SearchFilter <|.. ExtensionFilter
+    SearchFilter <|.. MinSizeFilter
+    SearchFilter <|.. NameGlobFilter
+    SearchFilter <|.. AndFilter
+    SearchFilter <|.. OrFilter
+    SearchFilter <|.. NotFilter
+    AndFilter o-- SearchFilter
+    OrFilter o-- SearchFilter
+    NotFilter o-- SearchFilter
+    InMemoryFileSystem ..> FSEvent : sends to watchers
+```
+
+### Writing a file
+```mermaid
+flowchart TD
+    A["write_file(path, data), under the lock"] --> B{"key seen before?"}
+    B -->|same write| R["return the saved result"]
+    B -->|different write| X["IdempotencyConflictError"]
+    B -->|no| C["walk the path without changing anything"]
+    C --> D{"path valid?"}
+    D -->|no| Y["error"]
+    D -->|yes| E{"fits in the quota?"}
+    E -->|no| Z["QuotaExceededError, no folders left behind"]
+    E -->|yes| F["create missing folders if allowed, write the file"]
+    F --> G["unlock, then tell the watchers"]
+```
+
+**Say while drawing:** Folders contain nodes and folders are nodes: that is Composite. The filters use the same idea.

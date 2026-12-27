@@ -63,3 +63,105 @@
 ```bash
 python3 lld/04_machine_coding/25_atm/solution.py
 ```
+
+---
+
+## 7. Diagrams
+Draw these yourself first, then compare. [How to draw them](../../../interview_kit/drawing_guide.md).
+
+### Classes
+```mermaid
+classDiagram
+    class ATMMachine {
+        +insert_card(card)
+        +authenticate(pin)
+        +check_balance() int
+        +withdraw(amount, idempotency_key) WithdrawalReceipt
+        +deposit_cash(notes, idempotency_key) DepositReceipt
+        +eject_card() Card
+        +reconcile_debit(tx_id, bank_tx_id)
+        +retry_reversal(tx_id) bool
+        +reset_after_maintenance(refill_cassettes)
+    }
+    class BankBackend {
+        <<interface>>
+        +verify_pin(card_number, pin) bool
+        +get_balance(card_number) int
+        +debit(tx_id, card_number, amount) BankResponse
+        +credit(tx_id, card_number, amount) BankResponse
+        +reverse_debit(bank_tx_id, amount) bool
+    }
+    class HardwareDispenser {
+        <<interface>>
+        +dispense(notes)
+    }
+    class Card {
+        +str card_number
+    }
+    class _IdemRecord {
+        +tuple fingerprint
+        +str status
+    }
+    class WithdrawalReceipt {
+        +str tx_id
+        +int amount
+        +Mapping notes_dispensed
+    }
+    class BankResponse {
+        +bool ok
+        +str bank_tx_id
+    }
+    ATMMachine --> BankBackend
+    ATMMachine --> HardwareDispenser
+    ATMMachine --> Card : current
+    ATMMachine "1" *-- "many" _IdemRecord : by key
+    ATMMachine ..> WithdrawalReceipt : returns
+    BankBackend ..> BankResponse
+```
+
+### States of the machine
+```mermaid
+stateDiagram-v2
+    [*] --> IDLE
+    IDLE --> CARD_INSERTED: insert_card()
+    CARD_INSERTED --> PROCESSING: authenticate()
+    PROCESSING --> AUTHENTICATED: correct pin, or a transaction ends
+    PROCESSING --> CARD_INSERTED: wrong pin, or no answer to the pin check
+    PROCESSING --> IDLE: too many wrong pins
+    AUTHENTICATED --> PROCESSING: withdraw(), deposit_cash() or check_balance()
+    CARD_INSERTED --> IDLE: eject_card() or session timeout
+    AUTHENTICATED --> IDLE: eject_card() or session timeout
+    PROCESSING --> OUT_OF_SERVICE: the dispenser jams
+    OUT_OF_SERVICE --> IDLE: reset_after_maintenance()
+```
+
+### Withdrawing cash
+```mermaid
+sequenceDiagram
+    actor U as Customer
+    participant A as ATMMachine
+    participant B as BankBackend
+    participant D as HardwareDispenser
+    U->>A: withdraw(amount, key)
+    Note over A: lock, plan the notes, reserve them, PROCESSING, unlock
+    A->>B: debit(tx_id, card, amount)
+    alt declined or no answer
+        B--xA: refused or timeout
+        Note over A: put the notes back. No answer: reconcile_debit() later
+        A--xU: error, no cash given
+    else debited
+        B-->>A: ok
+        A->>D: dispense(notes)
+        alt cash given
+            D-->>A: ok
+            A-->>U: WithdrawalReceipt
+        else jam
+            D--xA: error
+            A->>B: reverse_debit(bank_tx_id, amount)
+            Note over A: OUT_OF_SERVICE. If the reversal fails, it is kept to retry
+            A--xU: DispenserHardwareError
+        end
+    end
+```
+
+**Say while drawing:** PROCESSING blocks every other action while the machine waits for the bank without holding the lock.

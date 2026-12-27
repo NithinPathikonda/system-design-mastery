@@ -59,3 +59,77 @@
 ```bash
 python3 lld/04_machine_coding/16_tic_tac_toe/solution.py
 ```
+
+---
+
+## 7. Diagrams
+Draw these yourself first, then compare. [How to draw them](../../../interview_kit/drawing_guide.md).
+
+### Classes
+```mermaid
+classDiagram
+    class TicTacToeGame {
+        +make_move(player_id, row, col, move_id) MoveResult
+        +play_bot_turn(player_id, strategy, move_id) MoveResult
+        +undo() MoveRecord
+        +snapshot() BoardSnapshot
+        +add_listener(listener)
+    }
+    class WinDetector {
+        <<interface>>
+        +on_move(grid, symbol, row, col) bool
+        +on_undo(symbol, row, col)
+    }
+    class CounterWinDetector {
+        +on_move(grid, symbol, row, col) bool
+    }
+    class LineScanWinDetector {
+        +on_move(grid, symbol, row, col) bool
+    }
+    class BotStrategy {
+        <<interface>>
+        +choose_move(snapshot, symbol) tuple
+    }
+    class FirstEmptyBot {
+        +choose_move(snapshot, symbol) tuple
+    }
+    class Player {
+        +str player_id
+        +str symbol
+    }
+    class MoveRecord {
+        +int seq
+        +int row
+        +int col
+    }
+    class MoveResult {
+        +GameStatus status
+        +str winner_id
+    }
+    TicTacToeGame --> WinDetector
+    WinDetector <|.. CounterWinDetector
+    WinDetector <|.. LineScanWinDetector
+    TicTacToeGame ..> BotStrategy : play_bot_turn
+    BotStrategy <|.. FirstEmptyBot
+    TicTacToeGame "1" o-- "many" Player
+    TicTacToeGame "1" *-- "many" MoveRecord : history
+    TicTacToeGame ..> MoveResult : returns
+```
+
+### One move
+```mermaid
+flowchart TD
+    A["make_move(player, row, col, move_id), under the lock"] --> B{"move_id seen before?"}
+    B -->|same move| R["return the saved result"]
+    B -->|different or undone move| X["IdempotencyConflictError"]
+    B -->|no| C{"game open, your turn, cell free?"}
+    C -->|no| Y["error, nothing changed"]
+    C -->|yes| D["place the symbol, ask the win detector"]
+    D --> E{"won?"}
+    E -->|yes| W["WON"]
+    E -->|no| F{"board full?"}
+    F -->|yes| G["DRAW"]
+    F -->|no| H["next player's turn"]
+```
+
+**Say while drawing:** The counter detector checks a win in O(1) by counting symbols per row, column and diagonal instead of scanning the board.

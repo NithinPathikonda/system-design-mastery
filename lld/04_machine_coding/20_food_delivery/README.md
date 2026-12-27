@@ -60,3 +60,87 @@
 ```bash
 python3 lld/04_machine_coding/20_food_delivery/solution.py
 ```
+
+---
+
+## 7. Diagrams
+Draw these yourself first, then compare. [How to draw them](../../../interview_kit/drawing_guide.md).
+
+### Classes
+```mermaid
+classDiagram
+    class FoodDeliveryService {
+        +place_order(customer_id, restaurant_id, item_quantities, delivery_location, idempotency_key) Order
+        +reconcile_payment(order_id, actually_paid, tx_id) Order
+        +assign_courier(order_id) Order
+        +mark_preparing(order_id) Order
+        +mark_ready(order_id) Order
+        +mark_picked_up(order_id, courier_id) Order
+        +mark_delivered(order_id, courier_id) Order
+        +cancel_order(order_id) Order
+        +retry_refund(order_id) Order
+    }
+    class PaymentGateway {
+        <<interface>>
+        +charge(order_id, customer_id, amount_minor) PaymentResult
+        +refund(tx_id, amount_minor) bool
+    }
+    class CourierSelectionStrategy {
+        <<interface>>
+        +select(restaurant_location, candidates) CourierSnapshot
+    }
+    class NearestCourierStrategy {
+        +select(restaurant_location, candidates) CourierSnapshot
+    }
+    class _RestaurantState {
+        +str name
+        +dict menu
+    }
+    class _MenuItemState {
+        +int price_minor
+        +int stock
+    }
+    class _CourierState {
+        +CourierStatus status
+        +Location location
+    }
+    class _OrderState {
+        +OrderState state
+        +int total_minor
+    }
+    class OrderItem {
+        +str item_id
+        +int quantity
+    }
+    FoodDeliveryService --> PaymentGateway
+    FoodDeliveryService --> CourierSelectionStrategy
+    CourierSelectionStrategy <|.. NearestCourierStrategy
+    FoodDeliveryService "1" *-- "many" _RestaurantState
+    _RestaurantState "1" *-- "many" _MenuItemState
+    FoodDeliveryService "1" *-- "many" _CourierState
+    FoodDeliveryService "1" *-- "many" _OrderState
+    _OrderState "1" *-- "many" OrderItem
+```
+
+### States of an order
+```mermaid
+stateDiagram-v2
+    [*] --> PAYMENT_PENDING: place_order()
+    PAYMENT_PENDING --> CONFIRMED: paid
+    PAYMENT_PENDING --> FAILED: declined, stock returned
+    PAYMENT_PENDING --> PAYMENT_UNKNOWN: no clear answer
+    PAYMENT_UNKNOWN --> CONFIRMED: found paid
+    PAYMENT_UNKNOWN --> FAILED: found unpaid
+    CONFIRMED --> PREPARING: mark_preparing()
+    PREPARING --> READY_FOR_PICKUP: mark_ready()
+    READY_FOR_PICKUP --> PICKED_UP: mark_picked_up()
+    PICKED_UP --> DELIVERED: mark_delivered()
+    CONFIRMED --> CANCELLING: cancel_order()
+    PREPARING --> CANCELLING: cancel_order()
+    READY_FOR_PICKUP --> CANCELLING: cancel_order()
+    CANCELLING --> CANCELLED: refunded
+    CANCELLING --> REFUND_PENDING: refund not confirmed
+    REFUND_PENDING --> CANCELLING: retry_refund()
+```
+
+**Say while drawing:** `reconcile_payment` settles an unknown payment. After pickup an order cannot be cancelled. Stock returns only if cooking has not started.

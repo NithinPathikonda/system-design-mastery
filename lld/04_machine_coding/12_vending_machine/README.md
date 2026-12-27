@@ -43,3 +43,66 @@ python3 lld/04_machine_coding/12_vending_machine/solution.py
    Those exact coins are certainly in the machine, so a refund can never fail for lack of change.
 4. **The motor jams after payment. How would you extend this?**
    Do not finish the sale until a sensor sees the product drop. If it does not, refund, mark that slot out of order and report it.
+
+---
+
+## 6. Diagrams
+Draw these yourself first, then compare. [How to draw them](../../../interview_kit/drawing_guide.md).
+
+### Classes
+```mermaid
+classDiagram
+    class VendingMachine {
+        +insert(coin) int
+        +select(code) Purchase
+        +cancel() Coins
+        +restock(product, quantity)
+    }
+    class State {
+        +insert(machine, coin) State
+        +select(machine, code) Purchase
+        +cancel(machine) Coins
+    }
+    class IdleState {
+        +insert(machine, coin) State
+    }
+    class HasMoneyState {
+        +insert(machine, coin) State
+        +select(machine, code) Purchase
+        +cancel(machine) Coins
+    }
+    class DispensingState
+    class SoldOutState
+    class Product {
+        +str code
+        +int price
+    }
+    class Purchase {
+        +Product product
+        +Coins change
+    }
+    VendingMachine --> State : current
+    State <|-- IdleState
+    State <|-- HasMoneyState
+    State <|-- DispensingState
+    State <|-- SoldOutState
+    VendingMachine "1" o-- "many" Product
+    VendingMachine ..> Purchase : returns
+```
+
+### States of the machine
+```mermaid
+stateDiagram-v2
+    state "Sold out" as SoldOut
+    state "Has money" as HasMoney
+    [*] --> SoldOut
+    SoldOut --> Idle: restock()
+    Idle --> HasMoney: insert()
+    HasMoney --> HasMoney: insert(), or select() refused
+    HasMoney --> Idle: cancel(), same coins back
+    HasMoney --> Dispensing: select() with stock, money and change
+    Dispensing --> Idle: product given, stock left
+    Dispensing --> SoldOut: product given, nothing left
+```
+
+**Say while drawing:** The base state refuses everything and each state opens only what it allows. A refused selection keeps the money in, so the customer can choose again.

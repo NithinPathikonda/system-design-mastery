@@ -65,3 +65,106 @@
 ```bash
 python3 lld/04_machine_coding/23_shopping_cart_coupons/solution.py
 ```
+
+---
+
+## 7. Diagrams
+Draw these yourself first, then compare. [How to draw them](../../../interview_kit/drawing_guide.md).
+
+### Classes
+```mermaid
+classDiagram
+    class ShoppingCartService {
+        +add_product(product)
+        +register_coupon(spec)
+        +add_item(user_id, sku, quantity)
+        +apply_coupon(user_id, code)
+        +quote(user_id) PriceBreakdown
+        +checkout(user_id, idempotency_key) OrderReceipt
+        +reconcile_checkout(order_id, actually_paid, tx_id) OrderReceipt
+    }
+    class CouponRule {
+        <<interface>>
+        +tier() CouponTier
+        +compute_discount_minor(ctx) int
+    }
+    class FlatOffRule {
+        +compute_discount_minor(ctx) int
+    }
+    class PercentageRule {
+        +compute_discount_minor(ctx) int
+    }
+    class BuyXGetYRule {
+        +compute_discount_minor(ctx) int
+    }
+    class NthItemPercentRule {
+        +compute_discount_minor(ctx) int
+    }
+    class CouponSpec {
+        +str code
+        +bool stackable
+        +int max_total_uses
+    }
+    class PaymentGateway {
+        <<interface>>
+        +charge(order_id, user_id, amount_minor) ChargeResult
+    }
+    class _UserCart {
+        +dict items
+        +set coupons
+        +int version
+    }
+    class _CouponState {
+        +int total_uses
+        +dict uses_by_user
+    }
+    class PriceBreakdown {
+        +int subtotal_minor
+        +int final_total_minor
+    }
+    class OrderReceipt {
+        +str order_id
+        +str payment_tx_id
+    }
+    ShoppingCartService "1" *-- "many" _UserCart
+    ShoppingCartService "1" *-- "many" _CouponState
+    ShoppingCartService --> PaymentGateway
+    _CouponState --> CouponSpec
+    CouponSpec --> CouponRule
+    CouponRule <|.. FlatOffRule
+    CouponRule <|.. PercentageRule
+    CouponRule <|.. BuyXGetYRule
+    CouponRule <|.. NthItemPercentRule
+    OrderReceipt --> PriceBreakdown
+```
+
+### Checkout
+```mermaid
+sequenceDiagram
+    actor U as User
+    participant S as ShoppingCartService
+    participant P as PaymentGateway
+    U->>S: checkout(user_id, key)
+    loop until the cart did not change while pricing
+        Note over S: lock, copy the cart and its version, unlock
+        Note over S: work out the discounts without the lock
+        Note over S: lock, compare the version
+    end
+    Note over S: reserve coupons, take the items, unlock
+    S->>P: charge(order_id, user_id, amount)
+    alt paid
+        P-->>S: ok
+        S-->>U: OrderReceipt
+    else declined
+        P-->>S: refused
+        Note over S: give back coupons and items
+        S--xU: PaymentDeclinedError
+    else no answer
+        P--xS: timeout
+        Note over S: coupons stay reserved, the order is pending
+        S--xU: PaymentOutcomeUnknownError
+        Note over S: later, reconcile_checkout(order_id, paid or not)
+    end
+```
+
+**Say while drawing:** The version number shows whether the cart changed while the prices were worked out. This is optimistic locking.

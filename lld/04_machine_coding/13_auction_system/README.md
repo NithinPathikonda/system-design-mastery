@@ -42,3 +42,67 @@ python3 lld/04_machine_coding/13_auction_system/solution.py
    Store each bidder's maximum. When a bid arrives, compare the two highest maximums and set the price to the second one plus the increment, but not above the winner's maximum. Do it under the same lock.
 4. **The winner does not pay. What then?**
    Closing and payment are separate steps. Give the winner a deadline, then offer the item to the next bidder or list it again. Keep all bids so this decision is possible.
+
+---
+
+## 6. Diagrams
+Draw these yourself first, then compare. [How to draw them](../../../interview_kit/drawing_guide.md).
+
+### Classes
+```mermaid
+classDiagram
+    class AuctionService {
+        +create(seller, item, reserve_price, duration_s, rules) int
+        +place_bid(auction_id, bidder, amount) Bid
+        +close_due() List
+        +subscribe(observer)
+    }
+    class _Auction {
+        +int reserve_price
+        +float ends_at
+        +Lock lock
+        +AuctionResult result
+    }
+    class AuctionRules {
+        +int min_increment
+        +float snipe_window_s
+        +float extension_s
+    }
+    class Bid {
+        +str bidder
+        +int amount
+    }
+    class AuctionResult {
+        +str winner
+        +int price
+    }
+    class AuctionEvent {
+        +EventType type
+        +str user
+    }
+    AuctionService "1" *-- "many" _Auction : one lock each
+    _Auction --> AuctionRules
+    _Auction "1" *-- "many" Bid
+    _Auction --> AuctionResult
+    AuctionService ..> AuctionEvent : sends to observers
+```
+
+### Placing a bid near the end
+```mermaid
+sequenceDiagram
+    actor B as Bidder
+    participant S as AuctionService
+    participant O as Observers
+    B->>S: place_bid(auction, bidder, amount)
+    Note over S: auction lock, read the clock
+    alt ended, too low, or the seller
+        S--xB: error
+    else accepted
+        Note over S: add the bid, extend if inside the snipe window
+        Note over S: unlock
+        S->>O: OUTBID to the previous leader, EXTENDED
+        S-->>B: Bid
+    end
+```
+
+**Say while drawing:** Checking the amount and saving the bid happen under one lock. Observers run after it, so a slow one cannot delay the next bid.
