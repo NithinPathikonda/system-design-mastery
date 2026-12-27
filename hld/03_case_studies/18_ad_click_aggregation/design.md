@@ -1,11 +1,11 @@
 # System Design: Real-Time Ad Click Event Aggregation
 
 ## The idea
-- **Hard part**: showing live click counts within a minute while producing exact, duplicate-free billing totals when clicks arrive late or spike on one ad.
-- **Picture it**: a stadium gate with 16 turnstiles. Each turnstile blocks duplicate tickets and sends minute counts to the live scoreboard; a supervisor adds the 16 totals, while at midnight accountants recount the locked box of stubs for the bill.
-- **Key idea**: *event-time stream aggregation* plus *Lambda batch reconciliation*. Flink deduplicates by signed `click_id`, salts hot ads by `hash(click_id) % K`, overwrites full 1-minute OLAP buckets, and archives raw clicks in Parquet for exact daily Spark billing.
-- **Why the simple way fails**: sharding only by `ad_id` sends *20%* of 58,000 peak clicks/s (11,600/s) to one worker, stalling it. Writing `+= delta` instead of full totals double-counts after a crash.
-- **Remember**: "Overwrite full event-time buckets, salt hot ads by `hash(click_id)`, and bill from the daily Parquet batch job."
+- **Hard part**: showing clicks within a minute, and still sending an exact bill, although clicks arrive late, arrive twice, or all go to one ad.
+- **Picture it**: a stadium with 16 gates. Every gate refuses a ticket it has already seen and reports its count each minute. Somebody adds the 16 numbers for the scoreboard. At night, the office counts all the tickets again for the bill.
+- **Key idea**: count by the *time of the click*, not the time it arrives. Remove repeats by `click_id`. Split a very popular ad into parts with `hash(click_id) % K`. Always write the full count of a minute. A daily *batch job* over all raw clicks makes the bill.
+- **Why the simple way fails**: send all clicks of one ad to one worker. If one ad gets *20%* of 58,000 clicks per second, that worker must handle 11,600. And if you write `+= delta`, a restart after a crash adds the same clicks again.
+- **Remember**: "Write full totals per minute, split hot ads by click id, and make the bill from the raw clicks."
 
 ---
 
@@ -22,7 +22,7 @@
 | Click volume | *1B clicks/day* ÷ 86,400 | ~11,600/s avg, ~58,000/s peak (*5×* live event) |
 | Raw click stream | 1B/day × *200 B/event* | 200 GB/day (~2.3 MB/s avg, ~11.6 MB/s peak) |
 | Raw archive (1 year) | 200 GB/day × 365 | 73 TB/year raw (~18–25 TB Parquet compressed) |
-| 1-min rollup rows | *400k active ads/min* × 1,440 min/day | ~576M rows/day (~36.9 GB/day raw) |
+| 1-min rollup rows | *400k active ads/min* × 1,440 min/day × *64 B/row* | ~576M rows/day (~36.9 GB/day raw) |
 | Dashboard queries | *10,000 advertisers + pacing* | ~1,000 QPS (mostly read-only time-range scans) |
 
 **Reading the numbers**: raw click volume (~11.6 MB/s peak) fits easily on a modest Kafka cluster, while stateful deduplication, late-arriving mobile events, hot-ad skew, and exact billing reconciliation are the true SDE-III challenges.

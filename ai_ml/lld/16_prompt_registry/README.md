@@ -4,11 +4,11 @@
 ---
 
 ## The idea
-- **Hard part**: rendering prompt templates safely and promoting new versions behind slow evaluation gates without letting a slow promotion overwrite an emergency rollback.
-- **Picture it**: a pharmacy label printer with numbered, sealed recipe cards and a movable "active" clip. You never erase a printed card; you print a new version, test it, and move the clip only if nobody moved it while your test ran.
-- **Key idea**: store *immutable content-hashed versions*, render placeholders in a *single regex pass* (never `str.format`), point stage aliases via an append-only history stack, and guard promotions with an optimistic *CAS counter* (`alias_changes`) after running `EvalGate` outside the lock.
-- **Why the simple way fails**: editing `"production"` in place destroys audit history, `str.format` lets `{user.__class__}` leak attributes, and without a CAS check a 10-minute eval for v2 overwrites an emergency rollback to v1.
-- **Remember**: "Keep versions immutable, render variables in one regex pass, and check an optimistic `alias_changes` counter before moving an alias after evaluation."
+- **Hard part**: filling in prompt templates safely, and making sure that a slow release does not undo an emergency rollback.
+- **Picture it**: a machine for medicine labels with numbered recipe cards. A printed card is never changed. A clip shows which card is in use. After testing a new card, you move the clip only if nobody else has moved it in the meantime.
+- **Key idea**: versions *never change* and carry a hash of their text. Placeholders are filled in *one pass* with a regex, never with `str.format`. A name such as "production" only points to a version. A counter, `alias_changes`, shows if somebody moved it while `EvalGate` was running (*compare and set*).
+- **Why the simple way fails**: change `"production"` directly, and the history is gone. With `str.format`, `{user.__class__}` can read internal data. And if a test of v2 takes 10 minutes and somebody goes back to v1 meanwhile, v2 becomes active anyway.
+- **Remember**: "Never change a version, fill in the template once, and check the counter before you move the name."
 
 ---
 

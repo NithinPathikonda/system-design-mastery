@@ -1,11 +1,11 @@
 # System Design: Distributed Key-Value Store (Dynamo / Cassandra Style)
 
 ## The idea
-- **Hard part**: storing 100 TB of keys with reads and writes under 15 ms even when nodes or whole racks fail.
-- **Picture it**: three photo albums kept at three relatives' houses in different towns. Every new photo goes to all three; once two confirm, it is safe. To read the latest, you phone two houses—any two of three share one house.
-- **Key idea**: *leaderless quorum replication* on a *consistent hash ring*. Virtual nodes place 3 copies on distinct racks, `W = 2` and `R = 2` overlap, version vectors catch conflicts, Merkle trees fix drift, and an LSM-tree handles fast writes.
-- **Why the simple way fails**: placing 100 TB across 50 nodes with `hash(key) % 50` moves 50/51 (~98 TB) when node 51 joins, instead of ~2 TB. Waiting for all 3 replicas means that one rebooting node blocks every key it holds, about 3 in 50.
-- **Remember**: "Use consistent hashing across racks, `R + W > N` quorums, version vectors, and an LSM-tree—and note that quorum alone is not linearizable."
+- **Hard part**: storing 100 TB of keys and answering in under 15 ms, even when a machine or a whole rack fails.
+- **Picture it**: three photo albums in the houses of three relatives. Every new photo goes to all three, and it is safe when two have confirmed it. To see the newest one, you call two houses. At least one of them has it.
+- **Key idea**: *consistent hashing* puts each key on 3 machines in different racks. Writes wait for 2 and reads ask 2 (`W = 2`, `R = 2`), so they always share one. *Version vectors* find changes that happened together, and an *LSM-tree* makes writes fast.
+- **Why the simple way fails**: choose the machine with `hash(key) % 50`. When machine 51 joins, 50/51 of the keys must move, about 98 TB instead of about 2 TB. And if you wait for all 3 replicas, one restarting machine blocks every key it holds, about 3 in 50.
+- **Remember**: "Consistent hashing over racks, and `R + W > N`, so reads meet the newest write. But a quorum alone is not linearizable."
 
 ---
 

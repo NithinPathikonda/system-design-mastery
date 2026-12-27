@@ -4,11 +4,11 @@
 ---
 
 ## The idea
-- **Hard part**: tracking physical copies, loan limits, FIFO waitlists, and overdue fine payments cleanly when holds expire or a fine payment times out.
-- **Picture it**: a public library desk where each physical copy has its own barcode, and a waitlist notebook sits beside the return bin. A returned copy goes straight onto a timed hold shelf for the first active name in the notebook.
-- **Key idea**: split *Book* (ISBN metadata) from *BookCopy* (barcode state), promote expired or returned holds from a per-ISBN FIFO `deque`, compute fines and charge gateways outside the lock, and track in-flight fine charges in `paying_minor`.
-- **Why the simple way fails**: storing only `copies_available = 3` cannot track which barcode was lost or overdue, and paying a 5-dollar fine without `paying_minor` lets 2 concurrent clicks charge 10 dollars.
-- **Remember**: "Separate book titles from barcoded copies, lazily expire waitlist holds on access, and reserve `paying_minor` before calling the fine gateway outside the lock."
+- **Hard part**: following each single copy of a book, together with loan limits, a waiting list and fines.
+- **Picture it**: the desk of a public library. Every copy has its own barcode, and a list shows who is waiting. A returned copy goes on the hold shelf for the first active person on that list, but only for some days.
+- **Key idea**: separate the *book* (title and ISBN) from the *copy* (barcode and state). Each ISBN has a waiting list, a `deque`, first come, first served. While a fine is being paid, the amount stands in `paying_minor`, and the payment itself runs outside the lock.
+- **Why the simple way fails**: store only `copies_available = 3`. Then you cannot say which copy is lost or late. And without `paying_minor`, 2 quick clicks on a 5-dollar fine charge 10 dollars.
+- **Remember**: "A title is not a copy, old holds are removed when somebody looks, and reserve the fine before you charge it."
 
 ---
 

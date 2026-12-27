@@ -4,11 +4,11 @@
 ---
 
 ## The idea
-- **Hard part**: moving money between accounts under concurrency without deadlocks, double charges, or lost funds when an external bank call times out.
-- **Picture it**: a double-entry accounting book. Every transfer writes one debit line and one matching credit line under a receipt number, so the book always sums to zero and a duplicate form never pays twice.
-- **Key idea**: acquire per-account locks in *sorted account-ID order* to avoid deadlocks, write balanced *double-entry ledger* rows, and hold payout funds while calling the bank outside all locks until reconciliation confirms timeouts.
-- **Why the simple way fails**: locking source then destination lets `A -> B` and `B -> A` deadlock on 2 threads, and refunding a timed-out 50-dollar bank payout lets the user spend money the bank already sent.
-- **Remember**: "Lock accounts in sorted ID order, record balanced double-entry rows in integer minor units, and hold funds on bank timeouts until reconciled."
+- **Hard part**: moving money between accounts when many transfers run together and the bank sometimes does not answer.
+- **Picture it**: an account book with two lines for every transfer: one account goes down, another goes up by the same amount. All lines together always add up to zero. Each form has a number, so a copy of it is never paid again.
+- **Key idea**: always lock accounts in the same order, *sorted by account id*. Write two lines for each movement (*double-entry ledger*). For a payout, set the money aside, call the bank without a lock, and keep it there until you know the result.
+- **Why the simple way fails**: lock the sender first, then the receiver. `A -> B` and `B -> A` on 2 threads then wait for each other forever. And if you give back 50 dollars after a timeout, the user can spend money that the bank already sent.
+- **Remember**: "Lock in sorted order, write two lines that add up to zero, and hold the money until the bank's answer is known."
 
 ---
 

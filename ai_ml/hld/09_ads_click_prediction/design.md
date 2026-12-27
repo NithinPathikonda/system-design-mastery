@@ -1,11 +1,11 @@
 # System Design: Ad Click Prediction and Ranking
 
 ## The idea
-- **Hard part**: scoring 11.5M ad candidates/s in under 100 ms with **calibrated** click probabilities when 99% of impressions get no click.
-- **Picture it**: a gold-panning sieve followed by a calibrated jeweller's scale. A coarse sieve drops pebbles (wrong targeting or no budget), a finer mesh keeps 100 flakes, and a fair scale weighs each one so `bid × chance` is honest.
-- **Key idea**: *multi-stage funnel with calibrated scoring*. Filter by targeting and budget, narrow to ~100 ads with a light ranker, score with a heavy model using serving-time logged features, apply downsampling correction + calibration, and fall back to the light ranker on timeout.
-- **Why the simple way fails**: running the heavy model on *10,000* ads per request across 115,000 req/s needs 1.15 billion predictions/s (100× over 11.5M/s). Downsampling non-clicks to *10%* without correction turns a 1% click rate into ~9.2%, overpricing ads ~9×.
-- **Remember**: "Filter cheaply to ~100 ads, correct for downsampling and calibrate probabilities for `bid × p(click)`, and fall back cleanly."
+- **Hard part**: giving 11.5M ads per second a score that is a **true** probability, when 99% of ads shown are never clicked.
+- **Picture it**: washing gold from sand. A coarse sieve removes the stones, a finer one keeps 100 small pieces, and an exact scale weighs each one. If the scale shows too much, you pay the wrong price.
+- **Key idea**: a *funnel*. First remove ads that do not fit or have no budget left. A light model then keeps about 100, and a heavy model scores them. Afterwards the scores are *corrected*, so that `bid × chance` is honest.
+- **Why the simple way fails**: run the heavy model on *10,000* ads for each of 115,000 requests per second. That is 1.15 billion scores per second, 100 times more. And if you train with only *10%* of the ads without a click and do not correct for it, 1% looks like about 9.2%. Ads seem about 9 times too valuable.
+- **Remember**: "Filter cheaply to about 100, correct the probabilities, and use the light model when the heavy one is too slow."
 
 ---
 

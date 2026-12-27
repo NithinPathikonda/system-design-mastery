@@ -713,7 +713,7 @@ Topic: [Video Conferencing](../hld/03_case_studies/23_video_conferencing/design.
 *Say this first:* Containers share the kernel with the host, so one kernel bug is enough to escape. Give each run a small virtual machine and strict limits.
 
 Plain containers share the host Linux kernel, so one kernel syscall CVE lets hostile code escape to the host or read hidden test suites. Use **defense in depth**: ephemeral **Firecracker microVMs** (separate guest kernel from pre-warmed snapshots) or gVisor + Linux namespaces (zero external network) + **seccomp-bpf** + **cgroups v2** (`memory.max`, `swap=0`, `pids.max`, pinned dedicated CPU core), compile inside a separate resource-capped sandbox, and enforce both CPU time and wall-clock kill limits (`sleep()` protection). Trade-off: dedicated pinned cores and microVMs cost more per host, guaranteeing security and deterministic `AC`/`TLE` verdicts.
-*Follow-up:* How do you survive a 25× submission burst during a weekly 100k-user contest? Pre-warm dedicated judge nodes 15 min before the known start time, isolate `contest` / `practice` / `custom-run` priority queues, and cache the ~100 GB test corpus on local worker NVMe SSDs.
+*Follow-up:* How do you survive a ~24× submission burst during a weekly 100k-user contest? Pre-warm dedicated judge nodes 15 min before the known start time, isolate `contest` / `practice` / `custom-run` priority queues, and cache the ~100 GB test corpus on local worker NVMe SSDs.
 Topic: [Online Code Judge](../hld/03_case_studies/24_online_code_judge/design.md)
 
 **129. Live Video Comments (1M concurrent viewers): how do you prevent a 1,000-comment/s storm from melting egress?**

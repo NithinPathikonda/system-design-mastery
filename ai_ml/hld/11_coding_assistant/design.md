@@ -1,11 +1,11 @@
 # System Design: AI Coding Assistant
 
 ## The idea
-- **Hard part**: returning helpful inline code suggestions in under 500 ms across 35,000 peak requests/s without blocking typing or leaking private repository code.
-- **Picture it**: a workshop apprentice watching you build a chair. They wait for a brief pause before handing you the next screw, pull their hand back the instant you grab another tool, and pick from the nearby toolbox—while a master builder handles big blueprint questions.
-- **Key idea**: *split fast completion from repository chat*. Debounce keystrokes, cancel stale calls on new typing, send budgeted cursor/open-file context to a small fill-in-the-middle model with prefix caching, and keep chat on a larger model over a tenant-isolated repo index.
-- **Why the simple way fails**: firing on every keystroke (*5×* more calls = 175,000/s peak) wastes GPUs on typed-past guesses. Sending *20,000* input tokens instead of *2,000* jumps daily input 10×—from 2 trillion to 20 trillion tokens/day—blowing 500 ms.
-- **Remember**: "Separate fast debounced fill-in-the-middle completion from tenant-isolated repo chat, cancel stale requests, and never block typing."
+- **Hard part**: showing a useful suggestion in under 500 ms, at 35,000 requests per second, without disturbing the person who types.
+- **Picture it**: a helper in a workshop who watches you build a chair. They wait for a short pause before they hand you the next screw. If you reach for something else, they pull back at once. For the big plan, you ask the master.
+- **Key idea**: *two separate paths*. Suggestions come from a small, fast model that sees the code before and after the cursor (*fill-in-the-middle*). It waits for a short pause, and old requests are cancelled. Chat uses a larger model and an index of the repository, separate for each customer.
+- **Why the simple way fails**: ask after every key press. With *5 times* more calls, that is 175,000 per second, and most answers come too late to be useful. Sending *20,000* tokens instead of *2,000* raises the daily input from 2 trillion to 20 trillion tokens and makes every answer slower.
+- **Remember**: "Small and fast for typing, large for chat, cancel old requests, and never block the keyboard."
 
 ---
 

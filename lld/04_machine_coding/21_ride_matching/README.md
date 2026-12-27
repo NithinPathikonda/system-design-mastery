@@ -4,11 +4,11 @@
 ---
 
 ## The idea
-- **Hard part**: finding nearby drivers fast without double-booking a driver when an offer acceptance races with its expiry timer.
-- **Picture it**: a taxi-stand radio dispatcher giving one driver a 15-second offer. If the timer fires a split second after the driver says yes, the dispatcher checks the board before calling the driver free again.
-- **Key idea**: bucket drivers in a *2D spatial grid*, pick candidates outside the lock, and protect offer release with a *compound guard* (`status == OFFERED` and `current_ride_id == ride_id`) while keeping trip and payment states separate.
-- **Why the simple way fails**: scanning 50,000 drivers across a city checks every driver per ride, and a blind timeout that sets `driver = AVAILABLE` frees a driver already driving ride 1 so ride 2 books them too.
-- **Remember**: "Index drivers in a grid, guard offer expiry on both status and ride ID, and keep fare payment separate from freeing the driver."
+- **Hard part**: finding a close driver quickly, and staying correct when a driver accepts just as the offer runs out.
+- **Picture it**: a taxi dispatcher with a radio. A driver has 15 seconds to answer. If the time runs out just after the driver says yes, the dispatcher looks at the board first and does not simply call the driver free.
+- **Key idea**: put drivers into the cells of a *grid*, so you search only near the rider. Choose outside the lock. An offer may be released only if `status == OFFERED` and `current_ride_id == ride_id`. Payment has its own state, separate from the trip.
+- **Why the simple way fails**: look at all 50,000 drivers in the city for every ride. Worse, a timer that always sets `driver = AVAILABLE` can free a driver who already accepted ride 1. Then ride 2 gets the same driver.
+- **Remember**: "Search in a grid, check status and ride id before you free a driver, and never let payment keep the driver blocked."
 
 ---
 

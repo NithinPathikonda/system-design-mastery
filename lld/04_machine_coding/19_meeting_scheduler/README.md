@@ -4,11 +4,11 @@
 ---
 
 ## The idea
-- **Hard part**: checking room overlaps fast without double-booking under concurrency, while letting a custom room-picker run outside the lock.
-- **Picture it**: a wall calendar for each conference room. To fit a new meeting, you look only at the appointment right before it and the one right after it, not the whole year.
-- **Key idea**: store each room's *half-open intervals* `[start, end)` sorted by start time for `bisect` conflict checks, run the room-selection strategy outside the lock, and re-verify availability atomically before booking.
-- **Why the simple way fails**: using inclusive endpoints `[10:00, 11:00]` and `[11:00, 12:00]` falsely flags back-to-back meetings as a conflict, and booking a 10-week series one week at a time leaves 6 stray bookings when week 7 clashes.
-- **Remember**: "Use half-open sorted intervals with `bisect`, validate recurring series all-or-nothing, and re-check the chosen room under the lock."
+- **Hard part**: finding overlaps quickly and never booking a room twice, although the rule that picks the room is custom code that runs outside the lock.
+- **Picture it**: a wall calendar for each room. To add a meeting, you look only at the one just before it and the one just after it, not at the whole year.
+- **Key idea**: store meetings as *half-open intervals* `[start, end)`, sorted by start time, and search them with `bisect`. Pick the room outside the lock, then check again under the lock that it is still free.
+- **Why the simple way fails**: count the end time as part of the meeting. Then `[10:00, 11:00]` and `[11:00, 12:00]` seem to overlap, although they do not. Another trap: book a series of 10 weeks one by one. If week 7 is taken, 6 useless bookings are left behind.
+- **Remember**: "Use half-open sorted intervals, book a series completely or not at all, and check the room again under the lock."
 
 ---
 

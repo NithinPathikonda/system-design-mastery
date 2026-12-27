@@ -4,11 +4,11 @@
 ---
 
 ## The idea
-- **Hard part**: fitting long chats inside a fixed token budget while summarizing old messages asynchronously without blocking or losing new messages that arrive mid-summary.
-- **Picture it**: a courtroom stenographer keeping recent verbatim transcript pages beside a running summary of earlier testimony. While an assistant summarizes pages 1 through 40, the stenographer keeps typing page 41 and only removes pages up to 40 once the summary returns.
-- **Key idea**: assemble `[SYSTEM, SUMMARY, newest fitting turns]` within `max_context - reserved_output`, run `Summarizer` outside per-conversation locks, and trim only turns with `seq <= through_seq` using a monotonic watermark.
-- **Why the simple way fails**: clearing the whole turn list after a 3-second summarizer call deletes turns 41 and 42 that arrived while the summary was running, and a timeout wipes the conversation if you drop turns early.
-- **Remember**: "Summarize old turns outside the lock using a monotonic `through_seq` watermark, and trim original turns only after the summary commits."
+- **Hard part**: fitting a long chat into a limited number of tokens, and not losing messages that arrive while the old ones are being summarised.
+- **Picture it**: a court writer who keeps the newest pages word for word and a short summary of the older ones. While an assistant summarises pages 1 to 40, the writer goes on with page 41. When the summary is ready, only pages up to 40 are put away.
+- **Key idea**: send `[SYSTEM, SUMMARY, newest fitting turns]` and leave room for the answer. The `Summarizer` works outside the lock. Afterwards, remove only messages with `seq <= through_seq`, the last one that the summary covers.
+- **Why the simple way fails**: delete all old messages when the summary is ready. It took 3 seconds, and messages 41 and 42 arrived meanwhile, so they are lost. And if you delete before the summary is saved, a timeout loses the whole chat.
+- **Remember**: "Remember how far the summary goes, and delete only up to there, after it has been saved."
 
 ---
 

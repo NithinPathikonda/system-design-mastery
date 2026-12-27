@@ -1,11 +1,11 @@
 # System Design: Proximity Service (Yelp / Nearby Places)
 
 ## The idea
-- **Hard part**: searching 200M places within any radius in under 150 ms without missing a shop right across a grid border.
-- **Picture it**: a huge outdoor festival ground divided into numbered square sectors. Every gate keeps a full directory because stalls rarely move. You check your sector plus the eight touching sectors, then measure exact distance so a stall ten metres over the line is never missed.
-- **Key idea**: *Geohash cell caching* over *regional PostGIS read replicas*. At ~1.2 writes/s and ~15–20 GB total index, each region keeps the index in RAM, fetches 9 cells (centre + 8 neighbours), and filters by Haversine distance.
-- **Why the simple way fails**: checking distance against all 200M places at 17,400 peak searches/s takes 3.48 trillion distance checks/s. Checking only one Geohash cell misses a cafe 10 metres away across a border.
-- **Remember**: "Replicate the ~20 GB index regionally, cache Geohash cells, read 9 cells, and filter by exact distance."
+- **Hard part**: searching 200M places in under 150 ms, without missing a shop that is just across a border on the map.
+- **Picture it**: a big festival field divided into numbered squares. Every entrance has the full list of stalls, because stalls rarely move. You look in your square and the eight around it, and then measure the real distance.
+- **Key idea**: divide the map into *Geohash* cells and cache them. There is only about 1 change per second and the index is about 20 GB, so every region can keep all of it in memory. Read 9 cells, then keep only places within the real distance.
+- **Why the simple way fails**: measure the distance to all 200M places. At 17,400 searches per second, that is 3.48 trillion measurements per second. Looking in only one cell is fast but wrong: it misses a cafe 10 metres away on the other side of the line.
+- **Remember**: "Copy the small index to every region, read 9 cells, and check the real distance."
 
 ---
 

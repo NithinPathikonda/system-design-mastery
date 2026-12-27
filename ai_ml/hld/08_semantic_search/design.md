@@ -1,11 +1,11 @@
 # System Design: Semantic Product Search
 
 ## The idea
-- **Hard part**: answering 10,000 product searches/s across 500M items in under 200 ms so both exact model codes and plain-English descriptions return in-stock results.
-- **Picture it**: two assistants in a hardware store. One knows every exact part code on the box, and the other knows which tool fixes a rattling door. Both bring back items already filtered for your budget, and a senior clerk orders the final shelf.
-- **Key idea**: *hybrid two-tower retrieval plus reranking*. Compress 500M item vectors to `int8` (~384 GB), run keyword search and in-index filtered vector search in parallel, keep fast-changing price and stock as attributes, and rank a few hundred candidates.
-- **Why the simple way fails**: storing 500M `float32` vectors needs ~1.5 TB of RAM—4× the ~384 GB for `int8`. Vectors alone miss exact codes like `WH-1000XM5`, and filtering stock *after* fetching 100 hits can leave zero results.
-- **Remember**: "Combine keyword and in-index filtered vector search, quantize to `int8`, version encoders together, and fall back to keywords."
+- **Hard part**: searching 500M products 10,000 times per second, in under 200 ms, for exact model numbers and for normal sentences.
+- **Picture it**: two assistants in a hardware store. One knows every part number. The other knows which tool helps with a door that rattles. Both bring only things that you can afford. An experienced colleague then puts them in the best order.
+- **Key idea**: run a *word search* and a *vector search* at the same time, with the filters inside both. Then a stronger model orders a few hundred results. Vectors are stored as `int8`, and price and stock are separate fields that can change quickly.
+- **Why the simple way fails**: use only vectors, as `float32`. They need about 1.5 TB of memory, 4 times more than the 384 GB for `int8`. They also miss exact names such as `WH-1000XM5`. And if you take 100 results and remove sold-out items *afterwards*, maybe nothing is left.
+- **Remember**: "Search by words and by meaning, filter inside the search, and rank a few hundred results at the end."
 
 ---
 

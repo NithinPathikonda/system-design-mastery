@@ -1,11 +1,11 @@
 # System Design: Email Service (Gmail)
 
 ## The idea
-- **Hard part**: handling 6B incoming emails/day and 900 TB/day of content while never losing accepted mail and opening inboxes under 300 ms.
-- **Picture it**: a dry-cleaning shop with small claim stubs and back-room garment racks. Your stub sits in a fast drawer while coats hang in storage. The clerk signs your receipt (`250`) only after hanging the coat, and waits 10 seconds before shipping in case you cancel.
-- **Key idea**: *split metadata from content*. Shard small mailbox rows (3 TB/day) by `user_id` and store bodies/attachments (900 TB/day) in object storage; reply `250` only after durable writes, dedup by `delivery_key`, and isolate outbound queues per domain.
-- **Why the simple way fails**: storing 900 TB/day of content in the mailbox DB bloats it 300× (to 903 TB/day). Answering `250` early loses mail on crash, and one queue lets one slow domain block 11,600 sent emails/s.
-- **Remember**: "Store bodies in object storage, shard mailboxes and search by `user_id`, and never send `250` before durable writes."
+- **Hard part**: receiving 6B emails per day without losing one that was accepted, and opening an inbox in under 300 ms.
+- **Picture it**: a dry cleaner. The small ticket is in a drawer, and the coat hangs in the back. You get your receipt only after the coat is on its hanger. And it leaves the shop 10 seconds late, in case you change your mind.
+- **Key idea**: *split* each email. The small part (sender, subject, folder) goes to a database, divided by `user_id`. The text and the attachments go to object storage. Answer `250` only after the content and an entry in a durable queue are saved. Each outside domain has its own queue.
+- **Why the simple way fails**: put everything in one database. It would grow by 903 TB per day instead of 3 TB, about 300 times more. If you answer `250` too early, a crash loses the mail. And with one queue for 11,600 sent emails per second, one slow domain holds up all the others.
+- **Remember**: "Small data in the database, big data in object storage, and never say `250` before the mail is safe."
 
 ---
 

@@ -4,11 +4,11 @@
 ---
 
 ## The idea
-- **Hard part**: catching shifts in live feature distributions accurately over rolling windows without choking on `NaN` values, duplicate events, tiny samples, or noisy alert storms.
-- **Picture it**: a factory quality inspector comparing today's rolling tray of widget widths against last month's baseline histogram, counting broken gauges separately so empty readings never distort the chart.
-- **Key idea**: bin numeric features by reference *quantiles* for *PSI*, run exact two-sample *KS* over sorted arrays, keep a bounded per-feature window and dedup set under per-feature locks, and send alerts lock-free with idempotency and timeout reconciliation.
-- **Why the simple way fails**: equal-width bins can put 95% of skewed values into 1 of 10 bins, `NaN` breaks `<` and sorting silently, and alerting on 3 samples triggers false alarms from normal noise.
-- **Remember**: "Separate missing/`NaN` rates first, combine quantile-binned PSI with KS over a bounded window, suppress tiny samples, and reconcile timed-out alerts."
+- **Hard part**: noticing that live data has changed, without false alarms from empty values, repeated events or too few samples.
+- **Picture it**: an inspector in a factory who compares the last parts from the line with the sizes from last month. Measurements from a broken gauge are counted on a separate list, so they do not change the picture.
+- **Key idea**: divide the old data into groups of equal size (*quantiles*) and compare with *PSI*. Add the *KS* test, which compares the two sorted lists. Keep only the newest values for each feature, and send alerts outside the lock, each with its own key.
+- **Why the simple way fails**: use groups of equal width. If most values are small, 95% can fall into 1 of 10 groups, and you see no change. `NaN` breaks `<` and sorting without an error. And with 3 samples, normal chance looks like an alarm.
+- **Remember**: "Count empty values separately, compare with PSI and KS, wait for enough samples, and never send the same alert twice."
 
 ---
 

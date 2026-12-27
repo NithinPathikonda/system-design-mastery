@@ -4,11 +4,11 @@
 ---
 
 ## The idea
-- **Hard part**: checking for a winner quickly on any board size while keeping turns, undo, and bots safe under concurrent calls.
-- **Picture it**: a bowling tally sheet that adds points to each lane's running total after every ball instead of walking down the lane to recount every pin from frame one.
-- **Key idea**: keep *row, column, and diagonal counters* per player so each `N`-in-a-row check updates at most four numbers, and let bots think outside the lock on an immutable snapshot.
-- **Why the simple way fails**: scanning the full board after every move takes `N × N` checks; on a 1,000 × 1,000 board, one move does 1,000,000 cell reads instead of 4 counter updates.
-- **Remember**: "Count each player's rows, columns, and diagonals for O(1) win checks, and keep bot thinking and listeners outside the game lock."
+- **Hard part**: finding the winner quickly on a board of any size, while turns, undo and bots stay correct when calls arrive together.
+- **Picture it**: the scoreboard at a bowling alley. After each ball you add the points to a running total. Nobody goes back and counts every ball from the start.
+- **Key idea**: keep *counters* for each player: one per row, one per column and two for the diagonals. A move changes at most four of them. Bots think outside the lock, on a copy of the board that cannot change.
+- **Why the simple way fails**: scan the whole board after every move. That is `N × N` checks. On a 1,000 × 1,000 board, one move reads 1,000,000 cells instead of changing 4 counters.
+- **Remember**: "Count per row, column and diagonal, so finding a win is O(1). Bots and listeners run outside the lock."
 
 ---
 

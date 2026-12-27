@@ -1,11 +1,11 @@
 # System Design: Cloud File Storage & Sync (Dropbox / Google Drive)
 
 ## The idea
-- **Hard part**: syncing big files across 20M devices fast without re-uploading whole files or losing offline edits.
-- **Picture it**: printed slide sheets for a talk. When you fix slide 14, you send only slide 14 straight to the print room, not all 200 slides through the front desk. A change log lists the new slide, and two offline edits stay side by side.
-- **Key idea**: *block-level delta sync*. Split files into *4 MB* SHA-256 chunks, upload missing blocks via *presigned URLs* straight to object storage, check `current_rev` to save conflicted copies, and sync from a durable `sync_journal`.
-- **Why the simple way fails**: uploading a whole *100 MB* file on 100M daily edits instead of a *1 MB* delta jumps traffic 100×—from 100 TB/day (3.5 GB/s peak) to 10 PB/day (350 GB/s peak)—and bytes through metadata servers crush them.
-- **Remember**: "Chunk files into SHA-256 blocks, bypass metadata servers with presigned URLs, and guard sync with `current_rev` and a journal."
+- **Hard part**: keeping big files equal on 20M devices, without sending whole files again and without losing work done offline.
+- **Picture it**: the printed pages of a talk. If you correct page 14, you send only page 14 to the print room, not all 200. A list shows what changed. If two people changed the same page offline, both versions are kept.
+- **Key idea**: cut files into chunks of *4 MB* and name each one by its SHA-256 hash. Send only the missing chunks, straight to object storage with *presigned URLs*. `current_rev` shows if somebody else was faster, and every device follows the `sync_journal`.
+- **Why the simple way fails**: send the whole file each time. With 100M edits per day, *100 MB* per file instead of *1 MB* of changes is 100 times more: 10 PB per day, not 100 TB. If those bytes also pass through the metadata servers, they break down.
+- **Remember**: "Send only changed chunks, straight to storage, and use the revision and the journal so no change is lost."
 
 ---
 

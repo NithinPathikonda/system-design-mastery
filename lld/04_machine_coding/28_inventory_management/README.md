@@ -4,11 +4,11 @@
 ---
 
 ## The idea
-- **Hard part**: reserving multi-SKU stock across several warehouses with expiry timers while running custom warehouse-selection logic outside the lock and never overselling.
-- **Picture it**: a warehouse shelf split into open stock and a taped-off "packed for checkout" zone. Reservations move items into the taped zone with a timer; only payment ships them out, and expired baskets go back onto the shelf.
-- **Key idea**: track `on_hand` and `reserved` separately (`available = on_hand - reserved`), run `WarehouseAllocationStrategy.plan()` outside the lock on a snapshot, validate the plan, and atomically re-verify every planned line under the lock.
-- **Why the simple way fails**: subtracting `on_hand` directly during checkout breaks shelf audits when 40 out of 100 carts abandon, and letting a bad strategy skip validation loops forever instead of failing cleanly.
-- **Remember**: "Separate `on_hand` from `reserved`, run allocation planning outside the lock with atomic re-verification, and sweep expired holds before reading stock."
+- **Hard part**: reserving several products in several warehouses with a time limit, and never selling more than there is.
+- **Picture it**: a warehouse shelf with a taped-off area for reserved goods. A reservation moves items into that area for a limited time. Payment sends them out. If the time runs out, they go back.
+- **Key idea**: keep two numbers, `on_hand` and `reserved`, with `available = on_hand - reserved`. Let `WarehouseAllocationStrategy.plan()` work outside the lock on a copy. Check that its plan makes sense, then check every line again under the lock.
+- **Why the simple way fails**: lower `on_hand` as soon as checkout begins. If 40 of 100 carts are never paid, the number no longer matches the shelf. And if nobody checks the plan, a bad strategy makes the code try again forever.
+- **Remember**: "Two numbers for stock, plan outside the lock, check every line again under it, and free old holds before you read."
 
 ---
 

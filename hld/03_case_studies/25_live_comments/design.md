@@ -1,11 +1,11 @@
 # System Design: Real-Time Live Video Comments (YouTube Live / Twitch Chat)
 
 ## The idea
-- **Hard part**: delivering live chat to 1M viewers on one stream at 1,000 comments/s without melting links or flooding screens.
-- **Picture it**: a live TV call-in show with a producer. A million viewers text at once; the producer puts host and paid texts straight on air, picks ten viewer texts/s, and sends one ticker to regional towers while senders still see their own text.
-- **Key idea**: *two-tier fan-out with priority adaptive sampling*. HTTP POST gives authors instant local display; a Stream Aggregator packs comments into one 2 KB batch/s sent via regional brokers to edge SSE gateways (100k viewers each), while delete tombstones bypass sampling.
-- **Why the simple way fails**: pushing all 1,000 comments/s (*200 B* each) to 1M viewers burns 200 GB/s (1.6 Tbps)—100× above the 16 Gbps sampled budget—and nobody can read 1,000 lines/s.
-- **Remember**: "Sample normal chat to ~10/s, send 1-second SSE batches down a two-tier tree, and show authors their own post immediately."
+- **Hard part**: showing a live chat to 1M viewers when 1,000 comments arrive every second.
+- **Picture it**: a TV show that viewers can write to. An editor reads what comes in, takes important messages at once, and picks about ten others per second. One line of text goes to all the TV towers. At home, you still see your own message.
+- **Key idea**: take a *sample* of the comments and send them in one packet per second. The packet goes to regional servers first, and then to gateways with 100,000 viewers each. Paid messages are always kept, and so are orders to delete a comment. Authors see their own comment at once.
+- **Why the simple way fails**: send everything to everybody. 1,000 comments of *200 B* to 1M viewers are 200 GB per second, 100 times more than with sampling. And nobody can read 1,000 lines per second.
+- **Remember**: "Pick about 10 comments per second, send them once per second in two steps, and always show authors their own."
 
 ---
 

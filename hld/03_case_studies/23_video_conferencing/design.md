@@ -1,11 +1,11 @@
 # System Design: Real-Time Video Conferencing (Zoom / Google Meet)
 
 ## The idea
-- **Hard part**: delivering live voice and video under 150–200 ms across 2M callers on varied networks without decoding every video stream.
-- **Picture it**: a telephone switchboard instead of a film studio. A studio unpacks and redraws every camera feed. A switchboard plugs each cable straight to listeners—picking a small or sharp feed per listener and keeping voice clear.
-- **Key idea**: *Selective Forwarding Units (SFUs)* split from WebSocket signaling. Callers send Opus audio plus *3 simulcast layers* over UDP/DTLS-SRTP; cascaded regional SFUs forward the right layer per viewer via TWCC, with TURN port-443 fallback.
-- **Why the simple way fails**: a P2P mesh in a *50-camera* call forces every caller to upload 49 streams (`49 × 1 Mbps = 49 Mbps`), breaking home Wi-Fi. Decoding 2M streams on MCUs burns far more compute than ~572 forwarding SFUs (4 Tbps egress).
-- **Remember**: "Split signaling from UDP media, forward simulcast layers on cascaded SFUs without decoding, and protect audio first."
+- **Hard part**: bringing voice and video to 2M people in under 150–200 ms, on good and bad networks.
+- **Picture it**: an old telephone switchboard, not a film studio. A studio takes every picture and makes a new one, which is slow. A switchboard only connects lines. It gives each listener a large or a small picture, and it always keeps the voice clear.
+- **Key idea**: an *SFU* server passes the video on without opening it. Each caller sends *3 sizes* of their video, and the SFU picks the right one for each viewer. Media uses UDP. If a firewall blocks it, *TURN* helps on port 443.
+- **Why the simple way fails**: connect everybody with everybody. In a call with *50 cameras*, each person must upload 49 streams, about 49 Mbps, which is too much for most homes. A server that mixes all videos into one needs far more computing power than about 572 servers that only pass them on.
+- **Remember**: "Pass the video on without decoding it, send several sizes, and protect the voice first."
 
 ---
 

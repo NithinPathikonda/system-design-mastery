@@ -1,11 +1,11 @@
 # System Design: Distributed Job & Cron Scheduler
 
 ## The idea
-- **Hard part**: firing 30,000 cron jobs/s at the top of the hour without dropping jobs or letting a stalled worker corrupt a retry.
-- **Picture it**: a railway timetable split across 64 signal boxes. Each box watches its own tracks and hands a numbered track pass to one driver. If a train stalls and another driver gets pass #2, the gates reject old pass #1.
-- **Key idea**: *sharded time-bucket polling* with *leases and fencing tokens*. Each shard poller pre-fetches due jobs *5–10 s* ahead, creates one `job_runs` row per cron slot via a unique key, and guards worker updates with a monotonic `fencing_token`.
-- **Why the simple way fails**: scanning one unsharded table at `:00` hits one DB with all 30,000 claims/s instead of ~470/s across 64 shards. Without a `fencing_token`, a worker paused past its *30 s* lease overwrites a newer run.
-- **Remember**: "Shard due-job scans, pre-fetch before `:00`, enforce one run per slot, and protect retries with leases and fencing tokens."
+- **Hard part**: starting 30,000 jobs per second at the full hour, each one once, even when a worker hangs.
+- **Picture it**: a railway with 64 signal boxes. Each box watches only its own tracks and gives one driver a pass with a number. If the train stops for too long, another driver gets pass 2. From then on, the gates refuse pass 1.
+- **Key idea**: split the jobs into *shards*, and let one poller read each of them *5–10 s* ahead. A unique key allows only one `job_runs` row for each planned time. A worker has a *lease* and a `fencing_token`, a number that only goes up.
+- **Why the simple way fails**: one table for all jobs. At `:00`, all 30,000 jobs per second hit it together, instead of about 470 on each of 64 shards. And without a `fencing_token`, a worker that slept longer than its *30 s* lease can overwrite the result of the new worker.
+- **Remember**: "Split the schedule, read a little ahead, one row per planned time, and refuse old workers by their token."
 
 ---
 
@@ -116,7 +116,7 @@ A worker claiming a run sets `status = 'RUNNING'`, `lease_owner = worker_id`, `l
 - When worker A wakes up and tries to mark the run `SUCCEEDED` with `fencing_token = 1`, the conditional update `WHERE run_id = :id AND fencing_token = 1` affects **0 rows** and is rejected. Passing `(run_id, fencing_token)` (and deterministic `idempotency_token = hash(job_id, scheduled_at)`) to downstream handlers lets idempotent targets reject stale writes too.
 
 ### Top-of-the-hour cron spikes & tenant fairness
-Because users love `0 * * * *`, load spikes 25× at `:00`. Mitigate with:
+Because users love `0 * * * *`, load spikes ~26× at `:00`. Mitigate with:
 - **Pre-fetching**: pollers materialize due runs *5–10 seconds ahead* into a Kafka buffer or Redis delayed wheel so the database never absorbs the exact-second spike. Kafka delivers at once, so workers (or the delay wheel) must hold each run until its `scheduled_at`.
 - **Optional jitter**: allow non-strict cron jobs to opt into `jitter_s` (e.g., `0..30 s`) to spread starts smoothly.
 - **Per-tenant concurrency caps**: enforce max in-flight runs per `tenant_id` in workers so one tenant's slow jobs cannot starve other tenants.
