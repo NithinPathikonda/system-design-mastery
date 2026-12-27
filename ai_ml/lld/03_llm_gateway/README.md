@@ -3,6 +3,15 @@
 
 ---
 
+## The idea
+- **Hard part**: Model providers fail, and many calls at once can spend more than a customer is allowed.
+- **Picture it**: A hotel desk that orders taxis for guests. If the first company does not answer, it calls the next. After several failures it stops calling that company for a while, and then makes one test call. It also takes the highest possible fare out of the guest's envelope first, and puts back what was not needed.
+- **Key idea**: Stopping the calls, and later making one test call, is a *circuit breaker*. The envelope is a budget that you *reserve* before the call and *settle* after it. Wrong requests are not tried again, because they would fail everywhere.
+- **Why the simple way fails**: Look at the budget, call the model, then subtract. With 1,000 tokens left, 50 calls of 100 tokens all see 1,000 at the same moment, and together they use 5,000.
+- **Remember**: "Reserve the worst case before the call, settle the real use after it, and stop calling a provider that keeps failing."
+
+---
+
 ## 1. Functional Requirements (FR)
 - One API over several model providers, with pluggable routing.
 - Retry transient errors, then fall back to the next provider.

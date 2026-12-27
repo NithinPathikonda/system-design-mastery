@@ -3,6 +3,15 @@
 
 ---
 
+## The idea
+- **Hard part**: Finding the most similar vectors without comparing the query with all of them.
+- **Picture it**: Looking for a person in a foreign city by asking around. Each person sends you to a friend who lives closer to the target. The first ones know people far away, and the last ones know the neighbours.
+- **Key idea**: This is a graph search called *HNSW*. The upper layers have few points and make long jumps, and the bottom layer has all points and makes small steps. A filter does not stop the walk: you may pass through somebody who does not match, but you do not return them.
+- **Why the simple way fails**: Compare the query with every vector. With *1 million* vectors of 768 numbers, that is 768 million multiplications for one query. It is always right, so keep it to measure the fast version.
+- **Remember**: "The graph is fast but can miss some results, so I measure recall against exact search."
+
+---
+
 ## 1. Functional Requirements (FR)
 - Add, delete and search vectors by cosine similarity, returning the top k.
 - Filter results by metadata (for example, tenant).

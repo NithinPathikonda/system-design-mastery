@@ -3,6 +3,15 @@
 
 ---
 
+## The idea
+- **Hard part**: Sleep until exactly the right moment, but wake up at once if an earlier job arrives.
+- **Picture it**: A night guard with a list sorted by time and one alarm clock, set for the first job. If somebody brings a job that is due earlier, they wake the guard, and the alarm is set again.
+- **Key idea**: The list is a *heap*, so the next job is always on top. The alarm is a *condition variable* with a time limit: it wakes up when the time is over or when somebody calls. A repeating job is planned again only after it has finished.
+- **Why the simple way fails**: Look at all jobs once a second. A job can start almost a second late, and with *100,000* jobs you read the whole list 86,400 times a day, mostly for nothing.
+- **Remember**: "Sleep until the first job is due, and let a new earlier job wake the sleeper."
+
+---
+
 ## 1. Functional Requirements (FR)
 - Schedule one-off tasks with delay `schedule_after(delay, task)`.
 - Schedule recurring cron jobs `schedule_cron(expression, task)`.

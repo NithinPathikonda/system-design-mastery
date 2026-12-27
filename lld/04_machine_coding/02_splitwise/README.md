@@ -3,6 +3,15 @@
 
 ---
 
+## The idea
+- **Hard part**: Many small debts between friends, and every cent must add up.
+- **Picture it**: A notebook on a trip, with one page for each pair of friends. A page shows only one number: who owes whom, and how much. If Ann owes Bob 30 and Bob owes Ann 10, the page says "Ann owes Bob 20".
+- **Key idea**: Count in whole cents, and give leftover cents to somebody by a fixed rule. To suggest fewer payments, look only at each person's total, and let the one who owes most pay the one who is owed most.
+- **Why the simple way fails**: Divide 100.00 by three and round: 33.33 for each makes 99.99, and one cent has vanished. The right split is 33.34, 33.33 and 33.33.
+- **Remember**: "Shares must add up exactly to the total, and simplifying only suggests payments. It never changes a balance."
+
+---
+
 ## 1. Functional Requirements (FR)
 - Users can add expenses and split with other group members.
 - Support EQUAL, EXACT, and PERCENTAGE split types.

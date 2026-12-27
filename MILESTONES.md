@@ -167,17 +167,17 @@ Add a **Picture it** line to "In one minute".
 | [x] P1 `hld/01_fundamentals`: 11 transactions, 12 resilience, 13 consensus | [x] P1 AI guides: `agents_and_mcp`, `reasoning_and_multimodal`, `fine_tuning` |
 | [x] P1 `hld/01_fundamentals`: 14 events, 15 streams, 18 probabilistic structures | [x] P1 `lld/03_concurrency`: 04 read-write lock, 05 asyncio and threads |
 
-**Gate 9**: each tool reviews the other's pictures. Main question: does the picture teach something wrong?
+**Gate 9**: each tool reviews the other's pictures. Main question: does the picture teach something wrong? Done, and the problems found were fixed.
 
 #### M13: "The idea" on all coding problems (46 pages)
 Add **The idea** above section 1 of each README. The model to match is the [rate limiter](./lld/04_machine_coding/03_rate_limiter/README.md).
 
 | Claude (23 pages) | Antigravity (23 pages) |
 |---|---|
-| [ ] P0 `lld/04_machine_coding` 01, 04, 05, 12, 14 (week 5 and 6) | [ ] P0 `lld/04_machine_coding` 16 to 21 |
-| [ ] P0 `lld/04_machine_coding` 02, 06, 07, 08, 09, 10, 11, 13, 15 | [ ] P0 `lld/04_machine_coding` 22 to 30 |
+| [x] P0 `lld/04_machine_coding` 01, 04, 05, 12, 14 (week 5 and 6) | [ ] P0 `lld/04_machine_coding` 16 to 21 |
+| [x] P0 `lld/04_machine_coding` 02, 06, 07, 08, 09, 10, 11, 13, 15 | [ ] P0 `lld/04_machine_coding` 22 to 30 |
 | [x] P0 `lld/04_machine_coding` 03 (the model page) | [ ] P1 `ai_ml/lld` 09 to 16 |
-| [ ] P1 `ai_ml/lld` 01 to 08 | [ ] P1 "Build Order and Costs" on the same 23 pages, as on 01 to 15 |
+| [x] P1 `ai_ml/lld` 01 to 08 | [ ] P1 "Build Order and Costs" on the same 23 pages, as on 01 to 15 |
 
 **Gate 10**: the reviewer compares every idea and every cost with `solution.py`. An idea that the code does not use is a mistake.
 

@@ -3,6 +3,15 @@
 
 ---
 
+## The idea
+- **Hard part**: A GPU is fast with many inputs at once, but requests arrive one by one.
+- **Picture it**: A small ferry. It leaves when it is full, or when the first passenger has waited five minutes, whichever comes first.
+- **Key idea**: Requests wait in a queue with a limit. One worker takes a batch when it is full, or when the oldest request has waited long enough. The model runs without the lock, so new requests can keep arriving. If a batch fails, it is split in half again and again until only the bad input fails.
+- **Why the simple way fails**: Run each request alone. If one run takes *10 ms*, that is 100 requests a second. If a batch of 32 takes *12 ms*, it is more than 2,600. Waiting only for a full batch is wrong too: at night, one lonely request would wait for ever.
+- **Remember**: "Leave when full or when the oldest has waited long enough. That trades a little waiting for much more throughput."
+
+---
+
 ## 1. Functional Requirements (FR)
 - Callers submit single inputs and get a future.
 - Run a batch when it is full or when the oldest request has waited `max_wait`.

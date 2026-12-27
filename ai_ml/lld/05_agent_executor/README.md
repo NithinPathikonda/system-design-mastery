@@ -3,6 +3,15 @@
 
 ---
 
+## The idea
+- **Hard part**: The model decides what to do next, but you are responsible for what really happens.
+- **Picture it**: A new trainee who may only make suggestions. You check each suggestion, do it yourself, and tell them the result. You also decide how long this may go on, and anything that costs money needs your signature.
+- **Key idea**: A loop: ask the model, check the tool and its arguments, run it, and show the result to the model. Steps, tokens and time have hard limits. A failed tool is only another result, so the model can react to it. A tool that changes something gets an *idempotency key*, so repeating the same call does not repeat the action.
+- **Why the simple way fails**: Run whatever the model asks for until it stops. A tool keeps failing and the model tries for ever, or it asks twice for the same refund of 42.00 and the customer gets 84.00.
+- **Remember**: "The model proposes, and the code decides."
+
+---
+
 ## 1. Functional Requirements (FR)
 - Loop: ask the model, run the tool it requests, feed the result back, stop at a final answer.
 - Tool registry with typed argument validation.

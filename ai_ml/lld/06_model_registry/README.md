@@ -3,6 +3,15 @@
 
 ---
 
+## The idea
+- **Hard part**: Testing a new model on a few users, without confusing them and without ever being left with no working model.
+- **Picture it**: A bakery with a new bread recipe. Every customer card has a fixed number from 0 to 9,999. This week, numbers below 1,000 get the new bread. Next week it is numbers below 2,000, so nobody who had the new bread goes back to the old one.
+- **Key idea**: The number comes from a *hash* of the user and a salt. Only the border moves. Each version has a stage with allowed moves, and one lock makes a change of stage a single step. If the new version has too many errors, it is taken back automatically.
+- **Why the simple way fails**: Choose by chance on every request. With 10% on the new version, a user who sends 20 requests has about an 88% chance to see both versions.
+- **Remember**: "A stable hash decides who sees it, and raising the percentage only adds users."
+
+---
+
 ## 1. Functional Requirements (FR)
 - Register immutable model versions with metrics and lineage.
 - Stages: `STAGING → CANARY → PRODUCTION → ARCHIVED`, legal moves only.

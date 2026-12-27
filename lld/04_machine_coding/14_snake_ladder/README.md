@@ -3,6 +3,15 @@
 
 ---
 
+## The idea
+- **Hard part**: The game is easy. The skill is to keep the rules apart, so that they can be tested and changed.
+- **Picture it**: Signposts on a path. "If you stand on 14, go to 4." A snake and a ladder are the same signpost, one pointing down and one pointing up.
+- **Key idea**: Keep one map from a cell to the cell where you finally end up. Follow chains of signposts once, when the board is built, and refuse a board with a loop. The dice are passed in from outside, so a test can decide every roll.
+- **Why the simple way fails**: Follow the signposts during the game. With a snake from 14 to 4 and a ladder from 4 to 14, the player moves for ever and the program never answers.
+- **Remember**: "Snakes and ladders are one map, checked when the board is built, and the dice are injected."
+
+---
+
 ## 1. Functional Requirements (FR)
 - Configurable board (e.g., 100 cells) with customizable snakes and ladders.
 - N players take turns rolling a dice.

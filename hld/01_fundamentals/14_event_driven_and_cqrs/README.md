@@ -7,9 +7,9 @@
 
 They are separate ideas. You can use any one without the others.
 
-**Picture it**: a restaurant that pins each new order to a board. The kitchen, the bar and the cashier all read it, and the waiter does not need to know who looks (*event-driven*). The menu for guests is written differently from the kitchen's recipes, although both describe the same food (*CQRS*). The cashier never stores just "142 in the till" but every payment, and adds them up (*event sourcing*).
+**Picture it**: a hospital. "New patient in bed 4" is written on the ward board. The pharmacy, the kitchen and the cleaning team all read it, and whoever wrote it does not need to know who looks (*event-driven*). A nurse changes a patient's file only by strict rules, while a screen in the corridor shows a short overview that is copied from the files and is only for reading (*CQRS*). The file never says just "better now". It keeps every entry, and reading them in order tells you how the patient is today (*event sourcing*).
 
-**Where the picture stops**: A pinned order is seen once, by people who notice a copy. An event can arrive twice, late or in the wrong order, and each listener must handle that itself.
+**Where the picture stops**: people notice when they read the same line twice. An event can arrive twice, late or in the wrong order, and each listener must handle that itself. The overview can also be a little behind the files, so do not make a strict decision from it.
 
 ## How it works
 | Message type | Meaning | Example |

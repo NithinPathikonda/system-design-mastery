@@ -3,6 +3,15 @@
 
 ---
 
+## The idea
+- **Hard part**: Write down everything that happens without slowing down the program.
+- **Picture it**: A surgeon who says notes out loud while an assistant writes them into the file. The surgeon never stops to write. If the assistant cannot keep up, some notes are skipped, and the assistant counts how many.
+- **Key idea**: The program only puts a record on a *bounded queue*. One writer thread takes records from it and does the slow work. Each handler in a chain decides by level whether it writes the record, and passes it on.
+- **Why the simple way fails**: Write to the disk inside the log call. With *10 ms* per write, a request that logs 20 lines becomes 200 ms slower. If the disk hangs, the whole program hangs with it.
+- **Remember**: "Logging must never block the program, so the queue has a limit, and dropped records are counted."
+
+---
+
 ## 1. Functional Requirements (FR)
 - Support log levels: DEBUG, INFO, WARN, ERROR, FATAL.
 - Support log formatting (Timestamp, Thread ID, Level, Message).

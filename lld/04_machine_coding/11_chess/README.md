@@ -3,6 +3,15 @@
 
 ---
 
+## The idea
+- **Hard part**: A move that fits the piece can still be illegal, because it leaves your own king under attack.
+- **Picture it**: What you do at a real board: slide the piece with your finger still on it, look at your king, and slide it back if the king is in danger. Everything must return to exactly where it was.
+- **Key idea**: Each piece lists the squares it could go to. For each candidate, play it, test the king, and undo it. A *command* object remembers only what the move changed, so undo is fast and exact.
+- **Why the simple way fails**: Check only how the piece moves. White has a king on e1 and a bishop on e2, and a black rook stands on e8 with nothing between. Moving the bishop to d3 fits the bishop's rule, but now the rook attacks the king.
+- **Remember**: "Make the move, test the king, take it back. Undo must also restore castling and en passant rights."
+
+---
+
 ## 1. Functional Requirements (FR)
 - Standard 8x8 chessboard with standard pieces.
 - Validate legal moves for Pawn, Knight, Bishop, Rook, Queen, King.

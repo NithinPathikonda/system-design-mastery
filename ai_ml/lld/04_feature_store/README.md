@@ -3,6 +3,15 @@
 
 ---
 
+## The idea
+- **Hard part**: Training data must contain only what you really knew at that moment.
+- **Picture it**: An exam about the past with one rule: for a question about Tuesday, you may use only newspapers that had been delivered by Tuesday. A report about Monday that was delivered on Wednesday does not count.
+- **Key idea**: Each value has two times: when it happened and when you knew it. For each label, search back for the newest value that had happened *and* was known by then. This is a *point-in-time join*. The same write also updates the value used for live predictions.
+- **Why the simple way fails**: Join each label with the latest value. A customer had 3 orders when they left, and has 8 today. The model learns from the 8, looks excellent in tests, and fails in real use, because the future is not available there.
+- **Remember**: "Two times for each value, and one write path for training and serving."
+
+---
+
 ## 1. Functional Requirements (FR)
 - Register features with a TTL and default value.
 - Serve the latest value per entity online.

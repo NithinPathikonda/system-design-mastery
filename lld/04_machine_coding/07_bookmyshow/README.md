@@ -3,6 +3,15 @@
 
 ---
 
+## The idea
+- **Hard part**: Many people want the same seat, and a payment takes time or never answers.
+- **Picture it**: A shop that puts a jacket aside with your name on it for ten minutes. Nobody else can buy it meanwhile. If you do not come back, it returns to the shelf. While you are paying, the clock stops.
+- **Key idea**: This is a *hold* with an end time. Checking and holding seats is one step under the show's lock. The payment itself runs without the lock, and while it runs the hold cannot expire.
+- **Why the simple way fails**: Check that the seat is free, take the payment, then mark it as sold. Ann and Bob both see A1 free, both pay, and there is only one A1. Keeping the lock during payment is no better: everybody else at that show has to wait for Ann's bank.
+- **Remember**: "Hold first, pay outside the lock, and treat a missing answer as unknown, not as failed."
+
+---
+
 ## 1. Functional Requirements (FR)
 - Search shows by cinema, movie, and date.
 - Select and temporarily lock seats for 10 minutes during checkout.

@@ -3,6 +3,15 @@
 
 ---
 
+## The idea
+- **Hard part**: Never keep the money without giving the product *and* the right change.
+- **Picture it**: A careful market seller. Before handing over anything, they look at three things: is it in stock, did you pay enough, and are there coins for your change? If one answer is no, nothing moves, and you can have your money back.
+- **Key idea**: In the *State pattern*, each state allows only certain actions, so nobody can choose a product before paying. All checks come first, and only then do stock and money change.
+- **Why the simple way fails**: Drop the product and count the change afterwards. A product costs 7, the customer pays with a 10, and the machine has no small coins. The product is gone, and the machine cannot return 3.
+- **Remember**: "Check stock, money and change before moving anything."
+
+---
+
 ## 1. Functional Requirements (FR)
 - Select product by item code.
 - Insert coins/cash (1, 5, 10, 20).
