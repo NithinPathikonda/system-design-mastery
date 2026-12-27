@@ -1,5 +1,14 @@
 # System Design: Real-Time Ad Click Event Aggregation
 
+## The idea
+- **Hard part**: showing live click counts within a minute while producing exact, duplicate-free billing totals when clicks arrive late or spike on one ad.
+- **Picture it**: a stadium gate with 16 turnstiles. Each turnstile blocks duplicate tickets and sends minute counts to the live scoreboard; a supervisor adds the 16 totals, while at midnight accountants recount the locked box of stubs for the bill.
+- **Key idea**: *event-time stream aggregation* plus *Lambda batch reconciliation*. Flink deduplicates by signed `click_id`, salts hot ads by `hash(click_id) % K`, overwrites full 1-minute OLAP buckets, and archives raw clicks in Parquet for exact daily Spark billing.
+- **Why the simple way fails**: sharding only by `ad_id` sends *20%* of 58,000 peak clicks/s (11,600/s) to one worker, stalling it. Writing `+= delta` instead of full totals double-counts after a crash.
+- **Remember**: "Overwrite full event-time buckets, salt hot ads by `hash(click_id)`, and bill from the daily Parquet batch job."
+
+---
+
 ## 1. Requirements & Scope
 - **Functional**: ingest raw ad click events; return aggregated click counts per `ad_id` over 1-minute, 1-hour, and 1-day windows (filterable by country/device); query top-*100* most-clicked ads over the last *N* minutes; produce exact daily reconciled totals for advertiser billing and audit.
 - **Non-functional**: real-time counts visible within *30–60 seconds* of click; dashboard query P99 < 200 ms; zero silent data loss on broker or worker crash; strict deduplication so retries never double-bill advertisers.
