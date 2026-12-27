@@ -192,28 +192,33 @@ class BookingService:
             with state.lock:
                 booking.state = BookingState.PAYMENT_UNKNOWN
             raise PaymentUnknownError(f"booking {booking_id}: call resolve_payment()") from error
-        settled = self._settle(state, booking, paid)
+        with state.lock:
+            settled = self._settle(state, booking, paid)
         if not paid:
             raise PaymentFailedError("payment was declined, seats released")
         return settled
 
     def resolve_payment(self, booking_id: int, paid: bool) -> Booking:
-        """Called once the gateway's webhook or a status query says what happened."""
+        """Called when the gateway's webhook or a status query says what happened.
+
+        Gateways may send a webhook twice, so repeating the same outcome changes nothing.
+        """
         booking = self._booking(booking_id)
         state = self._show(booking.show_id)
         with state.lock:
+            if booking.state is (BookingState.CONFIRMED if paid else BookingState.RELEASED):
+                return replace(booking)
             if booking.state is not BookingState.PAYMENT_UNKNOWN:
                 raise InvalidStateError(f"nothing to resolve in state {booking.state.name}")
-            booking.state = BookingState.PAYING
-        return self._settle(state, booking, paid)
+            return self._settle(state, booking, paid)
 
     def _settle(self, state: _ShowState, booking: Booking, paid: bool) -> Booking:
-        with state.lock:
-            if paid:
-                booking.state = BookingState.CONFIRMED
-            else:
-                self._release(state, booking)
-            return replace(booking)
+        """The caller holds state.lock."""
+        if paid:
+            booking.state = BookingState.CONFIRMED
+        else:
+            self._release(state, booking)
+        return replace(booking)
 
     def cancel(self, booking_id: int) -> None:
         booking = self._booking(booking_id)
@@ -357,6 +362,9 @@ if __name__ == "__main__":
     assert unsure.available_seats("s1") == ["B1", "C1"] and len(set(keys)) == len(keys) == 2
     assert unsure.resolve_payment(first.booking_id, paid=True).state is BookingState.CONFIRMED
     unsure.resolve_payment(second.booking_id, paid=False)
+    assert unsure.resolve_payment(first.booking_id, paid=True).state is BookingState.CONFIRMED  # repeated
+    assert unsure.resolve_payment(second.booking_id, paid=False).state is BookingState.RELEASED
+    rejects(InvalidStateError, lambda: unsure.resolve_payment(second.booking_id, paid=True))  # needs a refund
     rejects(InvalidStateError, lambda: unsure.resolve_payment(first.booking_id, paid=False))
     assert unsure.available_seats("s1") == ["A2", "B1", "C1"]
     print("BookMyShow verified!")

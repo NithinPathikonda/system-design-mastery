@@ -19,7 +19,7 @@
 ## 3. Recommended Design Patterns
 - Strategy: `EqualSplit`, `ExactSplit` and `PercentSplit` turn a total into shares
 - Heaps: the greedy simplification always matches the largest debtor and creditor
-- Client-supplied `expense_id` makes retries safe
+- Client-supplied IDs make retries of expenses and settlements safe
 
 ---
 

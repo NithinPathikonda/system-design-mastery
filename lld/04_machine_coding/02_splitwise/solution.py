@@ -104,6 +104,7 @@ class ExpenseBook:
         self._users: set[str] = set()
         self._owes: defaultdict[tuple[str, str], int] = defaultdict(int)  # (debtor, creditor) -> amount
         self._expenses: set[str] = set()
+        self._settlements: set[str] = set()
         self._lock = threading.Lock()
 
     def add_user(self, user: str) -> None:
@@ -128,12 +129,18 @@ class ExpenseBook:
             for user, share in shares.items():
                 self._add_debt(user, paid_by, share)
 
-    def settle(self, payer: str, receiver: str, amount: int) -> None:
+    def settle(self, settlement_id: str, payer: str, receiver: str, amount: int) -> None:
+        """`settlement_id` comes from the client, so a retry cannot pay the debt twice."""
+        if not isinstance(amount, int) or isinstance(amount, bool):
+            raise InvalidSplitError("the amount must be a whole number of minor units")
         with self._lock:
             self._require_known({payer, receiver})
+            if settlement_id in self._settlements:
+                raise DuplicateError(f"settlement {settlement_id}")
             owed = self._owes.get((payer, receiver), 0)
             if not 0 < amount <= owed:
                 raise OverpaymentError(f"{payer} owes {receiver} {owed}, not {amount}")
+            self._settlements.add(settlement_id)
             self._add_debt(receiver, payer, amount)
 
     def debts(self) -> list[Payment]:
@@ -223,7 +230,7 @@ if __name__ == "__main__":
     rejects(InvalidSplitError, lambda: book.add_expense("e3", "ann", 100, NegativeSplit()))
     half: Any = 10.5
     rejects(InvalidSplitError, lambda: book.add_expense("e3", "ann", half, EqualSplit(["bob"])))
-    rejects(UnknownUserError, lambda: book.settle("ghost", "ann", 10))
+    rejects(UnknownUserError, lambda: book.settle("s0", "ghost", "ann", 10))
     assert book.debts() == before
     book.add_expense("e3", "bob", 15_000, ExactSplit({"cat": 15_000}))  # the id was not used up
 
@@ -232,8 +239,11 @@ if __name__ == "__main__":
     assert book.simplify() == [Payment("cat", "ann", 16_000), Payment("cat", "bob", 9_000)]
 
     print("=== Settling up ===")
-    rejects(OverpaymentError, lambda: book.settle("bob", "ann", 6_001))
-    book.settle("bob", "ann", 6_000)
+    rejects(OverpaymentError, lambda: book.settle("s1", "bob", "ann", 6_001))
+    book.settle("s1", "bob", "ann", 2_000)
+    rejects(DuplicateError, lambda: book.settle("s1", "bob", "ann", 2_000))  # a retry
+    assert Payment("bob", "ann", 4_000) in book.debts()
+    book.settle("s2", "bob", "ann", 4_000)
     assert Payment("bob", "ann", 6_000) not in book.debts() and len(book.debts()) == 2
 
     print("=== 200 parallel expenses: nothing is lost ===")
