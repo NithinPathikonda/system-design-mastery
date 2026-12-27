@@ -54,6 +54,36 @@ graph TD
 ```
 Redirect and create are separate services, so a bug or load spike in creation cannot stop redirects.
 
+### Key flow
+```mermaid
+sequenceDiagram
+    actor U as User
+    participant R as Redirect service
+    participant C as Cache
+    participant DB as Database
+    participant Q as Event log
+    U->>R: GET /{code}
+    R->>C: get(code)
+    alt cache hit
+        C-->>R: long_url
+    else cache miss or cache down
+        C--xR: miss / error
+        R->>DB: read(code) with concurrency limit
+        alt found
+            DB-->>R: long_url
+            R--)C: set(code, long_url, TTL)
+        else not found
+            DB-->>R: missing
+            R--)C: set(code, NOT_FOUND, short TTL)
+            R--xU: 404 Not Found
+        end
+    end
+    R--)Q: publish click event (drop if log is down)
+    R-->>U: 302 Found (Location: long_url)
+```
+
+**Say while drawing:** Redirects stay up even when the cache or click-event log is down; `302` keeps clicks visible to us instead of letting browsers hide them.
+
 ---
 
 ## 5. SDE-III Deep Dives & Bottlenecks

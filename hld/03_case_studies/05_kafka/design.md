@@ -48,6 +48,36 @@ graph LR
 ```
 Cluster metadata and leader changes are handled by a Raft-based controller quorum (KRaft). ZooKeeper was removed in Kafka 4.0.
 
+### Key flow
+```mermaid
+sequenceDiagram
+    actor P as Producer
+    participant L as Partition leader
+    participant F1 as Follower 1 (ISR)
+    participant F2 as Follower 2 (ISR)
+    P->>L: produce batch (acks=all, PID + seq)
+    Note over L: append to local log segment
+    par replicate in parallel
+        L->>F1: fetch / append up to offset N
+        L->>F2: fetch / append up to offset N
+    end
+    alt ISR replicas ack (>= min.insync.replicas)
+        F1-->>L: ack offset N
+        F2-->>L: ack offset N
+        Note over L: advance high watermark to N
+        L-->>P: ack committed (offset N)
+    else follower falls behind or times out
+        F2--xL: timeout (KRaft removes F2 from ISR)
+        alt remaining ISR >= min.insync.replicas
+            L-->>P: ack committed on surviving ISR
+        else ISR < min.insync.replicas
+            L--xP: NotEnoughReplicasError (producer retries with same PID + seq)
+        end
+    end
+```
+
+**Say while drawing:** Consumers only read up to the high watermark, so a write with `acks=all` is only visible and acknowledged after every in-sync replica has it.
+
 ---
 
 ## 5. SDE-III Deep Dives & Bottlenecks

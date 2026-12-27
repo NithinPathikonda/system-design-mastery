@@ -51,6 +51,42 @@ graph TD
     Recon --> Bank
 ```
 
+### Key flow
+```mermaid
+sequenceDiagram
+    actor M as Merchant
+    participant API as Payment API
+    participant DB as Payments + Ledger + Outbox DB
+    participant O as Orchestrator
+    participant Bank as Provider / Bank
+    M->>API: POST /payments (Idempotency-Key, token, amount)
+    API->>DB: insert payment (CREATED) + idempotency key
+    alt duplicate key with same body
+        DB-->>API: return stored payment result
+        API-->>M: existing payment response
+    else new payment
+        API->>O: process payment
+        O->>DB: mark SENDING (before network call)
+        O->>Bank: authorize/charge (provider idempotency key)
+        alt approved
+            Bank-->>O: approved
+            O->>DB: commit SUCCEEDED + double-entry ledger + outbox webhook
+            O-->>M: 200 SUCCEEDED (plus async webhook)
+        else declined
+            Bank-->>O: declined
+            O->>DB: mark FAILED + outbox webhook
+            O-->>M: declined
+        else timeout / no answer
+            Bank--xO: timeout
+            O->>DB: mark UNKNOWN (never route to a second provider)
+            O-->>M: 202 PENDING
+            Note over O,Bank: status query / callback / reconciliation settles outcome
+        end
+    end
+```
+
+**Say while drawing:** Record the payment and idempotency key before calling the bank; on a timeout the payment moves to `UNKNOWN` and is reconciled rather than retried on a second provider.
+
 ---
 
 ## 5. SDE-III Deep Dives & Bottlenecks

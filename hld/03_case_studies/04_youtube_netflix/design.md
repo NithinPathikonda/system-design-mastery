@@ -48,6 +48,30 @@ graph TD
     V --> CDN[CDN edge] --> Shield[Origin shield] --> Out
 ```
 
+### Key flow
+```mermaid
+sequenceDiagram
+    actor U as Uploader
+    participant Raw as Raw object storage
+    participant Q as Task queue
+    participant W as Transcode workers
+    participant Meta as Metadata DB / Segments
+    U->>Raw: resumable upload via signed URL
+    Raw--)Q: upload complete -> split into chunk tasks
+    Q->>W: lease chunk task (video_id, chunk_id, profile)
+    alt worker completes chunk
+        W->>Meta: write encoded segment + mark chunk ready
+        Note over Meta: when all chunks ready, publish HLS/DASH manifest
+    else worker dies mid-chunk
+        W--xQ: lease expires
+        Q->>W: redeliver chunk to another worker (idempotent overwrite)
+    else corrupt or hostile file
+        W--xMeta: sandbox error after max retries -> mark FAILED
+    end
+```
+
+**Say while drawing:** Uploading goes straight to object storage via signed URLs, and splitting into leased chunks lets workers transcode in parallel and recover cleanly from mid-chunk crashes.
+
 ---
 
 ## 5. SDE-III Deep Dives & Bottlenecks

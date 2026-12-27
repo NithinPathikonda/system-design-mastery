@@ -54,6 +54,33 @@ graph TD
     ReadAPI --> TopCache[(In-Process Top-100 Cache: 2s TTL)]
 ```
 
+### Key flow
+```mermaid
+sequenceDiagram
+    participant Game as Game Server
+    participant Score as Score Service
+    participant DB as Scores + Outbox DB
+    participant Upd as Leaderboard Updater
+    participant Redis as Redis Primary ZSET
+
+    Game->>Score: POST /v1/scores (season_id, match_id, user_id, delta)
+    Score->>DB: Tx: INSERT score_events ON CONFLICT DO NOTHING
+    alt New match event (1 row inserted)
+        Note over DB: Increment player_scores.total_score + append outbox in same tx
+        DB-->>Score: Committed (new_total_score)
+        Score-->>Game: 200 OK
+        DB-->>Upd: Outbox relay -> Kafka score.updated
+        Note over Upd: Pack 53-bit exact composite = (total_score << 26) | (MAX_SECS - elapsed)
+        Upd->>Redis: ZADD lb:{season} GT composite user_id
+        Redis-->>Upd: Updated (out-of-order / replay safely ignored)
+    else Duplicate retry (0 rows inserted)
+        DB-->>Score: Conflict ignored (no double-add)
+        Score-->>Game: 200 OK (idempotent)
+    end
+```
+
+**Say while drawing:** "PostgreSQL is the durable source of truth: the unique `(season_id, match_id, user_id)` constraint deduplicates game server retries, and the outbox guarantees every committed score reaches Redis. The updater writes an absolute packed score with `ZADD ... GT` instead of `ZINCRBY` so Kafka replays or out-of-order messages can never double-add or regress a player's points."
+
 ---
 
 ## 5. SDE-III Deep Dives & Bottlenecks

@@ -51,6 +51,35 @@ graph TD
     end
 ```
 
+### Key flow
+```mermaid
+sequenceDiagram
+    actor C as Client SDK
+    participant Coord as Coordinator Node
+    participant R1 as Replica 1 (Rack A)
+    participant R2 as Replica 2 (Rack B)
+    participant R3 as Replica 3 (Rack C)
+    C->>Coord: PUT(key, value, context_clock, W=2)
+    Note over Coord: hash key -> preference list [R1, R2, R3] across racks
+    par replicate to N=3 nodes
+        Coord->>R1: write WAL + Memtable (vclock)
+        Coord->>R2: write WAL + Memtable (vclock)
+        Coord->>R3: write WAL + Memtable (vclock)
+    end
+    alt at least W=2 replicas ack
+        R1-->>Coord: ack
+        R2-->>Coord: ack
+        R3--xCoord: timeout (store hinted handoff / repair via Merkle tree)
+        Coord-->>C: 200 OK (new vclock)
+    else fewer than W=2 ack before timeout
+        R2--xCoord: timeout
+        R3--xCoord: timeout
+        Coord--xC: 503 WriteTimeout (write may exist on R1; read repair resolves)
+    end
+```
+
+**Say while drawing:** With `N=3, W=2, R=2`, a single replica or rack failure still meets quorum, while a write timeout leaves an uncertain partial write that read repair and Merkle anti-entropy converge.
+
 ---
 
 ## 5. SDE-III Deep Dives & Bottlenecks

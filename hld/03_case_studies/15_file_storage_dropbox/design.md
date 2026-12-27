@@ -58,6 +58,34 @@ graph TD
     MetaDB --> GC[Async Chunk GC] --> Obj
 ```
 
+### Key flow
+```mermaid
+sequenceDiagram
+    actor C as Client (Chunker)
+    participant API as Metadata & Sync API
+    participant Obj as Object Storage
+    participant DB as Metadata + Sync Journal DB
+    participant Notif as Notification Servers
+    C->>API: POST /files:plan (chunk_hashes, parent_rev)
+    API->>DB: check Chunk Index for missing hashes
+    API-->>C: missing_hashes + presigned PUT URLs
+    C->>Obj: upload only missing 4 MB chunks directly
+    Obj-->>C: 200 OK (ETags)
+    C->>API: POST /files:commit (parent_rev, chunk_list, Idempotency-Key)
+    API->>DB: conditional UPDATE WHERE current_rev = parent_rev + append journal
+    alt parent_rev matches (or duplicate Idempotency-Key)
+        DB-->>API: committed new_rev
+        API-->>C: 200 OK (new_rev)
+        DB--)Notif: wake signal to other devices
+        Note over Notif: devices pull /v1/sync/delta?cursor=last_seq
+    else concurrent edit changed current_rev
+        DB--xAPI: 0 rows updated
+        API--xC: 409 Conflict (client uploads conflicted copy)
+    end
+```
+
+**Say while drawing:** File bytes never pass through the metadata API; conditional updates on `parent_rev` turn concurrent offline edits into explicit conflicted copies, and `Idempotency-Key` prevents false `409`s on commit retries.
+
 ---
 
 ## 5. SDE-III Deep Dives & Bottlenecks

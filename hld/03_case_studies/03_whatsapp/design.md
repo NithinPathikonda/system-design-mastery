@@ -51,6 +51,37 @@ graph TD
     A -.->|media| Obj[(Object storage)]
 ```
 
+### Key flow
+```mermaid
+sequenceDiagram
+    actor A as Sender
+    participant C as Chat service
+    participant DB as Message store
+    participant G2 as Gateway 2 / Push
+    actor B as Recipient
+    A->>C: send(conv_id, client_msg_id, body)
+    Note over C: partition owner assigns monotonic seq
+    C->>DB: persist(conv_id, seq, client_msg_id)
+    alt store write fails or times out
+        DB--xC: error / timeout
+        C--xA: no sent ack (client retries same client_msg_id)
+    else stored
+        DB-->>C: ok
+        C-->>A: ack: sent (seq)
+        alt recipient online (Session registry hit)
+            C->>G2: forward(conv_id, seq, body)
+            G2->>B: push over WebSocket
+            B-->>C: ack: delivered
+            C-->>A: status: delivered
+        else recipient offline
+            C--)G2: enqueue push notification
+            Note over B: fetches missed msgs from last seq on reconnect
+        end
+    end
+```
+
+**Say while drawing:** Never acknowledge `sent` before the message is durable in the store; retries deduplicate on `client_msg_id`, and offline users catch up by `seq`.
+
 ---
 
 ## 5. SDE-III Deep Dives & Bottlenecks

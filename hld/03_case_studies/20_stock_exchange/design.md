@@ -58,6 +58,38 @@ graph TD
     MD -->|UDP Multicast + TCP Replay| Brokers
 ```
 
+### Key flow
+```mermaid
+sequenceDiagram
+    participant Broker as Broker Client
+    participant GW as Order Gateway
+    participant Seq as Replicated Sequencer
+    participant ME as Primary Matching Engine
+    participant Standby as Hot Standby Engine
+
+    Broker->>GW: NewOrder(broker_id, client_order_id, price_ticks, qty)
+    Note over GW: Check rate limit, credit/position limit, fat-finger price collar
+    alt Fails pre-trade risk check
+        GW-->>Broker: Reject (never enters Sequencer)
+    else Passes risk check
+        GW->>Seq: Append binary NewOrder
+        Seq->>Seq: Assign monotonic seq_id + timestamp & replicate to quorum (<200 us)
+        par Deterministic state-machine replay
+            Seq-->>ME: SequencedEvent(seq_id)
+        and
+            Seq-->>Standby: SequencedEvent(seq_id)
+        end
+        Note over ME: Dedup (broker_id, client_order_id), match FIFO price-time in memory
+        ME-->>GW: ExecReport(exec_id, fill_qty) -> Broker (plus async UDP market data)
+        alt Primary ME crashes mid-session
+            Note over Standby: Takes leadership under fenced epoch at exact seq_id
+            Standby-->>GW: Resend unacked ExecReports (brokers dedup by exec_id)
+        end
+    end
+```
+
+**Say while drawing:** "Pre-trade risk and fat-finger checks stop bad orders at the gateway before they ever touch the sequencer. Once sequenced and quorum-replicated, both primary and standby run the exact same deterministic single-threaded matching loop—no locks, no wall clock, no DB on the hot path—so failover takes milliseconds without losing a fill."
+
 ---
 
 ## 5. SDE-III Deep Dives & Bottlenecks

@@ -54,6 +54,30 @@ graph TD
     Advertiser[Advertiser Dashboard] --> QueryAPI[Query API] --> OLAP
 ```
 
+### Key flow
+```mermaid
+sequenceDiagram
+    participant Ingest as Click Collector
+    participant Kafka as Kafka raw_clicks
+    participant Flink as Flink Stream
+    participant OLAP as ClickHouse / Pinot
+    participant Batch as Spark Reconciliation
+
+    Ingest->>Kafka: Publish signed click_id (keyed by ad_id or salted hash(click_id)%K)
+    Kafka-->>Batch: Archive raw click to immutable Parquet
+    Kafka-->>Flink: Stream click event
+    Note over Flink: Dedup click_id in RocksDB (15m TTL); bucket by event_ts (1m window)
+    alt Within watermark (2m) + allowed lateness (10m)
+        Flink->>OLAP: Idempotent overwrite total for (ad_id, bucket_start, country, device)
+    else Arrives past allowed lateness
+        Flink->>Batch: Emit to Late Events side output
+        Note over Batch: Hourly/daily pass deduplicates 24h Parquet + late events & strips bot clicks
+        Batch->>OLAP: Atomic overwrite of finalized partitions + write Billing Ledger DB
+    end
+```
+
+**Say while drawing:** "I key hot ads with a `click_id` salt so deduplication still lands on the same shard while spreading partition skew, and Flink overwrites full bucket totals rather than sending `+= delta` so checkpoint replays never double-count. Anything past allowed lateness goes to a side output and gets reconciled into billing by the batch pass over immutable Parquet."
+
 ---
 
 ## 5. SDE-III Deep Dives & Bottlenecks

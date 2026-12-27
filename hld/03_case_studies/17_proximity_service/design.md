@@ -57,6 +57,34 @@ graph TD
     CacheInv --> BizCache
 ```
 
+### Key flow
+```mermaid
+sequenceDiagram
+    participant U as User App
+    participant LBS as Location Search Service
+    participant GeoCache as Redis Cell Cache
+    participant BizCache as Redis Biz Cache
+    participant ReadRep as PostGIS Read Replica
+
+    U->>LBS: GET /v1/search/nearby(lat, lon, radius)
+    Note over LBS: Pick Geohash precision for radius & latitude; compute center + 8 neighbor cells
+    LBS->>GeoCache: MGET geo:{cell_1..cell_9}
+    alt Cache hit
+        GeoCache-->>LBS: Candidate (business_id, lat, lon, category) lists
+        Note over LBS: Exact Haversine filter (<= radius), sort by distance (zoom out 1 prefix if < limit)
+        LBS->>BizCache: MGET biz:{top_ids}
+        BizCache-->>LBS: Business summaries
+        LBS-->>U: 200 OK (sorted nearby businesses)
+    else Redis miss or cluster failure
+        GeoCache--xLBS: Miss / timeout
+        LBS->>ReadRep: SELECT ... WHERE ST_DWithin(geom, point, radius)
+        ReadRep-->>LBS: Exact nearby businesses
+        LBS-->>U: 200 OK (fallback, ~40-60 ms P99)
+    end
+```
+
+**Say while drawing:** "Because two businesses ten meters apart can sit on opposite sides of a Geohash border, I always fetch the user's cell plus all eight neighbors, then apply an exact Haversine filter in memory. If Redis is cold or down, the stateless search tier falls back directly to regional PostGIS read replicas."
+
 ---
 
 ## 5. SDE-III Deep Dives & Bottlenecks

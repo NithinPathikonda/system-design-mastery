@@ -46,6 +46,30 @@ graph TD
     GW --> Auth[(Permissions)]
 ```
 
+### Key flow
+```mermaid
+sequenceDiagram
+    actor A as Editor A
+    participant S as Document server (owner)
+    participant Log as Operation log
+    actor B as Editor B
+    A->>S: submit op (base_rev=10, client_op_id)
+    Note over S: check write permission; dedup client_op_id
+    Note over S: transform op against ops 11..current_rev (OT)
+    S->>Log: append transformed op at rev 12
+    alt log write fails or owner crashes
+        Log--xS: error / crash
+        S--xA: no ack (reconnect, new owner replays log, A resends same client_op_id)
+    else appended
+        Log-->>S: persisted rev 12
+        S-->>A: ack rev 12
+        S->>B: broadcast op rev 12 over WebSocket
+        Note over B: transform local pending ops against rev 12 and apply
+    end
+```
+
+**Say while drawing:** One document owner assigns a single total order to every edit; clients keep an optimistic local view and reconcile with the server's ordered revision log on ack or reconnect.
+
 ---
 
 ## 5. SDE-III Deep Dives & Bottlenecks

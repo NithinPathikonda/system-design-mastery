@@ -66,6 +66,39 @@ graph TD
     WSMS -->|exhausted| DLQ[Dead Letter Queue]
 ```
 
+### Key flow
+```mermaid
+sequenceDiagram
+    actor Prod as Upstream Service
+    participant API as Notification API
+    participant DB as Notifications + Outbox DB
+    participant W as Priority Worker (SMS/Push/Email)
+    participant Ven as Primary / Fallback Vendor
+    Prod->>API: POST /notifications (idempotency_key, priority)
+    API->>DB: insert row (PENDING) + outbox event (unique key)
+    alt duplicate key
+        DB-->>API: existing notification_id
+        API-->>Prod: 200 existing status
+    else accepted
+        API-->>Prod: 202 Accepted
+        Note over DB,W: Outbox Relay publishes to priority Kafka topic
+        W->>DB: mark SENDING (check prefs & rate limit)
+        W->>Ven: send(provider_idempotency_key)
+        alt delivered / accepted
+            Ven-->>W: 200 ok
+            W->>DB: mark SENT (webhook updates DELIVERED)
+        else permanent 4xx (bad address/template)
+            Ven--xW: 4xx
+            W->>DB: mark FAILED -> route to DLQ
+        else 5xx / timeout or worker crash
+            Ven--xW: timeout / 5xx
+            Note over W,DB: stays SENDING/UNKNOWN; sweeper queries vendor or retries via fallback only if unsent
+        end
+    end
+```
+
+**Say while drawing:** Separate Kafka lanes isolate critical OTPs from marketing bursts, and marking `SENDING` before calling the vendor prevents redelivered messages from blindly sending twice.
+
 ---
 
 ## 5. SDE-III Deep Dives & Bottlenecks

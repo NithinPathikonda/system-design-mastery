@@ -49,6 +49,36 @@ graph TD
     M -->|offer| GW
 ```
 
+### Key flow
+```mermaid
+sequenceDiagram
+    actor R as Rider app
+    participant M as Matching service
+    participant Geo as Geo index / ETA
+    participant S as Driver state
+    actor D as Driver app
+    R->>M: request ride (idempotency_key)
+    M->>Geo: nearby available drivers + ETA
+    alt ETA service slow
+        Geo-->>M: fallback to straight-line ranking
+    else ETA ready
+        Geo-->>M: ranked drivers
+    end
+    M->>S: conditional claim (AVAILABLE -> OFFERED, lease)
+    M->>D: send offer over WebSocket
+    alt driver accepts
+        D-->>M: accept
+        M->>S: OFFERED -> BUSY, save matched trip
+        M-->>R: matched driver + ETA
+    else driver declines or offer times out
+        D--xM: decline / timeout
+        M->>S: OFFERED -> AVAILABLE
+        Note over M: try next ranked driver
+    end
+```
+
+**Say while drawing:** Conditional state updates ensure a driver can only hold one offer at a time, and an offer timeout cleanly returns the driver to available so matching moves to the next candidate.
+
 ---
 
 ## 5. SDE-III Deep Dives & Bottlenecks

@@ -47,6 +47,38 @@ graph TD
     Sweep --> R
 ```
 
+### Key flow
+```mermaid
+sequenceDiagram
+    actor U as User
+    participant WR as Waiting room
+    participant API as Claim service
+    participant R as Redis (stock + buyers)
+    participant Q as Reservation queue / Worker
+    U->>WR: join sale queue
+    WR-->>U: signed admission token
+    U->>API: claim(sale_id, user_id, token)
+    API->>R: atomic Lua (check buyer set + stock > 0, decr stock, add buyer)
+    alt sold out or duplicate buyer
+        R-->>API: rejected
+        API--xU: 409 Sold out / already claimed
+    else stock reserved
+        R-->>API: reservation_id
+        API->>Q: publish reservation event
+        alt queue publish fails after retries
+            Q--xAPI: publish error
+            API->>R: compensate (incr stock, remove buyer)
+            API--xU: 503 try again
+        else enqueued
+            Q-->>API: ack
+            API-->>U: 202 processing (poll order status)
+            Note over Q: worker creates DB order + takes payment; expiry job returns unpaid stock
+        end
+    end
+```
+
+**Say while drawing:** The waiting room absorbs the 500k/s spike, Redis enforces one-per-user and stock count in a single atomic script, and unpaid holds are returned by the expiry sweep.
+
 ---
 
 ## 5. SDE-III Deep Dives & Bottlenecks

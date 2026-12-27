@@ -47,6 +47,33 @@ graph TD
     Al --> Route[Alert routing] --> Pager[Chat and paging]
 ```
 
+### Key flow
+```mermaid
+sequenceDiagram
+    participant Ag as Agent
+    participant GW as Ingest gateway
+    participant Q as Durable log
+    participant Ing as Ingester (RAM + WAL)
+    participant Obj as Object storage
+    Ag->>GW: push compressed metric batch
+    alt rate limit or cardinality cap exceeded
+        GW--xAg: 429 Too Many Requests (agent backs off + buffers locally)
+    else accepted
+        GW->>Q: append batch
+        Q-->>GW: ack
+        GW-->>Ag: 202 Accepted
+        Q->>Ing: consume series points
+        Note over Ing: write to WAL + in-memory Gorilla chunks
+        alt ingester crashes before flush
+            Note over Ing: replay WAL + durable log on restart
+        else block window complete
+            Ing->>Obj: flush immutable compressed block
+        end
+    end
+```
+
+**Say while drawing:** Separating ingestion via a durable log buffers traffic spikes without dropping metrics, while recent points stay queryable in ingester memory even if object storage slows down.
+
 ---
 
 ## 5. SDE-III Deep Dives & Bottlenecks
