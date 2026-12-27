@@ -2,9 +2,9 @@
 
 ## The idea
 - **Hard part**: receiving 6B emails per day without losing one that was accepted, and opening an inbox in under 300 ms.
-- **Picture it**: a dry cleaner. The small ticket is in a drawer, and the coat hangs in the back. You get your receipt only after the coat is on its hanger. And it leaves the shop 10 seconds late, in case you change your mind.
-- **Key idea**: *split* each email. The small part (sender, subject, labels) goes to a database, divided by `user_id`. The text and the attachments go to object storage. Answer `250` only after the content and an entry in a durable queue are saved. Each outside domain has its own queue.
-- **Why the simple way fails**: put everything in one database. It would grow by 903 TB per day instead of 3 TB, about 300 times more. If you answer `250` too early, a crash loses the mail. And with one queue for 11,600 sent emails per second, one slow domain holds up all the others.
+- **Picture it**: a dry cleaner. The small ticket is in a drawer, and the coat hangs in the back. You get your receipt only after the coat is on its hanger. It leaves the shop 10 seconds late, in case you change your mind.
+- **Key idea**: *split* each email. The small part (sender, subject, labels) goes to a database, divided by `user_id`. The text and the attachments go to object storage. Answer `250` only after the content and a durable queue entry are saved. Each outside domain has its own queue.
+- **Why the simple way fails**: put everything in one database. It would grow by 903 TB per day, not 3 TB. If you answer `250` too early, a crash loses the mail. And with one queue for 11,600 sent emails per second, one slow domain holds up all the others.
 - **Remember**: "Small data in the database, big data in object storage, and never say `250` before the mail is safe."
 
 ---
