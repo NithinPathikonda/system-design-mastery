@@ -3,6 +3,8 @@
 ## In one minute
 Try in this order: **better prompt → give it the information (RAG) → fine-tune**. Fine-tuning changes how the model behaves (style, format, domain patterns, refusal boundaries); RAG changes what facts it can read. Once you do fine-tune, SDE-III interviews focus on choosing the right lever: **LoRA / QLoRA** for cheap adaptation, **distillation** for small fast serving models, and **DPO / RLHF** when "which answer is better" matters more than imitating one reference text.
 
+**Picture it**: Think of onboarding a well-read generalist at a law firm: giving them instructions for one task is **prompting**, giving them the filing cabinet to look up current facts is **RAG**, and drilling them on house style is **fine-tuning**. Adding a thin pocket guide instead of retraining from scratch is **LoRA**, having a fast junior imitate a senior partner's verified drafts is **distillation**, and comparing "better" versus "worse" sample drafts is **preference tuning (DPO/RLHF)**. The picture stops at memory: a human does not forget general skills when learning legal formatting, whereas fine-tuning on narrow data can erode broad capabilities (catastrophic forgetting), and facts baked into weights go stale and cannot be deleted as easily as removing a file from RAG.
+
 ## How it works
 | Method | Training input | What it changes | Best fit |
 |---|---|---|---|

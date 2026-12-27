@@ -3,6 +3,8 @@
 ## In one minute
 A large language model predicts the next **token** (a word piece), one at a time. Four things follow, and they drive most design choices: cost grows with tokens, output arrives gradually, the model only knows what is in its training data and your prompt, and the same question can get different answers. At SDE-III scale, serving speed and cost come down to three levers: how many weights run per token (**Mixture-of-Experts**), how many tokens one forward pass verifies (**speculative decoding**), and how much prefix work you avoid repeating (**prompt caching**).
 
+**Picture it**: Think of a speed typist continuing a document one word fragment at a time while able to see only the pages currently spread on their desk: each fragment is a token, the desk space is the context window, the typist's past reading is the training weights, and keeping a shared briefing memo already digested on the desk is prompt caching. Because the typist writes strictly one piece at a time, longer answers take longer and cost more, and anything not on the desk or in memory is simply unknown. The picture stops at judgment: a human typist notices when they are guessing, whereas a standard LLM generates plausible next tokens from statistical patterns—so it can state wrong facts confidently and never checks a live source unless your system gives it one.
+
 ## How it works
 1. Text is split into tokens. In English, a token is *roughly 4 characters*; other languages and code differ.
 2. **Attention** lets each token look at earlier tokens. This makes long prompts expensive.

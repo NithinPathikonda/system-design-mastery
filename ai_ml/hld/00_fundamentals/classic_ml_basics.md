@@ -3,6 +3,8 @@
 ## In one minute
 Most ML in products still predicts a number or a category from **rows of data**, not text. Interviewers check that you can turn a business problem into a prediction, split data honestly, pick a sensible model, spot overfitting, and choose a threshold that fits the business. Always start with a simple baseline.
 
+**Picture it**: Think of a produce-market buyer predicting how many crates of strawberries a shop will sell tomorrow from a ledger of past days: each day is a row, temperature and day of the week are features, crates sold is the label, and guessing last week's daily average is the simple baseline. Writing rules so specific they memorize each past date's quirks looks perfect on the old ledger and fails next week (overfitting), which is why you hold out newer days as a test set. The picture stops at common sense: a human buyer notices a sudden road closure or weighs spoiled crates against running out, whereas a tabular model cannot spot future data leaking into a column, shifting customer habits, or asymmetric mistake costs unless you design the split and threshold for them.
+
 ## How it works
 1. **Define the prediction.** "Reduce fraud" becomes "at payment time, how likely is this payment to be reported as fraud within 60 days?" State the moment of prediction, the label and the time window.
 2. **Set a baseline**: a rule, the average, or the most common answer. A model must beat it.

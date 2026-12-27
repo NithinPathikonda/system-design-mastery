@@ -3,6 +3,8 @@
 ## In one minute
 An **embedding** turns text, an image, or an item into a vector of numbers so semantically similar items lie close together. Production retrieval combines **fast approximate nearest-neighbour (ANN) search** with **keyword search (BM25)**, **metadata/permission filtering**, and a slower **cross-encoder reranker** on the top candidates—trading memory, recall, and latency carefully at scale.
 
+**Picture it**: Think of a huge library that shelves books on a floor map by meaning—so "winter parka" and "ski jacket" sit side by side—while keeping a separate word index for exact titles and product codes. A book's map coordinates are its embedding, following signposted shortcuts to the right neighborhood instead of scanning every aisle is ANN search, the word index is BM25, and pulling a shortlist of twenty books to inspect closely is reranking. The picture stops at geometry and access rules: real embeddings use hundreds of dimensions rather than a 2D floor, shortcuts can occasionally miss a true nearest book, and permission checks must filter shelves during the search rather than after the shortlist is already picked.
+
 ## How it works
 - **Similarity**: cosine similarity compares direction; dot product also includes length. If vectors are L2-normalized to length 1, cosine, dot product, and Euclidean distance produce the exact same ranking. Always use the metric the embedding model was trained with.
 - **Bi-encoder vs. Cross-encoder**:

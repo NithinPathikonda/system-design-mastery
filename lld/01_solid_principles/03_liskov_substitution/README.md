@@ -3,6 +3,8 @@
 ## 1. In one minute
 Formulated by Barbara Liskov and Jeannette Wing (*A Behavioral Notion of Subtyping*, ACM TOPLAS 1994), LSP states: **if `S` is a subtype of `T`, then objects of type `T` can be replaced with objects of type `S` without breaking any expected behavior of the program**. Matching method names and type signatures is not enough—a subtype must also honor the base type's behavioral contract (preconditions, postconditions, invariants, and documented exceptions).
 
+**Picture it**: Think of a flashlight built for any standard AA battery: the AA standard is the base type, each brand's AA battery is a subtype, and the flashlight is the caller. A battery that fits the slot physically yet gives no power or too much voltage matches the outside shape while breaking the promise, just like a subclass that matches method signatures yet breaks preconditions, postconditions, or invariants. The picture stops at physical swap-in: in software, a subtype can also violate its contract through unexpected exceptions or shared mutable state that the caller relies on.
+
 ---
 
 ## 2. How it works

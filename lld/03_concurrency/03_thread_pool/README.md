@@ -3,6 +3,8 @@
 ## 1. In one minute
 Creating a new OS thread for every incoming task wastes memory (each thread reserves a stack, often megabytes on Linux) and CPU time—and under traffic spikes it crashes the process with thread exhaustion. A **Thread Pool** pre-creates a fixed set of `N` reusable worker threads that pull tasks from a shared queue, return results and exceptions via `Future` objects, shed load when the queue fills, and drain cleanly on shutdown.
 
+**Picture it**: Think of a bank branch with a fixed row of open teller windows behind one waiting line instead of hiring and training a new teller for every customer who walks in: the tellers are reusable worker threads, customers are tasks, the velvet-rope line is the bounded queue, and a pickup receipt for a finished request is a `Future`. If the lobby fills up, the branch turns new arrivals away rather than collapsing under the crowd. The picture stops when tasks depend on each other: unlike independent bank customers, if every worker thread pauses to wait for a child task stuck behind it in the same queue, the whole pool deadlocks permanently.
+
 ---
 
 ## 2. How it works
