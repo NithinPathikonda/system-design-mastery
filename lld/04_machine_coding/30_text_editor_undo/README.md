@@ -5,7 +5,7 @@
 
 ## The idea
 - **Hard part**: editing a long text quickly, with undo, redo and `replace_all()`, without copying the whole text at every key press.
-- **Picture it**: two piles of cards on a desk, "done" and "undone". The cards point to a printed page that nobody changes and to a notepad with everything you added. Undo reverses the top card and moves it to the other pile. A new edit clears the "undone" pile.
+- **Picture it**: a printed page that nobody changes, a notepad with everything you added, and a list that says which parts to read in which order. Beside them are two piles of cards, "done" and "undone". Undo reverses the top card and moves it to the other pile. A new edit clears the "undone" pile.
 - **Key idea**: a *piece table* keeps the original text, a buffer that only grows, and a list of pieces. Every edit is a *command* that can be undone. Letters typed one after the other become one command, and a group of edits can be undone together.
 - **Why the simple way fails**: keep one long string. Each key press in a 10 MB text copies 10,000,000 bytes. If you also keep 50 full copies for undo, they need 500 MB.
 - **Remember**: "A piece table for the text, commands for undo, and tell listeners only after the lock is free."

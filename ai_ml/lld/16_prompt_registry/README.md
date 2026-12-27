@@ -7,7 +7,7 @@
 - **Hard part**: filling in prompt templates safely, and making sure that a slow release does not undo an emergency rollback.
 - **Picture it**: a machine for medicine labels with numbered recipe cards. A printed card is never changed. A clip shows which card is in use. After testing a new card, you move the clip only if nobody else has moved it in the meantime.
 - **Key idea**: versions *never change* and carry a hash of their text. Placeholders are filled in *one pass* with a regex, never with `str.format`. A name such as "production" only points to a version. A counter, `alias_changes`, shows if somebody moved it while `EvalGate` was running (*compare and set*).
-- **Why the simple way fails**: change `"production"` directly, and the history is gone. With `str.format`, `{user.__class__}` can read internal data. And if a test of v2 takes 10 minutes and somebody goes back to v1 meanwhile, v2 becomes active anyway.
+- **Why the simple way fails**: change `"production"` directly, and the history is gone. With `str.format`, `{user.__class__}` can read internal data. And say v2 is live and a test of v3 takes 10 minutes. If somebody goes back to v1 meanwhile, v3 becomes active anyway.
 - **Remember**: "Never change a version, fill in the template once, and check the counter before you move the name."
 
 ---

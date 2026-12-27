@@ -23,8 +23,8 @@ Numbers in *italics* are new assumptions. The others come from the topic page.
 <details><summary>Answer</summary>
 
 - **Breaks first**: the heap of free spots. It gives the nearest single spot, and three nearest spots are often not neighbours.
-- **Change**: keep the free spots of each floor in order, so you can look for three in a row. Take all three in one step under the same lock, or take none. When spots are given out like this, also remove them from the heap.
-- **Stays**: the ticket, the fee strategy, and one lock for "find and take".
+- **Change**: replace the heap for large spots with a sorted list per floor, so you can look for three in a row. (A heap can only remove its first item quickly.) Take all three in one step under the same lock, or take none. The ticket now holds a list of spots, so that leaving frees all three.
+- **Stays**: the fee strategy, and one lock for "find and take".
 
 Topic: [Parking lot](../lld/04_machine_coding/01_parking_lot/README.md)
 </details>
@@ -95,13 +95,13 @@ Topic: [Splitwise](../lld/04_machine_coding/02_splitwise/README.md)
 Topic: [Task scheduler](../lld/04_machine_coding/09_task_scheduler/README.md)
 </details>
 
-**8. Logging framework.** One destination is now a log server on the network. It needs *500 ms* per record.
+**8. Logging framework.** One destination is now a log server on the network. Each call to it takes *500 ms*.
 
 <details><summary>Answer</summary>
 
-- **Breaks first**: the single writer. It can do only 2 records per second, so the local file is late too, the shared queue fills up, and good records are dropped.
-- **Change**: give each destination its own bounded queue and worker, and send records to the server in batches. Count dropped records for each destination. When the server is down, stop calling it for a while (*circuit breaker*).
-- **Stays**: the log call only puts a record on a queue and never waits.
+- **Breaks first**: the single writer. It waits 500 ms for each call, and the local file waits with it. With 100 records per call, it can do at most 200 records per second. Above that, the shared queue fills up and good records are dropped.
+- **Change**: give each destination its own bounded queue and worker. Count dropped records for each destination. When the server is down, stop calling it for a while (*circuit breaker*).
+- **Stays**: the log call only puts a record on a queue and never waits. The network destination already sends records in batches; at most, change the batch size.
 
 Topic: [Logging framework](../lld/04_machine_coding/10_logging_framework/README.md)
 </details>
@@ -191,9 +191,9 @@ Topic: [Inventory](../lld/04_machine_coding/28_inventory_management/README.md)
 
 <details><summary>Answer</summary>
 
-- **Breaks first**: the copies. The database is changed at once, but Redis and the small caches inside each server still know the link. A browser that got a `301` may never ask us again.
-- **Change**: use `302`. Send a "delete this code" event to all regions, but do not trust it alone, because an event can get lost. A limit of a few seconds on the caches inside the servers and on the check against a short block list gives the real guarantee. If the block list cannot be refreshed, decide whether to stop redirects or accept the risk.
-- **Stays**: code creation, the database, and the long cache time for normal links.
+- **Breaks first**: the copies. The database is changed at once, but Redis and the small caches inside each server still know the link.
+- **Change**: send a "delete this code" event to all regions, but do not trust it alone, because an event can get lost. So every server also keeps a short list of blocked codes, loads it again every *2 seconds*, and checks it before each redirect. If the block list cannot be refreshed, decide whether to stop redirects or accept the risk.
+- **Stays**: code creation, the database, and the long cache time for normal links. Also `302`: with `301`, a browser may remember the link and never ask us again.
 
 Topic: [TinyURL](../hld/03_case_studies/01_tinyurl/README.md)
 </details>
@@ -213,7 +213,7 @@ Topic: [Uber](../hld/03_case_studies/02_uber/README.md)
 
 <details><summary>Answer</summary>
 
-- **Breaks first**: pushing to every member. 10 messages per second in one such group are up to 1 million pushes per second. The whole service has about 700,000 messages per second at its peak.
+- **Breaks first**: pushing to every member. *10 messages per second* in one such group are up to 1 million pushes per second. The whole service has about 700,000 messages per second at its peak.
 - **Change**: treat it like a channel. Send only a light "something is new" signal, at most once every few seconds, and let the phones of people who open the group fetch the messages. Show a number of readers instead of a receipt per member.
 - **Stays**: the message is still stored once, with a `seq` per conversation and a "read up to" number for each member.
 
@@ -236,7 +236,7 @@ Topic: [YouTube](../hld/03_case_studies/04_youtube_netflix/README.md)
 <details><summary>Answer</summary>
 
 - **Breaks first**: the one partition of that customer. 40% of 1 GB/s is 400 MB/s, and one partition takes about 10 MB/s. More partitions do not help, because one key still goes to one partition.
-- **Change**: split only this key into parts, for example `customer#0` to `customer#49`. 40 parts is the minimum, so take some more. Choose the part from the order id, so events of one order stay together. Tell consumers that this customer's records now come from many partitions.
+- **Change**: split only this key into parts, for example `customer#0` to `customer#99`. Each part is then 4 MB/s, and the other customers add about 2 MB/s per partition, so there is room below 10. Put the 100 parts on 100 different partitions yourself, because normal hashing would put some of them on the same one. Choose the part from the order id, so events of one order stay together. Tell consumers that this customer's records now come from many partitions.
 - **Stays**: copies, acknowledgements and consumer groups. Order per customer is lost, and only order per part remains. Ask if that is enough.
 
 Topic: [Kafka](../hld/03_case_studies/05_kafka/README.md)
@@ -290,7 +290,7 @@ Topic: [Typeahead](../hld/03_case_studies/12_typeahead/README.md)
 
 <details><summary>Answer</summary>
 
-- **Breaks first**: the provider's limit. At *5,000 per second*, 20 million take 4,000 seconds, more than an hour. "Exactly 9:00" is not possible for all of them.
+- **Breaks first**: the provider's limit. If all 20 million live in one time zone, such as India, *5,000 per second* need 4,000 seconds, more than an hour. "Exactly 9:00" is not possible for all of them. With several time zones, the largest one decides.
 - **Change**: agree on a window, for example 9:00 to 11:00. Prepare the list before, grouped by time zone, and send at a steady speed. Give each message a time after which it is no longer sent, so nobody gets it at midnight after a problem. Check opt-outs just before sending, not when the list was made.
 - **Stays**: the separate lane for login codes, unique keys, and `UNKNOWN` after a timeout.
 
@@ -313,7 +313,7 @@ Topic: [Dropbox](../hld/03_case_studies/15_file_storage_dropbox/README.md)
 <details><summary>Answer</summary>
 
 - **Breaks first**: the time index. C has no start time; it waits for events, and A and B can finish in the same moment on two workers.
-- **Change**: store the dependencies and, for each run, how many are still open. In the same transaction that marks A as successful, lower the number once. The one who reaches zero creates the run of C, protected by a unique key. Refuse a circle when the jobs are saved. Decide what happens to C if A fails for good.
+- **Change**: store the dependencies and, for each run, how many are still open. Keep all jobs of one workflow on the same shard, by choosing the shard from the workflow id. Then the transaction that marks A as successful can also lower the number, exactly once. The transaction that brings it to zero creates the run of C, protected by a unique key. When jobs are saved, refuse a cycle, such as A waits for B and B waits for A. Decide what happens to C if A fails for good.
 - **Stays**: leases, fencing tokens and retries for each single run. Jobs with a time still use the time index.
 
 Topic: [Job scheduler](../hld/03_case_studies/16_job_scheduler/README.md)
@@ -324,7 +324,7 @@ Topic: [Job scheduler](../hld/03_case_studies/16_job_scheduler/README.md)
 <details><summary>Answer</summary>
 
 - **Breaks first**: points that only grow. Old points must disappear, so a score can fall even when nobody plays. `ZADD` with `GT` refuses exactly this change.
-- **Change**: first ask if calendar weeks are good enough: then it is simply one new sorted set per week. For a moving window, store points per player and day. Each night, take away the points of the oldest day: up to 10 million players, about 2,800 updates per second for an hour. Write to a new set and switch at the end, so nobody sees a mix.
+- **Change**: first ask if calendar weeks are good enough: then it is simply one new sorted set per week. For a moving window, store points per player and day. Each night, take away the points of the oldest day: up to 10 million players, about 2,800 updates per second for *an hour*. Do this in a new set and switch at the end, so nobody sees a board with some old and some new totals. Until the switch, write every new score to both sets, or the scores of that hour are lost.
 - **Stays**: the database as the truth, absolute scores instead of adding, and the sorted set for reading ranks. Use a version instead of `GT`.
 
 Topic: [Leaderboard](../hld/03_case_studies/19_leaderboard/README.md)
@@ -372,7 +372,7 @@ Topic: [RAG platform](../ai_ml/hld/01_rag_platform/README.md)
 <details><summary>Answer</summary>
 
 - **Breaks first**: reading the prompts (*prefill*). 500 × 100,000 × 50% is 25 million tokens per second, or 625 nodes at 40,000 each. Before, it was 12.5. Memory grows too: about 33 GB of KV cache per request, so only about 15 requests fit on one node.
-- **Change**: raise the share that comes from the prefix cache, because long prompts often repeat the same document. At 95%, prefill needs about 63 nodes, and memory becomes the limit with about 345 nodes. Send only the useful parts of a document, split long prefills into pieces, and charge or limit by tokens.
+- **Change**: raise the share that comes from the prefix cache, because long prompts often repeat the same document. At *95%*, prefill needs about 63 nodes. Then look at memory: 5,250 requests × 32.8 GB ÷ 500 GB is about 345 nodes if every request has its own cache. Requests that share a document on the same node also share that memory, so they need far less. Real nodes read very long prompts more slowly per token, so 625 and 63 are lower limits. Send only the useful parts of a document, split long prefills into pieces, and charge or limit by tokens.
 - **Stays**: scheduling at every token step, and scaling on queue time.
 
 Topic: [LLM serving](../ai_ml/hld/02_llm_inference_serving/README.md)
@@ -417,7 +417,7 @@ Topic: [Fraud detection](../ai_ml/hld/05_fraud_detection/README.md)
 
 - **Breaks first**: the time between failures. If each of 64 machines is taken away about once in *48 hours*, one leaves every 45 minutes, not every 11 hours.
 - **Change**: at the notice, save at once: 1 TB at 20 GB/s takes 50 seconds, so it fits. Some disappear without notice, so also save about every 9 minutes (the same Young-Daly formula). Allow the job to continue with fewer machines, or keep some normal ones as spares. Compare the price per *useful* hour, not per hour.
-- **Stays**: all or nothing at the start, saving in the background, and the final step that makes a checkpoint valid.
+- **Stays**: all or nothing at the start, saving in the background, and writing the manifest and `COMMITTED` last, so a half-written checkpoint is never loaded.
 
 Topic: [Training platform](../ai_ml/hld/06_training_platform/README.md)
 </details>

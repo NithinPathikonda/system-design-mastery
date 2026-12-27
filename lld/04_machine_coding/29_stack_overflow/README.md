@@ -5,9 +5,9 @@
 
 ## The idea
 - **Hard part**: keeping votes, accepted answers, reputation and search correct, without a trick that creates free points.
-- **Picture it**: a notice board. Each member has one sticker per post, for or against it. The author of the question has one ribbon for the best answer and can move it. A small notebook lists the posts for each tag and word.
+- **Picture it**: a notice board. Each member has one sticker per post, for or against it. The author of the question has one ribbon for the best answer and can move it. A small notebook lists the questions for each tag and word.
 - **Key idea**: questions and answers share one type, `_PostRecord`, so voting works the same for both. Store `raw_reputation` without a limit, and show `max(1, raw)`. Search with an *inverted index* and start with the shortest list.
-- **Why the simple way fails**: never let the stored score go below 1. A new user with 1 point then loses nothing from a `-2` downvote, but `unvote()` still gives `+2` back. If 100 people downvote and then all undo it, the user has 201 points instead of 1.
+- **Why the simple way fails**: never let the stored reputation go below 1. A new user with 1 point then loses nothing from a `-2` downvote, but `unvote()` still gives `+2` back. If 100 people downvote and then all undo it, the user has 201 points instead of 1.
 - **Remember**: "Store the real number and limit only what you show, use one post type for votes, and start the search with the rarest word."
 
 ---

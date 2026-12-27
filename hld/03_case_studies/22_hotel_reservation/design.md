@@ -1,8 +1,8 @@
 # System Design: Hotel Reservation System (Booking.com)
 
 ## The idea
-- **Hard part**: answering 200 searches for every booking, and never selling more rooms than there are on any night.
-- **Picture it**: a shop that rents bikes by size. You book "a medium bike", not bike number 7. For three days, the clerk checks that a medium one is free on each day. You get a real bike when you arrive.
+- **Hard part**: answering 200 searches for every booking, and never selling more rooms than the hotel's limit (which may include planned overbooking) on any night.
+- **Picture it**: a shop that rents bikes by size. You book "a medium bike", not bike number 7. The clerk checks that a medium one is free on each day. You get a real bike when you arrive.
 - **Key idea**: count rooms *per type and night*: `(hotel_id, room_type_id, stay_date)`. All nights of a hotel are in one shard, so one transaction can lock them in date order. Searches go to *OpenSearch and Redis*, which get every change a little later.
 - **Why the simple way fails**: search in the booking database. It has 912.5M rows and is built for 60 bookings per second, but 5,800 searches per second arrive. Giving out room numbers early is also bad. Room 201 is free from Monday to Wednesday and room 202 from Wednesday to Friday, but a guest who wants Monday to Friday is refused.
 - **Remember**: "Count room types per night, keep one hotel in one shard, and search somewhere else."

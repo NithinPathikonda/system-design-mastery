@@ -4,7 +4,7 @@
 - **Hard part**: keeping big files equal on 20M devices, without sending whole files again and without losing work done offline.
 - **Picture it**: the printed pages of a talk. If you correct page 14, you send only page 14 to the print room, not all 200. A list shows what changed. If two people changed the same page offline, both versions are kept.
 - **Key idea**: cut files into chunks of *4 MB* and name each one by its SHA-256 hash. Send only the missing chunks, straight to object storage with *presigned URLs*. `current_rev` shows if somebody else was faster, and every device follows the `sync_journal`.
-- **Why the simple way fails**: send the whole file each time. With 100M edits per day, *100 MB* per file instead of *1 MB* of changes is 100 times more: 10 PB per day, not 100 TB. If those bytes also pass through the metadata servers, they break down.
+- **Why the simple way fails**: send the whole file each time. One changed page in a 100 MB presentation then sends 100 MB instead of 1–2 chunks (4–8 MB), 12 to 25 times more. And if all changes, 3.5 GB per second at the peak, pass through the metadata servers, they break down.
 - **Remember**: "Send only changed chunks, straight to storage, and use the revision and the journal so no change is lost."
 
 ---
@@ -103,7 +103,7 @@ sequenceDiagram
 ## 5. SDE-III Deep Dives & Bottlenecks
 ### Block-level chunking, delta sync, and resumable uploads
 Splitting files on the client into *4 MB chunks* (or **content-defined chunking** via Rabin/FastCDC rolling hashes so inserting 10 bytes at the start of a file does not shift every subsequent chunk boundary!) enables:
-- **Delta sync**: editing 1 page of a 100 MB presentation changes 1–2 chunks; `/uploads:plan` returns only the missing SHA-256 hashes, saving >95% upload bandwidth.
+- **Delta sync**: editing 1 page of a 100 MB presentation changes 1–2 chunks; `/uploads:plan` returns only the missing SHA-256 hashes, saving about 92–96% of the upload.
 - **Resumable transfers**: if a laptop loses Wi-Fi after uploading 18 of 20 chunks, retry calls `/uploads:plan` and uploads only the remaining 2.
 - **Data/control plane split**: `/uploads:plan` issues short-lived presigned URLs directly to Object Storage; `/files:commit` verifies all chunks exist (via `chunks` index / upload callbacks) and commits metadata atomically.
 

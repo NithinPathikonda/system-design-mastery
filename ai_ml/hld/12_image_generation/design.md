@@ -2,9 +2,9 @@
 
 ## The idea
 - **Hard part**: creating 5M images per day on expensive GPUs, without losing a job or charging for it twice.
-- **Picture it**: a shop that frames pictures, paid with tokens. You leave your picture, your tokens go into a jar, and you get a ticket. Nobody waits next to the saw. The shop keeps the tokens only when the finished frame has been checked.
-- **Key idea**: put the work in a *queue*. One transaction reserves the credits, creates the job and writes the message for the queue. A worker checks the prompt first and the image at the end. It may mark the job `CHARGED` only if its `lease_epoch` is still the current one.
-- **Why the simple way fails**: create the image inside the web request. It needs *5 GPU-seconds*, and a timeout loses the work. Without a queue, you must also buy GPUs for the worst minute. And without `lease_epoch`, two workers on the same job can charge twice.
+- **Picture it**: a shop that frames pictures, paid with tokens. Your tokens go into a jar, and you get a ticket. Nobody waits next to the saw. The shop keeps the tokens only when the finished frame has been checked.
+- **Key idea**: put the work in a *queue*. One transaction reserves the credits, creates the job and writes the message for the queue. The API checks the prompt first, and every image is checked before anyone sees it. A worker may mark the job `CHARGED` only if its `lease_epoch` is still the current one.
+- **Why the simple way fails**: create the image inside the web request. It needs *5 GPU-seconds*, and a timeout loses the work. Without a queue, you must also buy GPUs for the worst minute. And without `lease_epoch`, a worker that wakes up late can overwrite newer images.
 - **Remember**: "Queue the work, reserve the credits together with the job, let only the current worker finish it, and check safety twice."
 
 ---

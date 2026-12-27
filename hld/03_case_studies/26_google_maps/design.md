@@ -3,9 +3,9 @@
 ## The idea
 - **Hard part**: finding a route between 200M junctions in under 500 ms, while traffic changes every minute.
 - **Picture it**: a parcel company with big stations at the borders of its regions. You look at small streets only near the start and the end. Between stations, the times are already known. If one bridge is blocked, only that region needs new times.
-- **Key idea**: divide the map into *regions* once, which is slow. The travel times between their borders can then be updated quickly and often (*customizable route planning*). The road map needs about 23 GB and stays in memory. Map images come from a *CDN*.
-- **Why the simple way fails**: start at one point and search in all directions (Dijkstra). On a long trip this can visit a large part of the 200M junctions, and there are 11,600 routes per second at the peak. Without a CDN, all 58,000 image requests per second reach us instead of about 2,900.
-- **Remember**: "Prepare the regions once, update the times often, and let the CDN serve the images."
+- **Key idea**: divide the map into *regions* once, which is slow. The travel times between their borders can then be updated quickly and often (*customizable route planning*). The road map needs about 23 GB and stays in memory. The map itself is sent in small *vector tiles* from a *CDN*.
+- **Why the simple way fails**: start at one point and search in all directions (Dijkstra). On a long trip this can visit a large part of the 200M junctions, and there are 11,600 routes per second at the peak. Without a CDN, all 58,000 tile requests per second reach us instead of about 2,900.
+- **Remember**: "Prepare the regions once, update the times often, and let the CDN serve the tiles."
 
 ---
 
