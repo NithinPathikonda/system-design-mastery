@@ -27,7 +27,9 @@ class Status(Enum):
     OPTED_OUT = "opted_out"
     NO_ADDRESS = "no_address"
     FAILED = "failed"
-    DUPLICATE = "duplicate"
+    DUPLICATE = "duplicate"        # already sent with this key
+    IN_PROGRESS = "in_progress"    # another call with this key is sending now: ask again later
+    KEY_CONFLICT = "key_conflict"  # this key was used for a different message: nothing was sent
 
 
 class NotificationError(Exception):
@@ -151,7 +153,8 @@ class NotificationService:
         self._templates = templates
         self._users: Dict[str, User] = {}
         self._opt_outs: Set[Tuple[str, Channel]] = set()
-        self._claimed: Set[Tuple[str, str, Channel]] = set()
+        # (user, key, channel) -> (message body, what a repeated call is told)
+        self._claims: Dict[Tuple[str, str, Channel], Tuple[str, DeliveryResult]] = {}
         self._lock = threading.Lock()
 
     def add_user(self, user: User) -> None:
@@ -181,19 +184,28 @@ class NotificationService:
             if address is None or provider is None:
                 return DeliveryResult(channel, Status.NO_ADDRESS)
             if claim is not None:
-                if claim in self._claimed:
-                    return DeliveryResult(channel, Status.DUPLICATE)
-                self._claimed.add(claim)  # claim before sending, so parallel calls cannot both send
+                if claim in self._claims:
+                    first_body, answer = self._claims[claim]
+                    return answer if body == first_body else DeliveryResult(channel, Status.KEY_CONFLICT)
+                # Claim before sending, so parallel calls cannot both send.
+                self._claims[claim] = (body, DeliveryResult(channel, Status.IN_PROGRESS))
+        repeat: Optional[DeliveryResult] = None  # None: drop the claim, so the caller can try again
         try:
             provider.send(OutboundMessage(address, body))
-            return DeliveryResult(channel, Status.SENT)
+            result = DeliveryResult(channel, Status.SENT)
+            repeat = DeliveryResult(channel, Status.DUPLICATE)
         except NotificationError as error:
-            with self._lock:
-                self._claimed.discard(claim)  # let the caller try again later
-            return DeliveryResult(channel, Status.FAILED, str(error))
+            result = DeliveryResult(channel, Status.FAILED, str(error))
         except Exception as error:
-            # Unexpected, so it may have been sent: keep the claim, and let other channels go on.
-            return DeliveryResult(channel, Status.FAILED, f"outcome unknown: {error!r}")
+            # Unexpected, so it may have been sent: never send again, and let other channels go on.
+            result = repeat = DeliveryResult(channel, Status.FAILED, f"outcome unknown: {error!r}")
+        if claim is not None:
+            with self._lock:
+                if repeat is None:
+                    del self._claims[claim]
+                else:
+                    self._claims[claim] = (body, repeat)
+        return result
 
 
 class FakeProvider:
@@ -282,4 +294,22 @@ if __name__ == "__main__":
     service = build(sms=FakeProvider([RuntimeError("bug in the client")]), push=push)
     results = service.notify("u1", "otp", values, [Channel.SMS, Channel.PUSH], "k3")
     assert [r.status for r in results] == [Status.FAILED, Status.SENT] and len(push.sent) == 1
+    again = service.notify("u1", "otp", values, [Channel.SMS], "k3")[0]
+    assert again.status is Status.FAILED and "unknown" in again.detail  # not sent a second time
+
+    print("=== Same key: a different message is refused, and a running send is not called a duplicate ===")
+    seen: List[Status] = []
+
+    class SlowProvider:
+        def send(self, message: OutboundMessage) -> None:
+            if not seen:  # a second call arrives while the first one is still sending
+                seen.append(service.notify("u1", "otp", values, [Channel.SMS], "k4")[0].status)
+                raise TransientSendError("timeout")
+
+    service = build(sms=SlowProvider())
+    assert service.notify("u1", "otp", values, [Channel.SMS], "k4")[0].status is Status.FAILED
+    assert seen == [Status.IN_PROGRESS]
+    assert service.notify("u1", "otp", values, [Channel.SMS], "k4")[0].status is Status.SENT
+    other = {"name": "Asha", "code": 99}
+    assert service.notify("u1", "otp", other, [Channel.SMS], "k4")[0].status is Status.KEY_CONFLICT
     print("Notification service verified!")

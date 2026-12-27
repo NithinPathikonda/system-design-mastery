@@ -35,7 +35,7 @@ python3 lld/04_machine_coding/08_cricbuzz/solution.py
 
 ## 5. Follow-Up Interview Questions
 1. **A scorer enters a wrong ball. How do you correct it?**
-   Keep the balls as a list of events and calculate the score from them. To correct one, replace the event and replay the innings. Then publish a correction, because subscribers already saw the old score.
+   This solution keeps only running totals, so it would need a change. Keep the balls as a list of events and calculate the score from them. To correct one, replace the event and replay the innings. Then publish a correction, because subscribers already saw the old score.
 2. **How do you send one ball to millions of viewers?**
    The scoring service publishes one event. A separate layer of push servers, or a cached score behind a CDN, fans it out. Scoring must never wait for viewers.
 3. **Two scorers send the same ball after a network retry. What do you do?**
