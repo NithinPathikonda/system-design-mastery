@@ -1,6 +1,6 @@
 # 📅 Study Plan: Starts Monday, 28 December 2026
 
-27 weeks, 1.5 to 2 hours a day, ending 4 July 2027. Short of time? Use the [P0-only path](#short-path-p0-only). If you miss days, move the plan; do not skip topics.
+28 weeks, 1.5 to 2 hours a day, ending 11 July 2027. Short of time? Use the [P0-only path](#short-path-p0-only). If you miss days, move the plan; do not skip topics.
 
 ## Week 1, day by day
 
@@ -14,7 +14,7 @@
 | **Sat 2 Jan** | [Dependency Inversion](./lld/01_solid_principles/05_dependency_inversion/README.md) | Same method |
 | **Sun 3 Jan** | Review | Explain all five principles out loud, with one example each |
 
-## All 27 weeks
+## All 28 weeks
 
 | Week | Dates | Theme | Topics |
 |---|---|---|---|
@@ -45,6 +45,7 @@
 | 25 | 14 Jun – 20 Jun | Machine coding 5 | [hotel booking](./lld/04_machine_coding/26_hotel_booking/README.md), [library management](./lld/04_machine_coding/27_library_management/README.md), [inventory management](./lld/04_machine_coding/28_inventory_management/README.md), [stack overflow](./lld/04_machine_coding/29_stack_overflow/README.md), [text editor undo](./lld/04_machine_coding/30_text_editor_undo/README.md) |
 | 26 | 21 Jun – 27 Jun | Case studies 6 | [ticket booking](./hld/03_case_studies/21_ticket_booking/README.md), [hotel reservation](./hld/03_case_studies/22_hotel_reservation/README.md), [video conferencing](./hld/03_case_studies/23_video_conferencing/README.md), [online code judge](./hld/03_case_studies/24_online_code_judge/README.md), [live comments](./hld/03_case_studies/25_live_comments/README.md) |
 | 27 | 28 Jun – 4 Jul | Extra topics | [graphql](./hld/01_fundamentals/21_graphql/README.md), [kubernetes and service mesh](./hld/01_fundamentals/22_kubernetes_and_service_mesh/README.md), [data warehouse and lakehouse](./hld/01_fundamentals/23_data_warehouse_and_lakehouse/README.md), [five more patterns](./lld/02_design_patterns/17_five_more_patterns/README.md), [google maps](./hld/03_case_studies/26_google_maps/README.md), [email service](./hld/03_case_studies/27_email_service/README.md) |
+| 28 | 5 Jul – 11 Jul | Senior topics | [monolith to services](./hld/01_fundamentals/24_monolith_to_services/README.md), [capacity planning](./hld/01_fundamentals/25_capacity_planning/README.md), [mvcc and sql practice](./hld/01_fundamentals/26_mvcc_and_sql_practice/README.md), [clean code and refactoring](./lld/05_testing/02_clean_code_and_refactoring/README.md) |
 
 **Behavioural round**: from week 10, write one true story each Sunday with the [behavioural guide](./interview_kit/behavioural_guide.md). You will have all eight by week 17.
 
