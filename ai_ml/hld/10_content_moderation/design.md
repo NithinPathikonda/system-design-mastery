@@ -1,5 +1,14 @@
 # System Design: Content Moderation
 
+## The idea
+- **Hard part**: catching harmful content among 500M daily posts—blocking known illegal material before publishing—when human reviewers can check only 2M items/day.
+- **Picture it**: airport baggage screening. Automated X-ray belts wave clearly safe bags through and stop banned items immediately; only uncertain bags go to the hand-search lane, ordered by risk so inspectors are never flooded.
+- **Key idea**: *perceptual hash block plus a two-threshold model cascade*. Block known illegal hashes pre-publish, run a fast classifier then a stronger multimodal model with separate high/low thresholds per policy, and queue only uncertain cases by `severity × expected views × uncertainty`.
+- **Why the simple way fails**: one classifier with a *1%* false-positive rate on 497.5M clean posts plus 2.5M bad posts sends ~7.5M items/day to humans—nearly 4× above their 2M/day limit. Running heavy models on all 17,000 peak posts/s costs too much.
+- **Remember**: "Block known hashes first, cascade fast-to-deep models with two per-policy thresholds, prioritize human review, and measure missed harm by random sampling."
+
+---
+
 ## 1. Requirements & Scope
 - **Functional**: check text and images against policy; remove, limit, label or send to review; appeals; audit trail.
 - **Non-functional**: known illegal material blocked **before** publishing; most decisions in seconds; consistent with written policy.
