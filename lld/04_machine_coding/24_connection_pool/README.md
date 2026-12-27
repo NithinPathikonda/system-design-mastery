@@ -77,7 +77,7 @@ classDiagram
         +close()
     }
     class ConnectionLease {
-        +conn() T
+        +T conn
         +invalidate()
         +release(discard)
     }

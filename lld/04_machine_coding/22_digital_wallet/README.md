@@ -122,15 +122,15 @@ sequenceDiagram
     participant B as BankGateway
     U->>W: withdraw_to_bank(account, amount, bank_ref, key)
     Note over W: claim the key
-    Note over W: account lock, move money from available to held
+    Note over W: lock account, move money from available to held, unlock
     W->>B: payout(tx_id, amount)
     alt paid
         B-->>W: ok
-        Note over W: remove the held money, write two ledger entries
+        Note over W: lock account, remove the held money, write two ledger entries, unlock
         W-->>U: TransactionReceipt
     else declined
         B-->>W: refused
-        Note over W: held back to available, free the key
+        Note over W: lock account, held back to available, unlock, free the key
         W--xU: BankDeclinedError
     else no answer
         B--xW: timeout

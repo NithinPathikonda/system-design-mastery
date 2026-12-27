@@ -54,7 +54,7 @@ classDiagram
     class Game {
         +Color turn
         +legal_moves() List
-        +status() Status
+        +Status status
         +play(text) Status
         +undo() bool
         +redo() bool

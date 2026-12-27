@@ -11,18 +11,19 @@
 
 ## 📑 Table of Contents
 1. [What Separates SDE-II from SDE-III?](#-what-separates-sde-ii-from-sde-iii)
-2. [12-Week SDE-3 Accelerated Roadmap (for 2 YoE Engineers)](./ROADMAP.md)
+2. [Study plan (24 weeks, with dates)](./STUDY_PLAN.md) and [why each phase matters](./ROADMAP.md)
 3. [Interactive Progress Dashboard (`index.html`)](#-interactive-progress-dashboard-indexhtml)
 4. [Low-Level Design (LLD) Curriculum](#-low-level-design-lld-python)
    - [OOP Foundations in Python](#0-oop-foundations-in-python)
    - [SOLID Principles](#1-solid-principles-in-python)
    - [Core Design Patterns](#2-gof-design-patterns)
    - [Concurrency & Thread Safety](#3-concurrency--multithreading)
-   - [15 Machine Coding Problem Bank](#4-15-curated-sde-iii-machine-coding-problems)
+   - [25 Machine Coding Problems](#4-25-curated-sde-iii-machine-coding-problems)
+   - [Testing](#5-testing)
 5. [High-Level Design (HLD) Curriculum](#-high-level-system-design-hld)
    - [Distributed Systems Fundamentals](#1-distributed-fundamentals)
    - [Core Building Blocks](#2-core-building-blocks)
-   - [10 End-to-End System Design Case Studies](#3-10-end-to-end-system-design-case-studies)
+   - [20 End-to-End System Design Case Studies](#3-20-end-to-end-system-design-case-studies)
 6. [AI/ML System Design Track (HLD + LLD)](#-aiml-system-design-track)
 7. [SDE-III Python Engineering Standards](#-sde-iii-python-engineering-standards)
 8. [Interactive Mentorship Workflow](#-interactive-mentorship-workflow)
@@ -44,15 +45,14 @@
 ## 📅 Start Here
 👉 **[Study plan with dates, starting Monday 28 December 2026](./STUDY_PLAN.md)**
 
-**Interview kit:** [when to use what](./interview_kit/when_to_use_what.md) · [question bank](./interview_kit/question_bank.md) · [mock interviews](./interview_kit/mock_interviews.md) · [LLD guide](./interview_kit/lld_interview_guide.md) · [how to draw](./interview_kit/drawing_guide.md) · [cheat sheets](./interview_kit/one_page_cheatsheets.md)
+**Interview kit:** [when to use what](./interview_kit/when_to_use_what.md) · [question bank](./interview_kit/question_bank.md) · [mock interviews](./interview_kit/mock_interviews.md) · [behavioural guide](./interview_kit/behavioural_guide.md) · [LLD guide](./interview_kit/lld_interview_guide.md) · [how to draw](./interview_kit/drawing_guide.md) · [cheat sheets](./interview_kit/one_page_cheatsheets.md)
 
 Short of time? [P0-only path](./STUDY_PLAN.md#short-path-p0-only). Progress on content: [milestones](./MILESTONES.md)
 
 ---
 
-## 🧭 12-Week Accelerated Roadmap (For 2 YoE Engineers)
-If you have 1–3 years of experience, check out our customized week-by-week study plan:
-👉 **[Read the Full 12-Week SDE-3 Roadmap (ROADMAP.md)](./ROADMAP.md)**
+## 🧭 Why This Order?
+The study plan above is the one to follow. The [roadmap](./ROADMAP.md) explains what each phase teaches and why it matters, written for engineers with 1–3 years of experience.
 
 ---
 
@@ -112,7 +112,7 @@ open index.html
 - [asyncio vs Threads vs Processes](./lld/03_concurrency/05_asyncio_vs_threads/README.md)
 - [Classic Concurrency Problems](./lld/03_concurrency/06_classic_problems/README.md)
 
-### 4. 15 Curated SDE-III Machine Coding Problems
+### 4. 25 Curated SDE-III Machine Coding Problems
 
 Each problem includes requirements, edge cases, SDE-III rubrics, and a tested Python solution to compare with after your own attempt:
 
@@ -144,6 +144,9 @@ Each problem includes requirements, edge cases, SDE-III rubrics, and a tested Py
 | **24** | Connection Pool | `Hard` | Bounded pool, leases, health checks | [README](./lld/04_machine_coding/24_connection_pool/README.md) | [solution.py](./lld/04_machine_coding/24_connection_pool/solution.py) |
 | **25** | ATM Machine | `Hard` | State machine, exact change, reversal | [README](./lld/04_machine_coding/25_atm/README.md) | [solution.py](./lld/04_machine_coding/25_atm/solution.py) |
 
+### 5. Testing
+- [Unit Testing for Machine Coding Rounds](./lld/05_testing/01_unit_testing/README.md)
+
 ---
 
 ## 🏛️ High-Level System Design (HLD)
@@ -168,6 +171,7 @@ Each problem includes requirements, edge cases, SDE-III rubrics, and a tested Py
 - [Security for System Design](./hld/01_fundamentals/17_security/README.md)
 - [Probabilistic Data Structures](./hld/01_fundamentals/18_probabilistic_structures/README.md)
 - [Multi-Region & Safe Deployments](./hld/01_fundamentals/19_multi_region_and_deploys/README.md)
+- [Incidents, Privacy & Cost](./hld/01_fundamentals/20_incidents_privacy_and_cost/README.md)
 
 ### 2. Core Building Blocks
 - [Distributed Rate Limiter](./hld/02_building_blocks/01_distributed_rate_limiter/README.md)
@@ -179,7 +183,7 @@ Each problem includes requirements, edge cases, SDE-III rubrics, and a tested Py
 - [Search Index](./hld/02_building_blocks/07_search_index/README.md)
 - [Object Storage & CDN](./hld/02_building_blocks/08_object_storage_and_cdn/README.md)
 
-### 3. 10 End-to-End System Design Case Studies
+### 3. 20 End-to-End System Design Case Studies
 
 Each case study contains an architectural blueprint (`design.md`) with capacity calculations, API contracts, schemas, Mermaid component diagrams, and SDE-III trade-off deep dives:
 

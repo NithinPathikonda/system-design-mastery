@@ -99,8 +99,10 @@ sequenceDiagram
     participant P as Provider
     C->>N: notify(user, template, key)
     Note over N: lock, look up the key
-    alt key already used
-        N-->>C: DUPLICATE, IN_PROGRESS or KEY_CONFLICT
+    alt key already used, same message
+        N-->>C: DUPLICATE, IN_PROGRESS or the saved FAILED (outcome unknown)
+    else key already used, different message
+        N-->>C: KEY_CONFLICT
     else new key
         Note over N: save the key as IN_PROGRESS, unlock
         N->>P: send(message)
@@ -112,7 +114,7 @@ sequenceDiagram
             N-->>C: FAILED, the key is free again
         else unexpected error
             P--xN: any other error
-            N-->>C: FAILED, outcome unknown, never sent again
+            N-->>C: FAILED, outcome unknown, saved for repeats
         end
     end
 ```
