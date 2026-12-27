@@ -3,6 +3,15 @@
 
 ---
 
+## The idea
+- **Hard part**: enforcing RPM, TPM, and concurrent-flight limits together when you only learn the real output token count after the slow LLM call finishes.
+- **Picture it**: a highway weighbridge that meters trucks by cargo weight instead of truck count. At the gate it reserves the truck's maximum legal weight, lets the truck drive across, and refunds the unused margin once the final weight prints.
+- **Key idea**: check RPM, TPM, and `max_concurrent` atomically under a per-tenant lock, *reserve* `input + max_output` tokens upfront, run the LLM outside the lock, and *settle* the exact difference afterward (or hold worst-case TPM on timeout until reconciled).
+- **Why the simple way fails**: counting only requests per minute lets 10 calls of 10,000 tokens burn 100,000 TPM on a 20,000-TPM quota, and checking TPM only after the call lets 20 concurrent calls slip past together.
+- **Remember**: "Check RPM, TPM, and concurrency atomically, reserve worst-case tokens upfront, settle actual usage after, and reconcile timeouts without holding locks."
+
+---
+
 ## 1. Functional Requirements (FR)
 - Enforce per-tenant multi-dimensional LLM limits atomically: **RPM** (requests per minute), **TPM** (tokens per minute), and **max concurrent in-flight requests**.
 - Implement **reserve-before-call, settle-after-call**: reserve `input_tokens + max_output_tokens` upfront, then refund unused output tokens once actual usage is known (or debit overage if `actual > reserved`).
@@ -37,7 +46,27 @@
 
 ---
 
-## 5. Interviewer Follow-ups
+## 5. Build Order and Costs
+A plan for 60 minutes. Get the first three rows running before you add more.
+
+| Minutes | Build | Say or ask |
+|---|---|---|
+| 0–10 | `TenantQuota`, `TokenReservation`, `_TenantBucket` with per-tenant `lock` | Ask: what happens if actual output tokens exceed the upfront estimate, or if the LLM times out? |
+| 10–25 | `refill_locked(now)` (lazy RPM/TPM refill + lease TTL expiry) and atomic `reserve()` | Validate all three limits before mutating any counter; compute exact `retry_after_s` |
+| 25–40 | `settle()` (refund unused tokens capped at `tpm`, or allow negative balance on overage) | Update existing tenant quotas in place so live reservations and idempotency survive |
+| 40–50 | `execute_with_limit()` calling `call_fn` outside all locks + `reconcile_reservation()` | On timeout, free the concurrency lease while holding worst-case TPM until reconciled |
+| 50–60 | Idempotency keys, 50-thread contention tests, and lease-expiry tests | Verify zero limit breaches across RPM, TPM, and concurrency simultaneously |
+
+| Operation | Cost | Why |
+|---|---|---|
+| `configure_tenant()` | O(1) new, O(A) existing | Updating an existing tenant calls `refill_locked()`, scanning `A <= max_concurrent` active leases |
+| `reserve()`, `settle()`, `reconcile_reservation()`, `snapshot()` | O(A) | Each calls `refill_locked()`, scanning `A` active leases for TTL expiry (`reserve()` also scans `A` on concurrency rejection for earliest expiry) |
+| `execute_with_limit()` | O(A) + external LLM I/O | Reserves in `O(A)` under `bucket.lock`, runs `call_fn()` outside all locks, then settles in `O(A)` (`O(1)` on timeout) |
+| Memory | O(tenants + total_reservations + idempotency_keys) | `_res_to_tenant` and `bucket.idem` are never pruned in this in-memory version |
+
+---
+
+## 6. Interviewer Follow-ups
 1. **Why must you reserve `input + max_output` tokens *before* calling the LLM instead of deducting actual tokens *after*?**
    Output length is unknown before the call. If you deduct afterwards, many parallel calls pass the check together and exceed the limit.
 2. **How do you implement RPM + TPM + concurrency atomically across a distributed Redis Cluster without hitting `CROSSSLOT` errors?**
@@ -49,7 +78,7 @@
 
 ---
 
-## 6. Solution
+## 7. Solution
 Try it yourself first, then compare with [solution.py](./solution.py).
 
 ```bash
@@ -58,7 +87,7 @@ python3 ai_ml/lld/12_token_rate_limiter/solution.py
 
 ---
 
-## 7. Diagrams
+## 8. Diagrams
 Draw these yourself first, then compare. [How to draw them](../../../interview_kit/drawing_guide.md).
 
 ### Classes
