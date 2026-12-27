@@ -121,11 +121,11 @@ Priority: **P0** = asked very often, **P1** = common, **P2** = nice to have.
 #### M9: Extra topics
 | Claude | Antigravity |
 |---|---|
-| [x] Fundamentals `21_graphql`, `22_kubernetes_and_service_mesh`, `23_data_warehouse_and_lakehouse` | [ ] Review all six M9 topics |
+| [x] Fundamentals `21_graphql`, `22_kubernetes_and_service_mesh`, `23_data_warehouse_and_lakehouse` | [x] Review all six M9 topics |
 | [x] HLD `26_google_maps`, `27_email_service` | |
 | [x] Pattern `17_five_more_patterns` | |
 
-**Gate 6**: cross-review of M9, same rules as Gate 1.
+**Gate 6**: cross-review of M9, same rules as Gate 1. Done, and the problems found were fixed.
 
 ---
 

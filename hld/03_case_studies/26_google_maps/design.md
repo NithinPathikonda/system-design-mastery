@@ -115,7 +115,7 @@ sequenceDiagram
 | :--- | :--- | :--- |
 | Dijkstra | Explores by cost in all directions | Correct, but may visit much of a country for a long trip |
 | A* | Explores towards the target first | Better, but still slow over long distances |
-| Contraction hierarchies | Adds shortcuts over unimportant junctions in advance | Very fast queries, but preparation depends on the costs, so live traffic is awkward |
+| Classic contraction hierarchies | Adds shortcuts over unimportant junctions in advance | Very fast queries, but preparation depends on the costs, so live traffic is awkward (a later *customizable* version fixes this) |
 | Partition based (customizable route planning) | Splits the map into nested areas and prepares costs between their borders | Slightly slower queries, but new costs are quick to apply |
 
 We choose the **partition-based** method, because it separates three steps:

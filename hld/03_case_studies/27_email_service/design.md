@@ -23,7 +23,7 @@
 
 ## 3. API Contracts & Data Schema
 - `POST /v1/messages` (`Idempotency-Key`) `{to[], cc[], bcc[], subject, body, attachment_ids[]}` → `202 {message_id, status: QUEUED, undo_until}`
-- `POST /v1/messages/{id}/cancel` → `200`, or `409` when it has already been handed to sending
+- `POST /v1/messages/{id}/cancel` → `200`, or `409` when sending has started for any recipient
 - `GET /v1/messages?label=inbox&cursor=…` → `200 {messages[], next_cursor}`
 - `PATCH /v1/messages/{id}` `{add_labels[], remove_labels[], read}` → `200 {change_no}`
 - `GET /v1/changes?since={change_no}` → `200 {changes[], latest}`, or `410` when `since` is too old (then sync fully)
@@ -47,6 +47,7 @@ messages (
     subject        TEXT NOT NULL,
     snippet        TEXT NOT NULL,
     content_key    TEXT NOT NULL,               -- body in object storage
+    attachment_keys TEXT[] NOT NULL,            -- attachments in object storage
     is_read        BOOLEAN NOT NULL DEFAULT FALSE,
     received_at    TIMESTAMPTZ NOT NULL,
     PRIMARY KEY (user_id, message_id),
@@ -74,10 +75,14 @@ outgoing (                                      -- one row per recipient
     message_id     UUID NOT NULL,
     recipient      TEXT NOT NULL,
     status         TEXT NOT NULL,               -- WAITING | SENDING | ACCEPTED | FAILED | CANCELLED
-    attempts       INT NOT NULL DEFAULT 0,
+    attempts       INT NOT NULL DEFAULT 0,      -- goes up with every claim, also proves who owns the row
     next_try_at    TIMESTAMPTZ NOT NULL,
+    lease_until    TIMESTAMPTZ,                 -- set while SENDING
     PRIMARY KEY (user_id, message_id, recipient)
 );
+-- Workers look only at open rows, not at years of finished ones.
+CREATE INDEX outgoing_due ON outgoing (next_try_at) WHERE status = 'WAITING';
+CREATE INDEX outgoing_stuck ON outgoing (lease_until) WHERE status = 'SENDING';
 
 send_requests (
     user_id        BIGINT NOT NULL,
@@ -122,17 +127,17 @@ sequenceDiagram
     M->>DB: one transaction: SENT copy + outgoing rows, due in 10 s
     M-->>A: 202 QUEUED, undo_until
     Note over W,DB: undo has passed
-    W->>DB: claim row: WAITING to SENDING
+    W->>DB: claim row: WAITING to SENDING, attempts + 1, lease_until
     W->>X: SMTP: sender, recipient, message
     alt 250 accepted
         X-->>W: 250
-        W->>DB: ACCEPTED
+        W->>DB: ACCEPTED, only if this attempt still owns the row
     else 5xx refused for good
         X-->>W: 550 no such user
-        W->>DB: FAILED, put a failure notice in the sender's inbox
+        W->>DB: if still owner: FAILED + failure notice, one transaction
     else 4xx or no answer
         X--xW: 451, or silence after the message was sent
-        W->>DB: WAITING, attempts + 1, try later with the same Message-ID
+        W->>DB: if still owner: WAITING, try later with the same Message-ID
         Note over W,X: it may already be delivered, but a rare copy is better than a loss
     end
 ```
@@ -153,23 +158,27 @@ If we crash after step 2 but before the `250`, the other server sends the messag
 **Never accept first and send a failure notice later** for unknown users. Spam uses forged senders, so the notices would hit innocent people.
 
 ### Sending: queues, retries and reputation
-- **Undo send** is only a delay. Cancel is a conditional update from `WAITING` to `CANCELLED` for all rows, so a cancel and a worker cannot both win.
+- **Undo send** is only a delay, but there is one row per recipient. A plain "cancel all waiting rows" could stop five recipients while a worker already sends to the sixth. So cancel does this in one transaction:
+  1. Lock all rows of the message (`SELECT ... ORDER BY recipient FOR UPDATE`).
+  2. If any row is not `WAITING`, or has `attempts > 0`, change nothing and answer `409`. A row waiting for a *retry* may already have been delivered.
+  3. Otherwise set all rows to `CANCELLED`, and move the message from `SENT` to drafts.
 - **One queue per destination domain.** A slow domain must not block the others, and each domain has its own limits for connections and speed.
 - **Retries**: `4xx` means try later and `5xx` means stop. RFC 5321 advises at least 30 minutes between tries in general, and giving up only after 4 to 5 days. Add random delay.
-- **Stuck rows**: if a worker dies, its `SENDING` row goes back to `WAITING` after a time limit.
+- **Stuck rows**: if a worker dies, its `SENDING` row goes back to `WAITING` once `lease_until` has passed.
+- **Slow workers**: a worker may only be paused, not dead, and wake up after another one has finished the row. So every result is written with `WHERE status = 'SENDING' AND attempts = :my_attempt`. Without this, a late timeout would turn `ACCEPTED` back into `WAITING`, or send a false failure notice. This protects our records. The email itself may still go out twice, which is the rare copy we accept.
 - **Failure notices** use an empty return address, so two servers can never answer each other's notices forever.
 - **Reputation**: other services judge our IP addresses. Limit how much each account may send, keep bulk mail on separate addresses, and stop hacked accounts quickly.
 - **Bcc**: never put these names in the headers that others receive.
 
 ### Mailbox storage, labels and sync
-- **Shard by `user_id`.** Reading an inbox touches one shard. A message to 500 of our users makes 500 small rows, but they can all point to one stored body. Delete the body only when no mailbox uses it. A periodic job checks this, as counters alone can drift.
+- **Shard by `user_id`.** Reading an inbox touches one shard. A message to 500 of our users makes 500 small rows, but they can all point to one stored body. A periodic job deletes content that no mailbox uses, as counters alone can drift. **"No mailbox uses it" is not enough**: mail that we accepted with `250` but not yet delivered, and a freshly uploaded attachment, have no mailbox row either. So the job skips anything younger than *30 days*, and it stops completely if the oldest job in the queue comes near that age.
 - A **label is a row**, not a folder, so one message can have several. Archiving just removes `INBOX`.
 - **Sync**: each change raises `last_change` in the same transaction. A device says "I have 1041" and gets 1042 onward. Push messages only wake the device up, so losing one is harmless.
 - **Offline changes** are sent as actions ("remove label X"), not as the full state, so two devices do not overwrite each other.
 - **Large mailboxes**: move old content to cheaper storage, but keep the details in the main database.
 
 ### Search
-People search only their own mail, so put each user's index on one shard. Then a query asks one place, not all of them. The indexer reads the change stream and updates by `(user_id, message_id)`, ignoring changes with a lower `change_no`, so repeats and late events do no harm. After a search, check each hit in the mailbox database, since a message may have been deleted a moment ago.
+People search only their own mail, so put each user's index on one shard. Then a query asks one place, not all of them. The indexer reads the change stream and updates by `(user_id, message_id)`, ignoring changes with a lower `change_no`, so repeats and late events do no harm. This works only because each update writes the **whole current state** of the message. If events said just "add label X", skipping one would lose it. After a search, check each hit in the mailbox database, since a message may have been deleted a moment ago.
 
 Large users can overload a shard, so allow moving a user to another shard. If the index is lost, rebuild it from the mailbox data.
 
@@ -191,6 +200,7 @@ Passing all three proves **who** sent it, not that it is wanted: spammers can ow
 | Object storage is down | Answer `4xx`, so other servers keep the message and try again |
 | Remote server silent after the message was sent | Try again later with the same `Message-ID`. Accept a rare duplicate |
 | Spam checker is slow | Hold the mail in the queue. Do not skip the check, and do not lose the mail |
+| A sending worker pauses, then wakes up | Its `attempts` value is old, so its result is ignored |
 | Search index is behind | Show the inbox from the database, and tell the user that the newest mail may be missing in search |
 | An account is hacked and sends spam | Sending limits stop it. Lock sending, end all sessions, and cancel waiting rows |
 
@@ -200,6 +210,7 @@ Passing all three proves **who** sent it, not that it is wanted: spammers can ow
 - [ ] Separates small message details from very large, unchanging content
 - [ ] Says "250" only after a durable write, and removes duplicates on delivery
 - [ ] `4xx` means retry, `5xx` means stop, silence means unknown so retry
+- [ ] Undo cancels all recipients or none, and a slow worker cannot overwrite a newer result
 - [ ] Shards mailbox, changes and search by user
 - [ ] Sync by change number, with push only as a wake-up signal
 - [ ] Explains SPF, DKIM and DMARC, and why they do not prove that mail is wanted
