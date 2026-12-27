@@ -73,6 +73,34 @@ graph TD
 
 **Recovery budget (512-GPU crash)**: node health agent detects GPU XID or NCCL timeout in *~30 s*, scheduler swaps in a warm spare node in *~60 s*, ranks reload latest 1 TB checkpoint at *~20 GB/s* in *~50 s*, and training resumes in **~2–3 minutes**.
 
+### Key flow
+```mermaid
+sequenceDiagram
+    participant Eng as ML Engineer
+    participant API as Job API & Meta Store
+    participant Sched as Gang Scheduler
+    participant Nodes as GPU Worker Nodes (64)
+    participant Ckpt as Checkpoint Storage
+
+    Eng->>API: POST /v1/jobs (512 GPUs, git_sha, image_digest, dataset_version)
+    API->>Sched: Submit PodGroup with team quota & priority
+    Note over Sched: Atomic all-or-nothing gang placement under fewest IB leaf switches (no partial deadlock)
+    Sched->>Nodes: Start all 512 ranks simultaneously
+    loop Every 15-30 min (async two-stage checkpoint)
+        Note over Nodes: Copy GPU HBM -> pinned host RAM (< 2 s stall), resume training
+        Nodes->>Ckpt: Flush shards from host RAM -> storage (~50 s background)
+        Nodes->>API: Rank 0 marks checkpoint COMMITTED after all ranks succeed
+    end
+    alt Single GPU/node fails mid-run (XID error or NCCL timeout)
+        Nodes--xSched: Health agent detects (~30 s) & cordons bad node
+        Sched->>Nodes: Swap in pre-screened warm spare (~60 s)
+        Nodes->>Ckpt: Reload latest COMMITTED manifest (~50 s; ignore uncommitted temp files)
+        Note over Nodes: Training resumes in ~2-3 minutes
+    end
+```
+
+**Say while drawing:** "Gang scheduling prevents partial-allocation deadlocks across 64 nodes, and async two-stage checkpointing copies GPU memory to host RAM in under two seconds so training doesn't stall on storage I/O. When a GPU throws an XID error, the health agent swaps in a warm spare and every rank reloads the last atomically committed manifest."
+
 ---
 
 ## 5. SDE-III Deep Dives & Bottlenecks

@@ -45,6 +45,34 @@ graph TD
     U -.-> Log[(Interaction log)] --> Train[Training]
 ```
 
+### Key flow
+```mermaid
+sequenceDiagram
+    participant U as Shopper
+    participant QU as Query Understanding
+    participant Vec as Query Encoder & Vector Index
+    participant KW as Keyword Index
+    participant Rank as Ranking & Business Rules
+
+    U->>QU: GET /v1/search?q=...&filters=...
+    par Hybrid retrieval with in-index filtering
+        QU->>KW: Keyword search (catches exact model numbers like WH-1000XM5)
+        KW-->>QU: Lexical candidates
+    and
+        QU->>Vec: Encode query (matched embedding_version) + filtered ANN search
+        alt Query encoder healthy
+            Vec-->>QU: Semantic candidates (falls back to exact search if filter is very tight)
+        else Query encoder slow or vector shard down
+            Vec--xQU: Timeout / partial -> continue with keyword results (or replica)
+        end
+    end
+    QU->>Rank: Merge few hundred candidates
+    Note over Rank: Score with price, popularity, quality, user context + apply stock/business rules
+    Rank-->>U: Ranked results (stock re-checked at checkout; async log impression + position)
+```
+
+**Say while drawing:** "Hybrid retrieval runs lexical and filtered vector search in parallel so exact SKUs and conceptual queries both succeed without filters wiping out the page. If the query encoder slows down we degrade cleanly to keyword search, and price/stock stay as index attributes rather than triggering expensive re-embeddings."
+
 ---
 
 ## 5. SDE-III Deep Dives & Bottlenecks

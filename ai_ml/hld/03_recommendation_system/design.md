@@ -61,6 +61,36 @@ graph TD
 
 **Latency budget (P99)**: candidates 60 ms, filter 10 ms, features 20 ms, light ranker 20 ms, heavy ranker 80 ms, re-rank 10 ms = 200 ms, leaving 100 ms for network and slack.
 
+### Key flow
+```mermaid
+sequenceDiagram
+    participant U as App
+    participant API as Feed API
+    participant CG as Candidate Generators
+    participant FS as Online Feature Store
+    participant Rank as L1/L2 Rankers & Re-ranker
+
+    U->>API: GET /v1/feed?cursor=...
+    API->>CG: Fan out (two-tower vector, followed creators, trending/fresh)
+    CG-->>API: ~2,000 candidates (fallback to followed+trending if vector search down)
+    Note over API: Filter seen Bloom filter, blocked, and unsafe items
+    API->>FS: Fetch user profile + last 100 session actions (20 ms timeout)
+    alt Feature store responds
+        FS-->>API: User & session features (item features live in local RAM)
+    else Feature store slow (> 20 ms)
+        FS--xAPI: Timeout -> use default feature values
+    end
+    API->>Rank: Score ~2,000 in L1 light ranker -> top 500 to L2 heavy multi-task ranker
+    alt Heavy ranker healthy
+        Rank-->>API: Calibrated multi-objective scores -> diversity/exploration re-rank (top 20)
+    else Heavy ranker down
+        Rank-->>API: Degrade to L1 light ranker order (or cached popular feed if all fail)
+    end
+    API-->>U: 20 videos + tracking_token (async log serving-time features)
+```
+
+**Say while drawing:** "A feed can never come back empty, so every stage has a clean fallback—vector search degrades to followed plus trending, a slow feature store times out at 20 ms to defaults, and a failed heavy ranker falls back to L1 order. Logging the exact feature snapshot used at serving time prevents training-serving skew."
+
 ---
 
 ## 5. SDE-III Deep Dives & Bottlenecks

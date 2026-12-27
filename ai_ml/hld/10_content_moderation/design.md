@@ -45,6 +45,38 @@ graph TD
     Q --> Data[(Labels)] --> Train[Retraining]
 ```
 
+### Key flow
+```mermaid
+sequenceDiagram
+    participant Post as New Post
+    participant Hash as Perceptual Hash Check
+    participant Fast as Fast Classifier
+    participant Deep as Multimodal Model
+    participant Rev as Priority Review Queue
+
+    Post->>Hash: POST /v1/moderate (normalize text + perceptual image hash)
+    alt Known-bad illegal hash match
+        Hash-->>Post: Block & report immediately (before publishing)
+    else No hash match
+        Hash->>Fast: Score against per-policy low/high thresholds
+        alt Clearly safe (< low threshold)
+            Fast-->>Post: Publish + write audit decision
+        else Unsure or risky
+            Fast->>Deep: Run stronger multimodal model
+            alt Clear violation (> high threshold)
+                Deep-->>Post: Auto-remove or limit + audit log (model_version, policy_version)
+            else Unsure (between thresholds)
+                Deep->>Rev: Enqueue by severity x expected_views x uncertainty (limit distribution)
+                Rev-->>Post: Human decision (appeals also re-enter queue)
+            else Model service unavailable
+                Deep--xFast: Down -> hold high-risk content; publish low-risk with later review
+            end
+        end
+    end
+```
+
+**Say while drawing:** "Perceptual hashes block known illegal content before it is ever published, while the fast-to-deep cascade with two per-policy thresholds keeps human review within our 2M-item daily capacity. Uncertain items are prioritized by `severity × expected views × uncertainty` and throttled in distribution while waiting."
+
 ---
 
 ## 5. SDE-III Deep Dives & Bottlenecks

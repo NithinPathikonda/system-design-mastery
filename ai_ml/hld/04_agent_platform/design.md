@@ -74,6 +74,39 @@ graph TD
 
 **Step latency budget (interactive turn)**: state load 20 ms, policy check 15 ms, LLM call 1,000–3,000 ms, read-only tool 150 ms, journal append 20 ms. Long-running runs decouple HTTP requests from execution: `POST /v1/runs` returns immediately and clients follow progress over SSE.
 
+### Key flow
+```mermaid
+sequenceDiagram
+    participant U as User / App
+    participant API as Agent API
+    participant DB as Run & Event Store
+    participant W as Stateless Worker
+    participant TR as Tool Router & Sandbox
+
+    U->>API: POST /v1/runs (prompt, limits, idempotency_key)
+    API->>DB: Create run & enqueue run_id
+    API-->>U: 202 {run_id} (client opens SSE stream)
+    W->>DB: Claim 30s lease, replay run_events, check step/token/cost caps
+    Note over W: Call LLM Gateway -> model requests side-effecting tool
+    alt High-risk tool requires human approval
+        W->>DB: Write approvals row (args_hash), set WAITING_APPROVAL, release lease
+        Note over W,DB: Zero workers held while waiting minutes/hours
+        U->>API: POST /v1/approvals/{id} (approve)
+        API->>DB: Verify approver + args_hash, append approval_granted, re-enqueue run_id
+    end
+    W->>DB: Write tool_intent with deterministic idempotency_key BEFORE external call
+    W->>TR: Execute tool (user_perms ∩ agent_allowlist, or ephemeral MicroVM)
+    alt Normal completion
+        TR-->>W: Tool result (large output offloaded to blob store)
+        W->>DB: Append tool_result event to run_events
+    else Worker crashes after external call, before journal write
+        Note over DB,W: Lease expires -> new worker replays run_events, sees unresolved tool_intent
+        W->>TR: Retry with same idempotency_key (downstream deduplicates side effect)
+    end
+```
+
+**Say while drawing:** "Two durability rules make long-running agents safe: write a `tool_intent` with a deterministic idempotency key before every side-effecting call so crash recovery never double-acts, and park runs awaiting human approval in the database so a two-hour approval holds zero worker threads."
+
 ---
 
 ## 5. SDE-III Deep Dives & Bottlenecks

@@ -52,6 +52,40 @@ graph TD
     SafeOut --> H
 ```
 
+### Key flow
+```mermaid
+sequenceDiagram
+    participant U as User
+    participant API as Chat API
+    participant H as History & Generations DB
+    participant Safe as Context & Safety Checks
+    participant Pool as Model Pool (Small/Large)
+
+    U->>API: POST /v1/conversations/{id}/messages (content, client_msg_id)
+    API->>H: Tx: INSERT user message + generations (UNIQUE conversation_id, client_msg_id)
+    alt Duplicate retry (same client_msg_id)
+        H-->>API: Existing generation_id
+        API-->>U: Attach to token buffer from last offset (no duplicate answer)
+    else New turn
+        H-->>API: Committed generation_id
+        API->>Safe: Build context (static prefix first + summary + recent) & check input safety
+        alt Safety service down (public users)
+            Safe--xAPI: Unavailable -> fail closed
+            API-->>U: 503 Error
+        else Safe input
+            Safe->>Pool: Route to model pool (continuous batching, prefix cache)
+            Note over Pool,Safe: Stream tokens into generation buffer; check output in small chunks
+            Safe-->>U: SSE stream (survives client disconnect; /stop frees GPU at once)
+            Pool->>H: Save final assistant message (complete / stopped / failed)
+            alt GPU server dies mid-answer
+                Pool--xAPI: Server lost -> mark failed, retry on healthy server & replace partial text
+            end
+        end
+    end
+```
+
+**Say while drawing:** "Inserting the user message and `generations` row with a unique `(conversation_id, client_msg_id)` in one transaction guarantees retries attach to the existing stream instead of generating a second answer. Decoupling generation into a short-lived buffer lets clients reconnect seamlessly, while `/stop` cancels GPU work immediately."
+
 ---
 
 ## 5. SDE-III Deep Dives & Bottlenecks

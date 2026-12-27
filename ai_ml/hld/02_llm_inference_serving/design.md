@@ -68,6 +68,39 @@ graph TD
     M[Autoscaler] -.-> W2
 ```
 
+### Key flow
+```mermaid
+sequenceDiagram
+    participant C as Client
+    participant GW as API Gateway
+    participant R as Prefix-Aware Router
+    participant Node as Model Node (Scheduler)
+    participant KV as Paged KV Cache
+
+    C->>GW: POST /v1/chat/completions (stream=true, priority)
+    Note over GW: Check tenant token quota (TPM / concurrency) & fleet queue wait
+    alt Quota exceeded or cluster overloaded
+        GW-->>C: 429 Too Many Requests (Retry-After; shed batch traffic first)
+    else Admitted
+        GW->>R: Forward request
+        Note over R: Hash tenant-scoped leading tokens; spill to least-loaded node if hot
+        R->>Node: Dispatch to selected node
+        Node->>KV: Look up prefix blocks & allocate paged blocks on demand
+        Note over Node: Run chunked prefill, then join continuous batching decode loop
+        Node-->>C: SSE token stream
+        alt Client disconnects mid-stream
+            C--xGW: Close connection
+            GW->>Node: Cancel generation
+            Node->>KV: Free KV cache blocks immediately
+        else Model node crashes mid-stream
+            Node--xR: Node failure (KV cache lost)
+            R-->>C: Re-prefill prompt + emitted tokens on healthy node (or clear error)
+        end
+    end
+```
+
+**Say while drawing:** "Routing hashes the tenant-scoped prompt prefix for KV reuse while spilling to the least-loaded node when a popular prefix gets hot. Inside the node, chunked prefill and paged KV blocks keep one long prompt from stalling interactive decode streams, and disconnects cancel immediately so KV memory is freed right away."
+
 ---
 
 ## 5. SDE-III Deep Dives & Bottlenecks
