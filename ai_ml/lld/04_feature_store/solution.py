@@ -10,13 +10,14 @@ became known later leaks the future: great offline metrics, bad production model
 """
 
 from __future__ import annotations
-from bisect import bisect_right, insort
-from dataclasses import dataclass
+
 import threading
-from typing import Dict, List, Mapping, Optional, Sequence, Tuple
+from bisect import bisect_right, insort
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 
 Value = object
-SeriesKey = Tuple[str, str]  # (feature name, entity id)
+SeriesKey = tuple[str, str]  # (feature name, entity id)
 
 
 class FeatureStoreError(Exception):
@@ -72,7 +73,7 @@ class OfflineStore:
 
     def __init__(self) -> None:
         # (event_time, sequence, event). The unique sequence keeps events from being compared.
-        self._series: Dict[SeriesKey, List[Tuple[float, int, FeatureEvent]]] = {}
+        self._series: dict[SeriesKey, list[tuple[float, int, FeatureEvent]]] = {}
         self._sequence = 0
 
     def append(self, event: FeatureEvent) -> None:
@@ -80,7 +81,7 @@ class OfflineStore:
         insort(self._series.setdefault((event.feature, event.entity_id), []),
                (event.event_time, self._sequence, event))
 
-    def as_of(self, feature: str, entity_id: str, at: float, ttl_s: float) -> Optional[FeatureEvent]:
+    def as_of(self, feature: str, entity_id: str, at: float, ttl_s: float) -> FeatureEvent | None:
         series = self._series.get((feature, entity_id), [])
         i = bisect_right(series, at, key=lambda row: row[0]) - 1
         while i >= 0 and at - series[i][0] <= ttl_s:
@@ -92,7 +93,7 @@ class OfflineStore:
 
 class OnlineStore:
     def __init__(self) -> None:
-        self._latest: Dict[SeriesKey, FeatureEvent] = {}
+        self._latest: dict[SeriesKey, FeatureEvent] = {}
 
     def put(self, event: FeatureEvent) -> bool:
         """Compare on event time: a late event must not overwrite a newer value."""
@@ -103,7 +104,7 @@ class OnlineStore:
         self._latest[key] = event
         return True
 
-    def get(self, feature: str, entity_id: str) -> Optional[FeatureEvent]:
+    def get(self, feature: str, entity_id: str) -> FeatureEvent | None:
         return self._latest.get((feature, entity_id))
 
 
@@ -111,7 +112,7 @@ class FeatureStore:
     """Facade. One write path feeds both stores, which is what prevents skew."""
 
     def __init__(self) -> None:
-        self._definitions: Dict[str, FeatureDefinition] = {}
+        self._definitions: dict[str, FeatureDefinition] = {}
         self._offline = OfflineStore()
         self._online = OnlineStore()
         self._lock = threading.RLock()
@@ -130,9 +131,9 @@ class FeatureStore:
             self._offline.append(event)
             self._online.put(event)
 
-    def get_online(self, entity_id: str, features: Sequence[str], now: float) -> Dict[str, Value]:
+    def get_online(self, entity_id: str, features: Sequence[str], now: float) -> dict[str, Value]:
         with self._lock:
-            result: Dict[str, Value] = {}
+            result: dict[str, Value] = {}
             for name in features:
                 definition = self._definition(name)
                 event = self._online.get(name, entity_id)
@@ -140,11 +141,11 @@ class FeatureStore:
                 result[name] = event.value if fresh else definition.default
             return result
 
-    def build_training_set(self, labels: Sequence[LabelRow], features: Sequence[str]) -> List[TrainingRow]:
+    def build_training_set(self, labels: Sequence[LabelRow], features: Sequence[str]) -> list[TrainingRow]:
         with self._lock:
             rows = []
             for row in labels:
-                values: Dict[str, Value] = {}
+                values: dict[str, Value] = {}
                 for name in features:
                     definition = self._definition(name)
                     event = self._offline.as_of(name, row.entity_id, row.timestamp, definition.ttl_s)

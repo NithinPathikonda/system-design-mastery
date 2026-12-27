@@ -148,4 +148,3 @@ stateDiagram-v2
 ```
 
 **Say while drawing:** Every model has at most one `CANARY` and one `PRODUCTION` version at a time, enforced inside `ModelRegistry`'s lock. `HashBucketSplit` keeps a user sticky to the same version across requests, and `record_canary_outcome()` rolls back automatically the moment `GuardrailPolicy` detects an error-rate or latency breach.
-

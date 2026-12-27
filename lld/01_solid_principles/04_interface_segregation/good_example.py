@@ -8,8 +8,10 @@ clients and test fakes implement only what they actually use.
 """
 
 from __future__ import annotations
+
+from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import List, Protocol, Sequence, Tuple
+from typing import Protocol
 
 
 class DeviceError(Exception):
@@ -50,7 +52,7 @@ class EconomyPrinter:
     """Implements only Printer — no fake scan_doc() or fax_doc() stubs."""
 
     def __init__(self) -> None:
-        self.printed: List[str] = []
+        self.printed: list[str] = []
 
     def print_doc(self, doc: Document) -> str:
         self.printed.append(doc.title)
@@ -61,8 +63,8 @@ class AllInOneOfficeHub:
     """Implements Printer, Scanner, and FaxSender."""
 
     def __init__(self) -> None:
-        self.printed: List[str] = []
-        self.faxes: List[Tuple[str, str]] = []
+        self.printed: list[str] = []
+        self.faxes: list[tuple[str, str]] = []
 
     def print_doc(self, doc: Document) -> str:
         self.printed.append(doc.title)
@@ -82,11 +84,11 @@ class AllInOneOfficeHub:
 
 # --- Focused clients depend ONLY on the exact Protocol they call --------------
 
-def print_batch(printer: Printer, docs: Sequence[Document]) -> Tuple[str, ...]:
+def print_batch(printer: Printer, docs: Sequence[Document]) -> tuple[str, ...]:
     return tuple(printer.print_doc(doc) for doc in docs)
 
 
-def archive_scans(scanner: Scanner, titles: Sequence[str]) -> Tuple[Document, ...]:
+def archive_scans(scanner: Scanner, titles: Sequence[str]) -> tuple[Document, ...]:
     return tuple(scanner.scan_doc(title) for title in titles)
 
 

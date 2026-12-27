@@ -14,12 +14,12 @@ Highlights:
 from __future__ import annotations
 
 import copy
-from dataclasses import dataclass
-from enum import Enum, auto
 import threading
 import time
-from typing import Any, Callable, TypeVar
-
+from collections.abc import Callable
+from dataclasses import dataclass
+from enum import Enum, auto
+from typing import Any, TypeVar
 
 # ---------------------------------------------------------------------------
 # Domain Exceptions

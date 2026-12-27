@@ -173,4 +173,3 @@ sequenceDiagram
 ```
 
 **Say while drawing:** Prompt versions inside `_PromptFamily` are immutable, while aliases like `production` move atomically and push onto `alias_history` for instant `rollback()`. Snapshotting `alias_changes` before releasing the lock to call `EvalGate.evaluate()` guarantees that neither a slow promotion nor a late `reconcile_promotion()` can clobber a newer rollback or promotion.
-

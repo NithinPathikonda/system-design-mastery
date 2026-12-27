@@ -12,9 +12,11 @@ Demonstrates:
 """
 
 from __future__ import annotations
+
 import threading
+from collections.abc import Mapping
 from types import MappingProxyType
-from typing import Any, Dict, List, Mapping, Type, TypeVar
+from typing import Any, TypeVar
 
 T = TypeVar("T")
 
@@ -37,8 +39,8 @@ class SingletonMeta(type):
     """
 
     _meta_lock = threading.Lock()
-    _class_locks: Dict[type, threading.Lock] = {}
-    _instances: Dict[type, Any] = {}
+    _class_locks: dict[type, threading.Lock] = {}
+    _instances: dict[type, Any] = {}
 
     def _get_class_lock(cls) -> threading.Lock:
         with SingletonMeta._meta_lock:
@@ -93,7 +95,7 @@ class MetricsRegistry(metaclass=SingletonMeta):
     """Second independent singleton class proving subclasses/siblings never collide."""
 
     def __init__(self) -> None:
-        self._counts: Dict[str, int] = {}
+        self._counts: dict[str, int] = {}
         self._lock = threading.Lock()
 
     def inc(self, metric: str) -> int:
@@ -117,7 +119,7 @@ if __name__ == "__main__":
 
     # 2. Thread safety: 20 threads racing via Barrier all get the same instance and init runs once
     barrier = threading.Barrier(20)
-    instances: List[AppConfig] = []
+    instances: list[AppConfig] = []
     inst_lock = threading.Lock()
 
     def create_cfg(idx: int) -> None:

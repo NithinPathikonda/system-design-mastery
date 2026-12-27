@@ -13,13 +13,13 @@ Highlights:
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
-from enum import IntEnum
 import itertools
 import threading
 import time
-from typing import Callable, Protocol
-
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from enum import IntEnum
+from typing import Protocol
 
 # ---------------------------------------------------------------------------
 # Domain Exceptions
@@ -590,7 +590,7 @@ class ShoppingCartService:
                 lines, specs, snap_version = self._snapshot_for_pricing_locked(user_id)
                 fingerprint: tuple[object, ...] = (
                     user_id,
-                    tuple((l.product.sku, l.quantity) for l in lines),
+                    tuple((line.product.sku, line.quantity) for line in lines),
                     tuple(s.code for s in specs),
                 )
                 if idempotency_key is not None:

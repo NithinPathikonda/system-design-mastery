@@ -8,10 +8,11 @@ draining so blocked producers/consumers never hang on shutdown.
 """
 
 from __future__ import annotations
-from collections import deque
+
 import threading
 import time
-from typing import Deque, Generic, List, Optional, TypeVar
+from collections import deque
+from typing import Generic, TypeVar
 
 T = TypeVar("T")
 
@@ -45,13 +46,13 @@ class BoundedBlockingQueue(Generic[T]):
         if isinstance(capacity, bool) or capacity <= 0:
             raise ValueError(f"capacity must be a positive int, got {capacity!r}")
         self._capacity = capacity
-        self._buffer: Deque[T] = deque()
+        self._buffer: deque[T] = deque()
         self._closed = False
         self._lock = threading.Lock()
         self._not_empty = threading.Condition(self._lock)
         self._not_full = threading.Condition(self._lock)
 
-    def put(self, item: T, timeout: Optional[float] = None) -> None:
+    def put(self, item: T, timeout: float | None = None) -> None:
         if timeout is not None and timeout < 0:
             raise ValueError("timeout must be >= 0")
         deadline = None if timeout is None else time.monotonic() + timeout
@@ -70,7 +71,7 @@ class BoundedBlockingQueue(Generic[T]):
             self._buffer.append(item)
             self._not_empty.notify()
 
-    def get(self, timeout: Optional[float] = None) -> T:
+    def get(self, timeout: float | None = None) -> T:
         if timeout is not None and timeout < 0:
             raise ValueError("timeout must be >= 0")
         deadline = None if timeout is None else time.monotonic() + timeout
@@ -105,7 +106,7 @@ class BoundedBlockingQueue(Generic[T]):
 if __name__ == "__main__":
     # 1. Stress test capacity=1 with 4 producers and 4 consumers (catches single-Condition notify() deadlock!)
     q: BoundedBlockingQueue[int] = BoundedBlockingQueue(capacity=1)
-    consumed: List[int] = []
+    consumed: list[int] = []
     consumed_lock = threading.Lock()
     items_per_producer = 100
     num_producers = 4
@@ -158,7 +159,7 @@ if __name__ == "__main__":
     # 3. Edge case: close() unblocks a waiting producer AND lets consumers drain buffered items first
     drain_q: BoundedBlockingQueue[str] = BoundedBlockingQueue(capacity=1)
     drain_q.put("buffered-item")
-    producer_err: List[Exception] = []
+    producer_err: list[Exception] = []
 
     def blocked_producer() -> None:
         try:

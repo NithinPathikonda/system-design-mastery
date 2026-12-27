@@ -11,9 +11,11 @@ Demonstrates the two most tested GoF Proxy variants behind shared Protocols:
 """
 
 from __future__ import annotations
-from dataclasses import dataclass
+
 import threading
-from typing import Callable, Dict, List, Optional, Protocol, Set, Tuple
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Protocol
 
 
 class ProxyError(Exception):
@@ -49,7 +51,7 @@ class DocumentVault(Protocol):
 class RealDocumentVault:
     """Real subject storing sensitive documents."""
 
-    def __init__(self, docs: Dict[str, str]) -> None:
+    def __init__(self, docs: dict[str, str]) -> None:
         self._docs = dict(docs)
         self.read_calls = 0
         self._lock = threading.Lock()
@@ -75,9 +77,9 @@ class ProtectedDocumentProxy:
     def __init__(self, real_vault: DocumentVault, is_allowed: PolicyCheck) -> None:
         self._vault = real_vault
         self._is_allowed = is_allowed
-        self._cache: Dict[str, str] = {}
+        self._cache: dict[str, str] = {}
         self._lock = threading.Lock()
-        self.audit_log: List[Tuple[str, str, str]] = []
+        self.audit_log: list[tuple[str, str, str]] = []
 
     def read_document(self, principal: Principal, doc_id: str) -> str:
         # Policy check always runs BEFORE cache lookup or backend access.
@@ -113,7 +115,7 @@ class ProtectedDocumentProxy:
 # ==============================================================================
 
 class EmbeddingModel(Protocol):
-    def embed(self, text: str) -> Tuple[float, ...]: ...
+    def embed(self, text: str) -> tuple[float, ...]: ...
 
 
 class HeavyEmbeddingModel:
@@ -123,7 +125,7 @@ class HeavyEmbeddingModel:
         self.model_name = model_name
         self._scale = scale
 
-    def embed(self, text: str) -> Tuple[float, ...]:
+    def embed(self, text: str) -> tuple[float, ...]:
         return (len(text) * self._scale, float(sum(ord(c) for c in text)) * self._scale)
 
 
@@ -136,7 +138,7 @@ class LazyModelProxy:
 
     def __init__(self, loader: Callable[[], EmbeddingModel]) -> None:
         self._loader = loader
-        self._real_model: Optional[EmbeddingModel] = None
+        self._real_model: EmbeddingModel | None = None
         self._init_lock = threading.Lock()
 
     @property
@@ -154,7 +156,7 @@ class LazyModelProxy:
                     raise SubjectLoadError(f"failed to load real model: {exc}") from exc
             return self._real_model
 
-    def embed(self, text: str) -> Tuple[float, ...]:
+    def embed(self, text: str) -> tuple[float, ...]:
         model = self._ensure_loaded()
         # Inference runs completely outside _init_lock.
         return model.embed(text)
@@ -163,7 +165,7 @@ class LazyModelProxy:
 if __name__ == "__main__":
     # 1. Protection Proxy: blocks unauthorized callers before touching backend or cache
     vault = RealDocumentVault({"salary-2026": "CONFIDENTIAL: $250k"})
-    allowed_users: Set[str] = {"hr-admin"}
+    allowed_users: set[str] = {"hr-admin"}
 
     def live_acl(principal: Principal, doc_id: str) -> bool:
         return principal.user_id in allowed_users or "exec" in principal.roles
@@ -237,7 +239,7 @@ if __name__ == "__main__":
 
     # 12 concurrent threads race on first successful load -> loader runs ONLY once more (total=2)
     barrier = threading.Barrier(12)
-    vectors: List[Tuple[float, ...]] = []
+    vectors: list[tuple[float, ...]] = []
     vec_lock = threading.Lock()
 
     def call_embed() -> None:

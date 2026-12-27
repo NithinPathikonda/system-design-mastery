@@ -10,9 +10,11 @@ Python's recursion stack.
 """
 
 from __future__ import annotations
-from dataclasses import dataclass
+
 import threading
-from typing import Callable, Dict, List, Optional, Protocol, Tuple
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Protocol
 
 
 class FileSystemError(Exception):
@@ -42,7 +44,7 @@ class FileSystemNode(Protocol):
     @property
     def name(self) -> str: ...
     def size_bytes(self) -> int: ...
-    def find(self, predicate: Callable[[FileSystemNode], bool]) -> Tuple[FileSystemNode, ...]: ...
+    def find(self, predicate: Callable[[FileSystemNode], bool]) -> tuple[FileSystemNode, ...]: ...
 
 
 @dataclass(frozen=True)
@@ -65,7 +67,7 @@ class FileNode:
     def size_bytes(self) -> int:
         return self._size
 
-    def find(self, predicate: Callable[[FileSystemNode], bool]) -> Tuple[FileSystemNode, ...]:
+    def find(self, predicate: Callable[[FileSystemNode], bool]) -> tuple[FileSystemNode, ...]:
         return (self,) if predicate(self) else ()
 
 
@@ -76,7 +78,7 @@ class DirectoryNode:
 
     def __init__(self, name: str) -> None:
         self._name = _validate_name(name)
-        self._children: Dict[str, FileSystemNode] = {}
+        self._children: dict[str, FileSystemNode] = {}
         self._lock = threading.Lock()
 
     @property
@@ -84,12 +86,12 @@ class DirectoryNode:
         return self._name
 
     @property
-    def children(self) -> Tuple[FileSystemNode, ...]:
+    def children(self) -> tuple[FileSystemNode, ...]:
         with self._lock:
             return tuple(self._children.values())
 
     def _contains_node_iterative(self, target: FileSystemNode) -> bool:
-        stack: List[FileSystemNode] = [self]
+        stack: list[FileSystemNode] = [self]
         visited: set[int] = set()
         while stack:
             cur = stack.pop()
@@ -120,14 +122,14 @@ class DirectoryNode:
                     )
                 self._children[node.name] = node
 
-    def remove(self, name: str) -> Optional[FileSystemNode]:
+    def remove(self, name: str) -> FileSystemNode | None:
         with self._lock:
             return self._children.pop(name, None)
 
     def size_bytes(self) -> int:
         """Iterative DFS sum avoids RecursionError on deeply nested trees."""
         total = 0
-        stack: List[FileSystemNode] = [self]
+        stack: list[FileSystemNode] = [self]
         while stack:
             cur = stack.pop()
             if isinstance(cur, DirectoryNode):
@@ -136,10 +138,10 @@ class DirectoryNode:
                 total += cur.size_bytes()
         return total
 
-    def find(self, predicate: Callable[[FileSystemNode], bool]) -> Tuple[FileSystemNode, ...]:
+    def find(self, predicate: Callable[[FileSystemNode], bool]) -> tuple[FileSystemNode, ...]:
         """Iterative pre-order DFS returning every matching node in deterministic order."""
-        matches: List[FileSystemNode] = []
-        stack: List[FileSystemNode] = [self]
+        matches: list[FileSystemNode] = []
+        stack: list[FileSystemNode] = [self]
         while stack:
             cur = stack.pop()
             if predicate(cur):

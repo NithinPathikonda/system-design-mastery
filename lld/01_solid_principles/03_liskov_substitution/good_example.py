@@ -13,9 +13,11 @@ Demonstrates:
 """
 
 from __future__ import annotations
-from dataclasses import dataclass
+
 import threading
-from typing import Dict, Optional, Protocol, Sequence
+from collections.abc import Sequence
+from dataclasses import dataclass
+from typing import Protocol
 
 
 class StoreError(Exception):
@@ -29,7 +31,7 @@ class InvalidKeyError(StoreError):
 # --- 1. Segregated Storage Contracts (No NotImplementedError surprises) -------
 
 class ReadableStore(Protocol):
-    def get(self, key: str) -> Optional[bytes]: ...
+    def get(self, key: str) -> bytes | None: ...
 
 
 class WritableStore(ReadableStore, Protocol):
@@ -40,10 +42,10 @@ class WritableStore(ReadableStore, Protocol):
 class ReadOnlySnapshotStore:
     """Implements ONLY ReadableStore — never pretends to support put/delete."""
 
-    def __init__(self, initial: Dict[str, bytes]) -> None:
-        self._data: Dict[str, bytes] = {k: bytes(v) for k, v in initial.items()}
+    def __init__(self, initial: dict[str, bytes]) -> None:
+        self._data: dict[str, bytes] = {k: bytes(v) for k, v in initial.items()}
 
-    def get(self, key: str) -> Optional[bytes]:
+    def get(self, key: str) -> bytes | None:
         if not key.strip():
             raise InvalidKeyError("key must be non-empty")
         return self._data.get(key)
@@ -53,10 +55,10 @@ class InMemoryStore:
     """Thread-safe WritableStore honoring all behavioral postconditions."""
 
     def __init__(self) -> None:
-        self._data: Dict[str, bytes] = {}
+        self._data: dict[str, bytes] = {}
         self._lock = threading.Lock()
 
-    def get(self, key: str) -> Optional[bytes]:
+    def get(self, key: str) -> bytes | None:
         if not key.strip():
             raise InvalidKeyError("key must be non-empty")
         with self._lock:
@@ -83,7 +85,7 @@ class AuditedStore:
         self.write_count = 0
         self._lock = threading.Lock()
 
-    def get(self, key: str) -> Optional[bytes]:
+    def get(self, key: str) -> bytes | None:
         return self._backing.get(key)
 
     def put(self, key: str, value: bytes) -> None:
@@ -186,7 +188,7 @@ if __name__ == "__main__":
 
     # 4. Edge case: a broken subtype violating postcondition (returning stale/empty value) fails contract
     class BrokenNoOpStore:
-        def get(self, key: str) -> Optional[bytes]:
+        def get(self, key: str) -> bytes | None:
             if not key.strip():
                 raise InvalidKeyError("blank")
             return None

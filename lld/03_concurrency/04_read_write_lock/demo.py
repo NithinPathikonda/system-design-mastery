@@ -12,10 +12,11 @@ supporting:
 """
 
 from __future__ import annotations
-from contextlib import contextmanager
+
 import threading
 import time
-from typing import Dict, Iterator, List, Optional
+from collections.abc import Iterator
+from contextlib import contextmanager
 
 
 class RWLockError(Exception):
@@ -41,11 +42,11 @@ class ReadWriteLock:
         self._lock = threading.Lock()
         self._cond = threading.Condition(self._lock)
         self._active_readers = 0
-        self._reader_holds: Dict[int, int] = {}
-        self._active_writer: Optional[int] = None
+        self._reader_holds: dict[int, int] = {}
+        self._active_writer: int | None = None
         self._waiting_writers = 0
 
-    def acquire_read(self, timeout: Optional[float] = None) -> None:
+    def acquire_read(self, timeout: float | None = None) -> None:
         if timeout is not None and timeout < 0:
             raise ValueError("timeout must be >= 0")
         deadline = None if timeout is None else time.monotonic() + timeout
@@ -84,7 +85,7 @@ class ReadWriteLock:
             if self._active_readers == 0:
                 self._cond.notify_all()
 
-    def acquire_write(self, timeout: Optional[float] = None) -> None:
+    def acquire_write(self, timeout: float | None = None) -> None:
         if timeout is not None and timeout < 0:
             raise ValueError("timeout must be >= 0")
         deadline = None if timeout is None else time.monotonic() + timeout
@@ -125,7 +126,7 @@ class ReadWriteLock:
             self._cond.notify_all()
 
     @contextmanager
-    def read_lock(self, timeout: Optional[float] = None) -> Iterator[None]:
+    def read_lock(self, timeout: float | None = None) -> Iterator[None]:
         self.acquire_read(timeout=timeout)
         try:
             yield
@@ -133,7 +134,7 @@ class ReadWriteLock:
             self.release_read()
 
     @contextmanager
-    def write_lock(self, timeout: Optional[float] = None) -> Iterator[None]:
+    def write_lock(self, timeout: float | None = None) -> Iterator[None]:
         self.acquire_write(timeout=timeout)
         try:
             yield
@@ -158,7 +159,7 @@ if __name__ == "__main__":
         assert not t.is_alive()
 
     # 2. Writer preference: waiting writer runs BEFORE a newly arriving reader
-    order: List[str] = []
+    order: list[str] = []
     r1_entered = threading.Event()
     r1_release = threading.Event()
     w1_waiting = threading.Event()
@@ -257,7 +258,7 @@ if __name__ == "__main__":
 
     # 5. Stress test: invariant (never active_writer with active_readers > 0 or >1 writer)
     shared_state = {"version": 0, "mirror": 0}
-    errors: List[Exception] = []
+    errors: list[Exception] = []
     stress_barrier = threading.Barrier(8)
 
     def stress_worker(is_writer: bool) -> None:

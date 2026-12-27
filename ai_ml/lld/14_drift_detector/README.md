@@ -172,4 +172,3 @@ sequenceDiagram
 ```
 
 **Say while drawing:** Each `_FeatureState` holds its own `Lock` so high-volume ingestion on one feature never blocks another, and `evaluate()` copies the window snapshot before running PSI and KS math outside the lock. Alert delivery uses idempotency keys and `_UnknownAlert` tracking so a timed-out pager webhook is resolved by `reconcile_alert()` without double-paging.
-

@@ -7,9 +7,11 @@ Part 2: Abstract Factory creating matched families of (Notifier, ReceiptVerifier
 """
 
 from __future__ import annotations
-from dataclasses import dataclass
+
 import threading
-from typing import Callable, Dict, Protocol, Tuple
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Protocol
 
 
 class FactoryError(Exception):
@@ -52,7 +54,7 @@ class NotifierFactory:
     """
 
     def __init__(self) -> None:
-        self._registry: Dict[str, Callable[[], Notifier]] = {}
+        self._registry: dict[str, Callable[[], Notifier]] = {}
         self._lock = threading.Lock()
 
     @staticmethod
@@ -86,7 +88,7 @@ class NotifierFactory:
         # Invoke builder outside the lock so slow or raising constructors cannot deadlock.
         return builder()
 
-    def supported_channels(self) -> Tuple[str, ...]:
+    def supported_channels(self) -> tuple[str, ...]:
         with self._lock:
             return tuple(sorted(self._registry.keys()))
 

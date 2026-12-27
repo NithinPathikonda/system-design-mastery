@@ -10,11 +10,12 @@ with partitions, where one member owns a partition.
 """
 
 from __future__ import annotations
-from dataclasses import dataclass
-from enum import Enum, auto
+
 import threading
 import time
-from typing import Callable, Dict, List, Mapping, Optional, Set, Tuple
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+from enum import Enum, auto
 
 
 class BrokerError(Exception):
@@ -61,7 +62,7 @@ class _Group:
     def __init__(self, start: int) -> None:
         self.next_offset = start   # next message to hand out
         self.committed = start     # everything below this is finished
-        self.finished: Set[int] = set()  # finished, but an earlier one is still running
+        self.finished: set[int] = set()  # finished, but an earlier one is still running
 
     def complete(self, offset: int) -> None:
         self.finished.add(offset)
@@ -73,8 +74,8 @@ class _Group:
 class _Topic:
     def __init__(self, name: str) -> None:
         self.name = name
-        self.log: List[Message] = []
-        self.groups: Dict[str, _Group] = {}
+        self.log: list[Message] = []
+        self.groups: dict[str, _Group] = {}
         self.cond = threading.Condition()
         self.closed = False
 
@@ -83,7 +84,7 @@ class Subscription:
     """One member of a group, with its own worker thread."""
 
     def __init__(self, topic: _Topic, group_name: str, group: _Group, handler: Handler,
-                 max_attempts: int, dead_letters: List[DeadLetter]) -> None:
+                 max_attempts: int, dead_letters: list[DeadLetter]) -> None:
         self._topic, self._group_name, self._group = topic, group_name, group
         self._handler = handler
         self._max_attempts = max_attempts
@@ -100,7 +101,7 @@ class Subscription:
         if threading.current_thread() is not self._thread:
             self._thread.join()
 
-    def _claim(self) -> Optional[Message]:
+    def _claim(self) -> Message | None:
         topic, group = self._topic, self._group
         with topic.cond:
             topic.cond.wait_for(
@@ -120,7 +121,7 @@ class Subscription:
                 self._group.complete(message.offset)
                 self._topic.cond.notify_all()
 
-    def _process(self, message: Message) -> Optional[str]:
+    def _process(self, message: Message) -> str | None:
         """A poison message is retried, then parked, so it cannot block the group."""
         error = ""
         for _ in range(self._max_attempts):
@@ -137,11 +138,11 @@ class Broker:
         if max_attempts < 1:
             raise BrokerError("max_attempts must be at least 1")
         self._max_attempts = max_attempts
-        self._topics: Dict[str, _Topic] = {}
-        self._subscriptions: List[Subscription] = []
+        self._topics: dict[str, _Topic] = {}
+        self._subscriptions: list[Subscription] = []
         self._lock = threading.Lock()
         self._closed = False
-        self.dead_letters: List[DeadLetter] = []
+        self.dead_letters: list[DeadLetter] = []
 
     def create_topic(self, name: str) -> None:
         with self._lock:
@@ -215,7 +216,7 @@ if __name__ == "__main__":
     print("=== Every group gets all messages; members of a group share them ===")
     broker = Broker()
     broker.create_topic("orders")
-    seen: List[Tuple[str, str, int]] = []
+    seen: list[tuple[str, str, int]] = []
 
     def member(group: str, name: str) -> Handler:
         def handle(message: Message) -> None:
@@ -269,7 +270,7 @@ if __name__ == "__main__":
 
     print("=== Poison message: 3 attempts, then the dead-letter list; the rest continue ===")
     broker.create_topic("poison")
-    attempts: List[object] = []
+    attempts: list[object] = []
 
     def picky(message: Message) -> None:
         attempts.append(message.payload)
@@ -285,8 +286,8 @@ if __name__ == "__main__":
     print("=== Start position, and a group that resumes after its member left ===")
     broker.create_topic("resume")
     broker.publish("resume", 1)
-    early: List[object] = []
-    late: List[object] = []
+    early: list[object] = []
+    late: list[object] = []
     broker.subscribe("resume", "late", lambda m: late.append(m.payload), StartFrom.LATEST)
     first = broker.subscribe("resume", "early", lambda m: early.append(m.payload))
     assert broker.wait_until_idle("resume")

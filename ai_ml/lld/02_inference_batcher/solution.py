@@ -9,12 +9,14 @@ poison-input isolation, and graceful shutdown.
 """
 
 from __future__ import annotations
-from collections import deque
-from concurrent.futures import Future, ThreadPoolExecutor
-from dataclasses import dataclass, field
+
 import threading
 import time
-from typing import Callable, Deque, Generic, List, Optional, Sequence, TypeVar
+from collections import deque
+from collections.abc import Callable, Sequence
+from concurrent.futures import Future, ThreadPoolExecutor
+from dataclasses import dataclass, field
+from typing import Generic, TypeVar
 
 In = TypeVar("In")
 Out = TypeVar("Out")
@@ -56,22 +58,22 @@ class BatchConfig:
 class _Request(Generic[In, Out]):
     payload: In
     enqueued_at: float
-    expires_at: Optional[float]
-    future: "Future[Out]" = field(default_factory=Future)
+    expires_at: float | None
+    future: Future[Out] = field(default_factory=Future)
 
 
 class DynamicBatcher(Generic[In, Out]):
-    def __init__(self, model: "BatchModel[In, Out]", config: BatchConfig = BatchConfig()) -> None:
+    def __init__(self, model: BatchModel[In, Out], config: BatchConfig = BatchConfig()) -> None:
         self._model = model
         self._config = config
-        self._queue: Deque[_Request[In, Out]] = deque()
+        self._queue: deque[_Request[In, Out]] = deque()
         self._cond = threading.Condition()
         self._closed = False
-        self.batch_sizes: List[int] = []  # written by the worker thread only
+        self.batch_sizes: list[int] = []  # written by the worker thread only
         self._worker = threading.Thread(target=self._run, name="batcher", daemon=True)
         self._worker.start()
 
-    def submit(self, payload: In, timeout_s: Optional[float] = None) -> "Future[Out]":
+    def submit(self, payload: In, timeout_s: float | None = None) -> Future[Out]:
         now = time.monotonic()
         request: _Request[In, Out] = _Request(payload, now, None if timeout_s is None else now + timeout_s)
         with self._cond:
@@ -90,7 +92,7 @@ class DynamicBatcher(Generic[In, Out]):
             self._cond.notify_all()
         self._worker.join()
 
-    def _next_batch(self) -> Optional[List[_Request[In, Out]]]:
+    def _next_batch(self) -> list[_Request[In, Out]] | None:
         with self._cond:
             while not self._queue and not self._closed:
                 self._cond.wait()
@@ -120,7 +122,7 @@ class DynamicBatcher(Generic[In, Out]):
             if runnable:
                 self._execute(runnable)
 
-    def _execute(self, batch: List[_Request[In, Out]]) -> None:
+    def _execute(self, batch: list[_Request[In, Out]]) -> None:
         """The model runs outside the lock, so callers can keep submitting."""
         self.batch_sizes.append(len(batch))
         try:
@@ -144,7 +146,7 @@ class DynamicBatcher(Generic[In, Out]):
 
 
 if __name__ == "__main__":
-    def model(xs: Sequence[int]) -> List[int]:
+    def model(xs: Sequence[int]) -> list[int]:
         time.sleep(0.01)  # fixed cost per call, like a GPU forward pass
         if any(x < 0 for x in xs):
             raise ValueError("negative input")
@@ -170,7 +172,7 @@ if __name__ == "__main__":
     print("=== Backpressure, expiry, cancel, graceful shutdown ===")
     started, gate = threading.Event(), threading.Event()
 
-    def blocked(xs: Sequence[int]) -> List[int]:
+    def blocked(xs: Sequence[int]) -> list[int]:
         started.set()
         gate.wait(5)
         return list(xs)

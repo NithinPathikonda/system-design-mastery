@@ -9,14 +9,16 @@ in PAYMENT_UNKNOWN until resolve_payment() records what really happened.
 """
 
 from __future__ import annotations
-from dataclasses import dataclass, field, replace
-from datetime import date, datetime
-from enum import Enum, auto
+
 import itertools
 import math
 import threading
 import time
-from typing import Callable, Dict, FrozenSet, List, Mapping, Optional, Protocol, Sequence
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, field, replace
+from datetime import date, datetime
+from enum import Enum, auto
+from typing import Protocol
 
 
 class BookingError(Exception):
@@ -85,7 +87,7 @@ class Booking:
     booking_id: int
     show_id: str
     user_id: str
-    seat_ids: FrozenSet[str]
+    seat_ids: frozenset[str]
     amount: int
     expires_at: float
     state: BookingState = BookingState.HELD
@@ -116,11 +118,11 @@ PaymentGateway = Callable[[str, int, str], bool]
 class _ShowState:
     show: Show
     lock: threading.Lock = field(default_factory=threading.Lock)
-    taken: Dict[str, Booking] = field(default_factory=dict)  # seat id -> live booking
+    taken: dict[str, Booking] = field(default_factory=dict)  # seat id -> live booking
 
 
 class BookingService:
-    def __init__(self, payment: PaymentGateway, pricing: Optional[PricingStrategy] = None,
+    def __init__(self, payment: PaymentGateway, pricing: PricingStrategy | None = None,
                  hold_s: float = 600, clock: Callable[[], float] = time.monotonic) -> None:
         if not (math.isfinite(hold_s) and hold_s > 0):  # with NaN a hold would never expire
             raise ValueError("hold_s must be a positive number")
@@ -128,8 +130,8 @@ class BookingService:
         self._pricing = pricing or StandardPricing()
         self._hold_s = hold_s
         self._clock = clock
-        self._shows: Dict[str, _ShowState] = {}
-        self._bookings: Dict[int, Booking] = {}
+        self._shows: dict[str, _ShowState] = {}
+        self._bookings: dict[int, Booking] = {}
         self._ids = itertools.count(1)
         self._lock = threading.Lock()  # guards the dictionaries only, never seat state
 
@@ -139,8 +141,8 @@ class BookingService:
                 raise DuplicateShowError(show.show_id)
             self._shows[show.show_id] = _ShowState(replace(show, seats=dict(show.seats)))
 
-    def search(self, movie: Optional[str] = None, cinema: Optional[str] = None,
-               on: Optional[date] = None) -> List[Show]:
+    def search(self, movie: str | None = None, cinema: str | None = None,
+               on: date | None = None) -> list[Show]:
         with self._lock:
             shows = [s.show for s in self._shows.values()]
         return sorted(
@@ -151,7 +153,7 @@ class BookingService:
             key=lambda s: s.starts_at,
         )
 
-    def available_seats(self, show_id: str) -> List[str]:
+    def available_seats(self, show_id: str) -> list[str]:
         state = self._show(show_id)
         with state.lock:
             return sorted(s for s in state.show.seats if not self._is_taken(state, s))
@@ -260,7 +262,7 @@ class BookingService:
 if __name__ == "__main__":
     now = [0.0]
     accept = [True]
-    charges: List[int] = []
+    charges: list[int] = []
 
     def gateway(_user: str, amount: int, _key: str) -> bool:
         if accept[0]:
@@ -284,7 +286,7 @@ if __name__ == "__main__":
     assert [s.show_id for s in service.search(cinema="INOX", on=date(2026, 1, 5))] == ["s2"]
 
     print("=== 100 users click the same seat: exactly one wins ===")
-    winners: List[Booking] = []
+    winners: list[Booking] = []
 
     def click(user: str) -> None:
         try:
@@ -345,7 +347,7 @@ if __name__ == "__main__":
     assert slow.confirm(slow.hold("s1", "u", ["C1"]).booking_id).state is BookingState.CONFIRMED
 
     print("=== A payment timeout keeps the seats until the outcome is known ===")
-    keys: List[str] = []
+    keys: list[str] = []
 
     def silent_gateway(_user: str, _amount: int, key: str) -> bool:
         keys.append(key)

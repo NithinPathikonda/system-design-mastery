@@ -141,4 +141,3 @@ stateDiagram-v2
 ```
 
 **Say while drawing:** `LLMGateway` checks `ResponseCache` first, reserves worst-case tokens atomically in `TokenBudget`, and releases all locks before calling any `LLMProvider`. Each provider has its own `CircuitBreaker` so a failing primary opens and falls through to backups, and `settle()` always runs in a `finally` block so failed calls never leak tenant quota.
-

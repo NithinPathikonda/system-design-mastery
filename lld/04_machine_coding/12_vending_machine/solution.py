@@ -8,10 +8,11 @@ Change       : greedy is correct here even with limited coins, because every
 """
 
 from __future__ import annotations
-from collections import Counter
-from dataclasses import dataclass
+
 import threading
-from typing import Dict, Mapping, Optional
+from collections import Counter
+from collections.abc import Mapping
+from dataclasses import dataclass
 
 DENOMINATIONS = (20, 10, 5, 1)
 Coins = Mapping[int, int]  # denomination -> count
@@ -58,9 +59,9 @@ class Purchase:
     change: Coins
 
 
-def make_change(amount: int, available: Coins) -> Optional[Dict[int, int]]:
+def make_change(amount: int, available: Coins) -> dict[int, int] | None:
     """Fewest coins, or None when the machine cannot pay this amount."""
-    change: Dict[int, int] = {}
+    change: dict[int, int] = {}
     for coin in DENOMINATIONS:
         count = min(amount // coin, available.get(coin, 0))
         if count:
@@ -131,8 +132,8 @@ IDLE, HAS_MONEY, DISPENSING, SOLD_OUT = IdleState(), HasMoneyState(), Dispensing
 
 
 class VendingMachine:
-    def __init__(self, bank: Optional[Coins] = None) -> None:
-        self._products: Dict[str, Product] = {}
+    def __init__(self, bank: Coins | None = None) -> None:
+        self._products: dict[str, Product] = {}
         self._stock: Counter[str] = Counter()
         self._bank: Counter[int] = Counter(bank or {})
         self._inserted: Counter[int] = Counter()
@@ -188,7 +189,7 @@ class VendingMachine:
             raise SoldOutError(code)
         return self._products[code]
 
-    def _dispense(self, product: Product, change: Dict[int, int]) -> Purchase:
+    def _dispense(self, product: Product, change: dict[int, int]) -> Purchase:
         self._bank += self._inserted
         self._bank -= Counter(change)
         self._inserted.clear()
@@ -256,7 +257,7 @@ if __name__ == "__main__":
     print("=== Greedy change equals brute force for every small coin stock ===")
     for stock in combos(range(3), repeat=4):
         available = dict(zip(DENOMINATIONS, stock))
-        best: Dict[int, int] = {}
+        best: dict[int, int] = {}
         for used in combos(*(range(n + 1) for n in stock)):
             total = sum(c * n for c, n in zip(DENOMINATIONS, used))
             best[total] = min(best.get(total, 99), sum(used))

@@ -249,11 +249,27 @@ HLD and LLD specifically for AI and ML systems. 👉 **[Open the AI/ML track](./
 
 When solving machine coding problems in this repo, adopt the blueprint in [`templates/lld_template.py`](./templates/lld_template.py):
 
-1. **Strict Type Annotations**: Use `typing.List`, `typing.Dict`, `typing.Optional`, and `typing.Protocol` or `abc.ABC`.
+1. **Strict Type Annotations**: Use `list[str]`, `dict[str, int]` and `str | None`, not the older `List`, `Dict` and `Optional`. Use `typing.Protocol` or `abc.ABC` for interfaces.
 2. **Value Objects**: Use `@dataclass(frozen=True)` for immutable entities (e.g., `EntityId`, `Money`, `Coordinates`).
 3. **Open-Closed Principle (OCP)**: Never write monolithic `if/elif/else` branching on types. Use Strategy / Factory patterns.
 4. **Concurrency & Thread Safety**: Protect mutable shared state with `threading.RLock()` or atomic queues.
 5. **Custom Exceptions**: Never raise generic `Exception`. Always declare domain-specific errors (e.g., `ResourceNotFoundException`, `InvalidOperationException`).
+
+### Checks before every commit
+Set this up once per clone, on a computer with Python 3.15:
+
+```bash
+pip install pre-commit
+pre-commit install
+```
+
+| When | What runs |
+|---|---|
+| `git commit` | `ruff` (unused imports, likely bugs, import order, old typing) and small file checks |
+| `git push` | `tools/check.py --strict`: runs every Python file and checks every page |
+| Pull request | Both again on GitHub, so nothing is missed when you work from a phone |
+
+Rules are in `ruff.toml`. We do not use `ruff format`, because it would rewrite almost every file.
 
 ---
 

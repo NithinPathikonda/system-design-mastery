@@ -8,13 +8,14 @@ Observers are called outside the lock.
 """
 
 from __future__ import annotations
-from dataclasses import dataclass, field
-from enum import Enum, auto
+
 import itertools
 import logging
 import threading
 import time
-from typing import Callable, Dict, List, Optional, Tuple
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from enum import Enum, auto
 
 logger = logging.getLogger(__name__)
 
@@ -55,15 +56,15 @@ class Bid:
 class AuctionEvent:
     type: EventType
     auction_id: int
-    user: Optional[str] = None  # who to tell: the outbid user, or the winner
-    amount: Optional[int] = None
+    user: str | None = None  # who to tell: the outbid user, or the winner
+    amount: int | None = None
 
 
 @dataclass(frozen=True)
 class AuctionResult:
     auction_id: int
-    winner: Optional[str]
-    price: Optional[int]
+    winner: str | None
+    price: int | None
 
 
 @dataclass(frozen=True)
@@ -81,8 +82,8 @@ class _Auction:
     reserve_price: int
     ends_at: float
     rules: AuctionRules
-    bids: List[Bid] = field(default_factory=list)  # each accepted bid is higher than the last
-    result: Optional[AuctionResult] = None
+    bids: list[Bid] = field(default_factory=list)  # each accepted bid is higher than the last
+    result: AuctionResult | None = None
     lock: threading.Lock = field(default_factory=threading.Lock)
 
 
@@ -92,9 +93,9 @@ Observer = Callable[[AuctionEvent], None]
 class AuctionService:
     def __init__(self, clock: Callable[[], float] = time.monotonic) -> None:
         self._clock = clock
-        self._auctions: Dict[int, _Auction] = {}
+        self._auctions: dict[int, _Auction] = {}
         self._ids = itertools.count(1)
-        self._observers: List[Observer] = []
+        self._observers: list[Observer] = []
         self._lock = threading.Lock()
 
     def subscribe(self, observer: Observer) -> None:
@@ -133,7 +134,7 @@ class AuctionService:
         self._publish(events)
         return bid
 
-    def close_due(self) -> List[AuctionResult]:
+    def close_due(self) -> list[AuctionResult]:
         """Call this from a timer. Running it twice, or from two servers' threads, is safe."""
         with self._lock:
             auctions = list(self._auctions.values())
@@ -147,7 +148,7 @@ class AuctionService:
             self._publish([AuctionEvent(EventType.CLOSED, result.auction_id, result.winner, result.price)])
         return closed
 
-    def leading_bid(self, auction_id: int) -> Tuple[Optional[Bid], float]:
+    def leading_bid(self, auction_id: int) -> tuple[Bid | None, float]:
         auction = self._get(auction_id)
         with auction.lock:
             return (auction.bids[-1] if auction.bids else None), auction.ends_at
@@ -165,7 +166,7 @@ class AuctionService:
                 raise AuctionNotFoundError(str(auction_id))
             return self._auctions[auction_id]
 
-    def _publish(self, events: List[AuctionEvent]) -> None:
+    def _publish(self, events: list[AuctionEvent]) -> None:
         with self._lock:
             observers = list(self._observers)
         for event in events:
@@ -179,7 +180,7 @@ class AuctionService:
 if __name__ == "__main__":
     logger.disabled = True
     now = [0.0]
-    events: List[AuctionEvent] = []
+    events: list[AuctionEvent] = []
     service = AuctionService(clock=lambda: now[0])
     service.subscribe(lambda _e: 1 / 0)  # broken observer
     service.subscribe(events.append)
@@ -227,7 +228,7 @@ if __name__ == "__main__":
 
     print("=== 200 parallel bids: accepted bids only go up, the highest wins ===")
     hot = service.create("sam", "Car", 0, 1000)
-    accepted: List[int] = []
+    accepted: list[int] = []
 
     def bid(amount: int) -> None:
         try:

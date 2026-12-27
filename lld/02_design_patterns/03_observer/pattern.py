@@ -9,9 +9,10 @@ listener neither blocks healthy listeners nor fails silently.
 """
 
 from __future__ import annotations
-from dataclasses import dataclass
+
 import threading
-from typing import Callable, Dict, List, Optional, Tuple
+from collections.abc import Callable
+from dataclasses import dataclass
 
 
 class ObserverError(Exception):
@@ -54,7 +55,7 @@ class ObserverFailure:
 class PublishReport:
     match_id: str
     delivered: int
-    failures: Tuple[ObserverFailure, ...]
+    failures: tuple[ObserverFailure, ...]
 
     @property
     def ok(self) -> bool:
@@ -72,16 +73,16 @@ class MatchEventPublisher:
     """
 
     def __init__(self) -> None:
-        self._by_match: Dict[Optional[str], List[ObserverCallback]] = {}
+        self._by_match: dict[str | None, list[ObserverCallback]] = {}
         self._lock = threading.Lock()
 
-    def subscribe(self, observer: ObserverCallback, match_id: Optional[str] = None) -> None:
+    def subscribe(self, observer: ObserverCallback, match_id: str | None = None) -> None:
         with self._lock:
             bucket = self._by_match.setdefault(match_id, [])
             if observer not in bucket:
                 bucket.append(observer)
 
-    def unsubscribe(self, observer: ObserverCallback, match_id: Optional[str] = None) -> None:
+    def unsubscribe(self, observer: ObserverCallback, match_id: str | None = None) -> None:
         with self._lock:
             bucket = self._by_match.get(match_id)
             if bucket and observer in bucket:
@@ -94,13 +95,13 @@ class MatchEventPublisher:
             # Snapshot both match-specific and wildcard listeners, deduplicating by identity.
             scoped = list(self._by_match.get(event.match_id, ()))
             wildcard = list(self._by_match.get(None, ()))
-        snapshot: List[ObserverCallback] = []
+        snapshot: list[ObserverCallback] = []
         for obs in scoped + wildcard:
             if obs not in snapshot:
                 snapshot.append(obs)
 
         delivered = 0
-        failures: List[ObserverFailure] = []
+        failures: list[ObserverFailure] = []
         # Invoke every observer outside the lock so callbacks cannot deadlock the bus.
         for obs in snapshot:
             try:
@@ -116,9 +117,9 @@ if __name__ == "__main__":
     bus = MatchEventPublisher()
 
     # 1. Basic delivery + topic isolation between matches
-    ind_events: List[ScoreEvent] = []
-    eng_events: List[ScoreEvent] = []
-    all_events: List[ScoreEvent] = []
+    ind_events: list[ScoreEvent] = []
+    eng_events: list[ScoreEvent] = []
+    all_events: list[ScoreEvent] = []
 
     bus.subscribe(ind_events.append, match_id="IND-AUS")
     bus.subscribe(eng_events.append, match_id="ENG-SA")
@@ -130,7 +131,7 @@ if __name__ == "__main__":
     assert ind_events == [ev1] and eng_events == [] and all_events == [ev1]
 
     # 2. Edge case: a raising observer neither blocks healthy observers nor hides silently
-    after_crash: List[ScoreEvent] = []
+    after_crash: list[ScoreEvent] = []
 
     def crashing_push_service(_event: ScoreEvent) -> None:
         raise ConnectionError("APNs timeout")
@@ -149,7 +150,7 @@ if __name__ == "__main__":
 
     # 3. Edge case: observer unsubscribes itself mid-notification without skipping next observer
     bus.unsubscribe(crashing_push_service, match_id="IND-AUS")
-    called_order: List[str] = []
+    called_order: list[str] = []
 
     def one_shot_observer(event: ScoreEvent) -> None:
         called_order.append("one_shot")

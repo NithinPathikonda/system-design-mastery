@@ -162,4 +162,3 @@ stateDiagram-v2
 ```
 
 **Say while drawing:** `ContinuousBatchingScheduler` keeps `verify_kv_invariant()` true at every step: it grows running sequences first, takes blocks from the lowest-priority one if the pool is empty, then admits waiting requests. It releases the lock before `StepExecutor.run_step()`. If an executor step times out, blocks stay allocated and the `_InFlightStep` is kept, so no new step can start, until `reconcile_step()` commits outputs or rolls back cleanly.
-

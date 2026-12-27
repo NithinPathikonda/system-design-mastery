@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>SDE-III LLD & HLD Mastery Tracker | Personalized Mentor</title>
   <meta name="description" content="Personalized SDE-III / Staff Software Engineer progress tracker, curriculum, and mentorship companion for Low-Level Design (Python) and High-Level Distributed Systems Design.">
-  
+
   <!-- Modern Google Fonts -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -21,7 +21,7 @@
       --bg-surface-elevated: #162036;
       --bg-card: rgba(22, 32, 54, 0.7);
       --bg-card-hover: rgba(30, 41, 69, 0.85);
-      
+
       --border-subtle: rgba(255, 255, 255, 0.07);
       --border-focus: rgba(99, 102, 241, 0.5);
       --border-glow: rgba(99, 102, 241, 0.2);
@@ -39,7 +39,7 @@
 
       --gradient-brand: linear-gradient(135deg, #6366F1 0%, #8B5CF6 50%, #EC4899 100%);
       --gradient-card: linear-gradient(180deg, rgba(30, 41, 59, 0.6) 0%, rgba(15, 23, 42, 0.8) 100%);
-      
+
       --radius-sm: 8px;
       --radius-md: 12px;
       --radius-lg: 18px;
@@ -66,7 +66,7 @@
       line-height: 1.5;
       min-height: 100vh;
       overflow-x: hidden;
-      background-image: 
+      background-image:
         radial-gradient(circle at 15% 10%, rgba(99, 102, 241, 0.12) 0%, transparent 40%),
         radial-gradient(circle at 85% 80%, rgba(139, 92, 246, 0.08) 0%, transparent 45%),
         radial-gradient(circle at 50% 50%, rgba(6, 182, 212, 0.05) 0%, transparent 60%);
@@ -821,7 +821,7 @@
           <button class="chip-btn" data-filter="kit">Interview Kit (<span id="count-kit">0</span>)</button>
         </div>
       </div>
-      
+
       <!-- SUB-FILTERS: STATUS & DIFFICULTY -->
       <div style="display: flex; gap: 1rem; flex-wrap: wrap; align-items: center; justify-content: space-between;">
         <div style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;">
@@ -867,7 +867,7 @@
             <li>Did you handle race conditions (`threading.Lock` / distributed locks) & edge cases with domain exceptions?</li>
           </ul>
         </div>
-        
+
         <div>
           <label style="font-size: 0.85rem; font-weight: 600; color: var(--text-secondary); margin-bottom: 0.4rem; display: block;">
             Your Architectural Notes & Key Learnings:
@@ -1791,7 +1791,7 @@
       } catch (e) {
         console.error("Error reading localStorage:", e);
       }
-      
+
       // Ensure all topics exist in progress map
       TOPICS_DATA.forEach(t => {
         if (!state.progress[t.id]) {
@@ -1993,14 +1993,14 @@
           if (!e.target.classList.contains("star")) return;
           const id = starContainer.getAttribute("data-id");
           const clickedStar = parseInt(e.target.getAttribute("data-star"), 10);
-          
+
           // Toggle off if clicking the same star
           if (state.progress[id].rating === clickedStar) {
             state.progress[id].rating = clickedStar - 1;
           } else {
             state.progress[id].rating = clickedStar;
           }
-          
+
           saveState();
           renderTopics();
           showToast(`Confidence rating set to ${state.progress[id].rating} / 5`);

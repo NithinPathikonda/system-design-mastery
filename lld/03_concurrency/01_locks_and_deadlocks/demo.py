@@ -11,9 +11,9 @@ Demonstrates:
 """
 
 from __future__ import annotations
+
 import threading
 import time
-from typing import Dict, List
 
 
 class ConcurrencyError(Exception):
@@ -168,18 +168,18 @@ class ReentrantDataStore:
 
     def __init__(self) -> None:
         self._lock = threading.RLock()
-        self._data: Dict[str, str] = {}
+        self._data: dict[str, str] = {}
 
     def set_value(self, key: str, value: str) -> None:
         with self._lock:
             self._data[key] = value
 
-    def set_multiple(self, items: Dict[str, str]) -> None:
+    def set_multiple(self, items: dict[str, str]) -> None:
         with self._lock:
             for k, v in items.items():
                 self.set_value(k, v)  # Reentrant acquisition on the same thread
 
-    def snapshot(self) -> Dict[str, str]:
+    def snapshot(self) -> dict[str, str]:
         with self._lock:
             return dict(self._data)
 
@@ -187,7 +187,7 @@ class ReentrantDataStore:
 if __name__ == "__main__":
     # 1. Thread-safe counter under heavy contention
     safe_counter = ThreadSafeCounter()
-    threads: List[threading.Thread] = []
+    threads: list[threading.Thread] = []
     for _ in range(10):
         def bump() -> None:
             for _ in range(200):

@@ -9,12 +9,13 @@ calling downstream handlers.
 """
 
 from __future__ import annotations
-from collections import deque
-from dataclasses import dataclass
+
 import hmac
 import threading
 import time
-from typing import Callable, Deque, Dict, Optional, Set
+from collections import deque
+from collections.abc import Callable
+from dataclasses import dataclass
 
 Clock = Callable[[], float]
 
@@ -29,7 +30,7 @@ class ChainCycleError(ChainError):
 
 @dataclass(frozen=True)
 class HttpRequest:
-    user_token: Optional[str]
+    user_token: str | None
     client_ip: str
     body: str
 
@@ -42,14 +43,14 @@ class HttpResponse:
 
 
 class MiddlewareHandler:
-    def __init__(self, next_handler: Optional[MiddlewareHandler] = None) -> None:
-        self._next: Optional[MiddlewareHandler] = None
+    def __init__(self, next_handler: MiddlewareHandler | None = None) -> None:
+        self._next: MiddlewareHandler | None = None
         if next_handler is not None:
             self.set_next(next_handler)
 
     def set_next(self, handler: MiddlewareHandler) -> MiddlewareHandler:
         # Reject cycles before any request ever enters the chain.
-        cursor: Optional[MiddlewareHandler] = handler
+        cursor: MiddlewareHandler | None = handler
         while cursor is not None:
             if cursor is self:
                 raise ChainCycleError(
@@ -68,8 +69,8 @@ class MiddlewareHandler:
 class AuthenticationHandler(MiddlewareHandler):
     def __init__(
         self,
-        valid_tokens: Set[str],
-        next_handler: Optional[MiddlewareHandler] = None,
+        valid_tokens: set[str],
+        next_handler: MiddlewareHandler | None = None,
     ) -> None:
         super().__init__(next_handler)
         self._valid_tokens = tuple(valid_tokens)
@@ -90,7 +91,7 @@ class RateLimitHandler(MiddlewareHandler):
         max_requests: int,
         window_s: float,
         clock: Clock = time.monotonic,
-        next_handler: Optional[MiddlewareHandler] = None,
+        next_handler: MiddlewareHandler | None = None,
     ) -> None:
         super().__init__(next_handler)
         if max_requests < 1 or window_s <= 0:
@@ -98,7 +99,7 @@ class RateLimitHandler(MiddlewareHandler):
         self._max_requests = max_requests
         self._window_s = window_s
         self._clock = clock
-        self._hits: Dict[str, Deque[float]] = {}
+        self._hits: dict[str, deque[float]] = {}
         self._lock = threading.Lock()
 
     def handle(self, request: HttpRequest) -> HttpResponse:
@@ -119,7 +120,7 @@ class BodyValidationHandler(MiddlewareHandler):
     def __init__(
         self,
         max_bytes: int = 1024,
-        next_handler: Optional[MiddlewareHandler] = None,
+        next_handler: MiddlewareHandler | None = None,
     ) -> None:
         super().__init__(next_handler)
         self._max_bytes = max_bytes

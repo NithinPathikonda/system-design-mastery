@@ -14,15 +14,15 @@ Highlights:
 
 from __future__ import annotations
 
-from collections import Counter
-from dataclasses import dataclass
-from enum import Enum, auto
 import itertools
 import math
 import re
 import threading
-from typing import Callable, Protocol, Sequence
-
+from collections import Counter
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
+from enum import Enum, auto
+from typing import Protocol
 
 # ---------------------------------------------------------------------------
 # Domain Exceptions

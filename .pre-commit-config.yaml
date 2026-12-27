@@ -1,0 +1,33 @@
+# Set up once per clone:  pip install pre-commit && pre-commit install
+# Before a commit: quick checks. Before a push: every Python file and every page.
+default_install_hook_types: [pre-commit, pre-push]
+default_stages: [pre-commit]
+
+repos:
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.8
+    hooks:
+      - id: ruff-check
+        args: [--fix]
+
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: check-merge-conflict
+      - id: check-yaml
+      - id: check-toml
+      - id: check-added-large-files
+      - id: detect-private-key
+      - id: end-of-file-fixer
+      - id: trailing-whitespace
+        args: [--markdown-linebreak-ext=md]
+
+  - repo: local
+    hooks:
+      - id: repo-check
+        name: tools/check.py --strict (needs Python 3.15)
+        entry: python3 tools/check.py --strict
+        language: system
+        pass_filenames: false
+        always_run: true
+        stages: [pre-push]

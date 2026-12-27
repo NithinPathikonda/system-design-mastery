@@ -7,14 +7,16 @@ In-Memory Vector Index (Exact + HNSW) - AI/ML Machine Coding Solution
 """
 
 from __future__ import annotations
-from dataclasses import dataclass, field
+
 import heapq
 import math
 import random
 import threading
-from typing import Callable, Dict, List, Mapping, Optional, Protocol, Sequence, Set, Tuple
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, field
+from typing import Protocol
 
-Vector = Tuple[float, ...]
+Vector = tuple[float, ...]
 Metadata = Mapping[str, object]
 MetadataFilter = Callable[[Metadata], bool]
 
@@ -42,9 +44,9 @@ class SearchHit:
 
 
 class VectorIndex(Protocol):
-    def add(self, item_id: str, vector: Sequence[float], metadata: Optional[Metadata] = None) -> None: ...
+    def add(self, item_id: str, vector: Sequence[float], metadata: Metadata | None = None) -> None: ...
     def delete(self, item_id: str) -> bool: ...
-    def search(self, query: Sequence[float], k: int, where: Optional[MetadataFilter] = None) -> List[SearchHit]: ...
+    def search(self, query: Sequence[float], k: int, where: MetadataFilter | None = None) -> list[SearchHit]: ...
 
 
 def normalize(vector: Sequence[float], dim: int) -> Vector:
@@ -64,10 +66,10 @@ def dot(a: Vector, b: Vector) -> float:
 class ExactIndex:
     def __init__(self, dim: int) -> None:
         self._dim = dim
-        self._items: Dict[str, Tuple[Vector, Metadata]] = {}
+        self._items: dict[str, tuple[Vector, Metadata]] = {}
         self._lock = threading.RLock()
 
-    def add(self, item_id: str, vector: Sequence[float], metadata: Optional[Metadata] = None) -> None:
+    def add(self, item_id: str, vector: Sequence[float], metadata: Metadata | None = None) -> None:
         unit = normalize(vector, self._dim)
         with self._lock:
             if item_id in self._items:
@@ -78,7 +80,7 @@ class ExactIndex:
         with self._lock:
             return self._items.pop(item_id, None) is not None
 
-    def search(self, query: Sequence[float], k: int, where: Optional[MetadataFilter] = None) -> List[SearchHit]:
+    def search(self, query: Sequence[float], k: int, where: MetadataFilter | None = None) -> list[SearchHit]:
         q = normalize(query, self._dim)
         with self._lock:
             hits = [
@@ -94,7 +96,7 @@ class _Node:
     item_id: str
     vector: Vector
     metadata: Metadata
-    neighbors: List[Set[int]] = field(default_factory=list)  # one set per layer
+    neighbors: list[set[int]] = field(default_factory=list)  # one set per layer
     deleted: bool = False
 
 
@@ -114,13 +116,13 @@ class HNSWIndex:
         self._ef_search = ef_search
         self._level_scale = 1.0 / math.log(m)
         self._rng = random.Random(seed)
-        self._nodes: List[_Node] = []
-        self._live: Dict[str, int] = {}
-        self._entry: Optional[int] = None
+        self._nodes: list[_Node] = []
+        self._live: dict[str, int] = {}
+        self._entry: int | None = None
         self._lock = threading.RLock()
         self.last_visited = 0
 
-    def add(self, item_id: str, vector: Sequence[float], metadata: Optional[Metadata] = None) -> None:
+    def add(self, item_id: str, vector: Sequence[float], metadata: Metadata | None = None) -> None:
         unit = normalize(vector, self._dim)
         with self._lock:
             if item_id in self._live:
@@ -156,7 +158,7 @@ class HNSWIndex:
             self._nodes[index].deleted = True
             return True
 
-    def search(self, query: Sequence[float], k: int, where: Optional[MetadataFilter] = None) -> List[SearchHit]:
+    def search(self, query: Sequence[float], k: int, where: MetadataFilter | None = None) -> list[SearchHit]:
         q = normalize(query, self._dim)
         if k <= 0:
             return []
@@ -177,12 +179,12 @@ class HNSWIndex:
             return [SearchHit(self._nodes[i].item_id, s) for s, i in found[:k]]
 
     def _beam(
-        self, q: Vector, entries: List[int], ef: int, layer: int, accepts: Optional[Callable[[int], bool]] = None
-    ) -> List[Tuple[float, int]]:
+        self, q: Vector, entries: list[int], ef: int, layer: int, accepts: Callable[[int], bool] | None = None
+    ) -> list[tuple[float, int]]:
         """Best-first search. Rejected nodes are still walked through, just not returned."""
         visited = set(entries)
-        frontier: List[Tuple[float, int]] = []  # max-heap by similarity
-        best: List[Tuple[float, int]] = []  # min-heap of the ef best accepted
+        frontier: list[tuple[float, int]] = []  # max-heap by similarity
+        best: list[tuple[float, int]] = []  # min-heap of the ef best accepted
         for i in entries:
             s = dot(q, self._nodes[i].vector)
             heapq.heappush(frontier, (-s, i))
@@ -208,13 +210,13 @@ class HNSWIndex:
         self.last_visited += len(visited)
         return sorted(best, reverse=True)
 
-    def _select(self, candidates: List[Tuple[float, int]], limit: int) -> List[int]:
+    def _select(self, candidates: list[tuple[float, int]], limit: int) -> list[int]:
         """
         Diversity heuristic: skip a candidate that is closer to an already chosen
         neighbour than to us. Keeps long-range links, so clusters stay connected.
         """
-        chosen: List[int] = []
-        skipped: List[int] = []
+        chosen: list[int] = []
+        skipped: list[int] = []
         for score, i in candidates:
             if len(chosen) == limit:
                 break
@@ -249,7 +251,7 @@ if __name__ == "__main__":
     rng = random.Random(42)
     DIM, N = 16, 2000
 
-    def rand_vec() -> List[float]:
+    def rand_vec() -> list[float]:
         return [rng.gauss(0, 1) for _ in range(DIM)]
 
     exact, hnsw = ExactIndex(DIM), HNSWIndex(DIM)

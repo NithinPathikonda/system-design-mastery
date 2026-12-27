@@ -135,4 +135,3 @@ flowchart TD
 ```
 
 **Say while drawing:** Both `ExactIndex` and `HNSWIndex` sit behind `VectorIndex` so recall is measured directly against brute force. Deleted `_Node` entries stay in the graph as tombstones so neighbor paths stay connected, and the `where` predicate filters output candidates without halting graph traversal.
-

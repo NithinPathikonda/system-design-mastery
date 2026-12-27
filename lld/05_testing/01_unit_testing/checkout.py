@@ -4,10 +4,11 @@ Read it with test_checkout.py. Standard library only.
 """
 
 from __future__ import annotations
+
+import threading
 from dataclasses import dataclass
 from enum import Enum
-import threading
-from typing import Dict, Optional, Protocol
+from typing import Protocol
 
 
 class CheckoutError(Exception):
@@ -54,7 +55,7 @@ class PaymentGateway(Protocol):
         """Raises PaymentDeclinedError or PaymentTimeoutError. Same order_id never charges twice."""
         ...
 
-    def find_result(self, order_id: str) -> Optional[bool]:
+    def find_result(self, order_id: str) -> bool | None:
         """True: charged. False: finally declined. None: not known yet."""
         ...
 
@@ -75,12 +76,12 @@ class Order:
 
 
 class CheckoutService:
-    def __init__(self, gateway: PaymentGateway, stock: Dict[str, int]) -> None:
+    def __init__(self, gateway: PaymentGateway, stock: dict[str, int]) -> None:
         if not all(_is_count(units, 0) for units in stock.values()):
             raise InvalidOrderError("stock must be whole numbers, zero or more")
         self._gateway = gateway
         self._stock = dict(stock)
-        self._orders: Dict[str, Order] = {}
+        self._orders: dict[str, Order] = {}
         self._lock = threading.Lock()
 
     def stock_of(self, sku: str) -> int:

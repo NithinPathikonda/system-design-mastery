@@ -9,13 +9,15 @@ Money is in integer minor units (cents, paise): no rounding drift.
 """
 
 from __future__ import annotations
+
+import heapq
+import threading
 from collections import defaultdict
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 from fractions import Fraction
-import heapq
-import threading
-from typing import Any, Callable, Mapping, Protocol, Sequence
+from typing import Any, Protocol
 
 
 class SplitError(Exception):

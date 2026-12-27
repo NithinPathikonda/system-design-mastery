@@ -13,10 +13,12 @@ Demonstrates:
 """
 
 from __future__ import annotations
-from dataclasses import dataclass
+
 import sqlite3
 import threading
-from typing import Any, Callable, Dict, List, Optional, Protocol, Tuple
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Any, Protocol
 
 
 class PersistenceError(Exception):
@@ -63,13 +65,13 @@ class OutboxEvent:
 
 class AccountRepository(Protocol):
     def add(self, account: Account) -> None: ...
-    def get(self, account_id: str) -> Optional[Account]: ...
+    def get(self, account_id: str) -> Account | None: ...
     def update(self, account: Account, *, expected_version: int) -> Account: ...
 
 
 class OutboxRepository(Protocol):
     def add(self, event: OutboxEvent) -> None: ...
-    def list_all(self) -> Tuple[OutboxEvent, ...]: ...
+    def list_all(self) -> tuple[OutboxEvent, ...]: ...
 
 
 class UnitOfWork(Protocol):
@@ -88,13 +90,13 @@ class InMemoryDatabase:
     """Shared committed state with snapshot-isolated transactions and optimistic locking."""
 
     def __init__(self) -> None:
-        self.accounts: Dict[str, Account] = {}
-        self.outbox: List[OutboxEvent] = []
+        self.accounts: dict[str, Account] = {}
+        self.outbox: list[OutboxEvent] = []
         self.lock = threading.Lock()
 
 
 class _InMemoryAccountRepo:
-    def __init__(self, staged_accounts: Dict[str, Account], updates: List[Tuple[Account, int]], inserts: List[Account]) -> None:
+    def __init__(self, staged_accounts: dict[str, Account], updates: list[tuple[Account, int]], inserts: list[Account]) -> None:
         self._staged = staged_accounts
         self._updates = updates
         self._inserts = inserts
@@ -105,7 +107,7 @@ class _InMemoryAccountRepo:
         self._staged[account.account_id] = account
         self._inserts.append(account)
 
-    def get(self, account_id: str) -> Optional[Account]:
+    def get(self, account_id: str) -> Account | None:
         return self._staged.get(account_id)
 
     def update(self, account: Account, *, expected_version: int) -> Account:
@@ -123,7 +125,7 @@ class _InMemoryAccountRepo:
 
 
 class _InMemoryOutboxRepo:
-    def __init__(self, staged_events: List[OutboxEvent], inserts: List[OutboxEvent]) -> None:
+    def __init__(self, staged_events: list[OutboxEvent], inserts: list[OutboxEvent]) -> None:
         self._staged = staged_events
         self._inserts = inserts
 
@@ -133,7 +135,7 @@ class _InMemoryOutboxRepo:
         self._staged.append(event)
         self._inserts.append(event)
 
-    def list_all(self) -> Tuple[OutboxEvent, ...]:
+    def list_all(self) -> tuple[OutboxEvent, ...]:
         return tuple(self._staged)
 
 
@@ -147,11 +149,11 @@ class InMemoryUnitOfWork:
     def __init__(self, db: InMemoryDatabase) -> None:
         self._db = db
         self._committed = False
-        self._staged_accounts: Dict[str, Account] = {}
-        self._staged_outbox: List[OutboxEvent] = []
-        self._inserts: List[Account] = []
-        self._updates: List[Tuple[Account, int]] = []
-        self._outbox_inserts: List[OutboxEvent] = []
+        self._staged_accounts: dict[str, Account] = {}
+        self._staged_outbox: list[OutboxEvent] = []
+        self._inserts: list[Account] = []
+        self._updates: list[tuple[Account, int]] = []
+        self._outbox_inserts: list[OutboxEvent] = []
         self.accounts: AccountRepository = _InMemoryAccountRepo({}, [], [])
         self.outbox: OutboxRepository = _InMemoryOutboxRepo([], [])
 
@@ -178,7 +180,7 @@ class InMemoryUnitOfWork:
             # One account may be changed several times in this unit of work:
             # compare only the version it had when we FIRST read it.
             inserted = {acc.account_id for acc in self._inserts}
-            first_versions: Dict[str, int] = {}
+            first_versions: dict[str, int] = {}
             for bumped, expected_ver in self._updates:
                 first_versions.setdefault(bumped.account_id, expected_ver)
             used = {e.event_id for e in self._db.outbox}
@@ -258,7 +260,7 @@ class _SqliteAccountRepo:
         except sqlite3.IntegrityError as exc:
             raise DuplicateAccountError(f"account '{account.account_id}' already exists") from exc
 
-    def get(self, account_id: str) -> Optional[Account]:
+    def get(self, account_id: str) -> Account | None:
         row = self._conn.execute(
             "SELECT account_id, balance_cents, version FROM accounts WHERE account_id = ?",
             (account_id,),
@@ -300,7 +302,7 @@ class _SqliteOutboxRepo:
         except sqlite3.IntegrityError as exc:
             raise DuplicateEventError(f"event '{event.event_id}' already exists") from exc
 
-    def list_all(self) -> Tuple[OutboxEvent, ...]:
+    def list_all(self) -> tuple[OutboxEvent, ...]:
         rows = self._conn.execute("SELECT event_id, event_type, payload FROM outbox").fetchall()
         return tuple(OutboxEvent(r[0], r[1], r[2]) for r in rows)
 
@@ -310,7 +312,7 @@ class SqliteUnitOfWork:
 
     def __init__(self, db_path: str) -> None:
         self._db_path = db_path
-        self._conn: Optional[sqlite3.Connection] = None
+        self._conn: sqlite3.Connection | None = None
         self._committed = False
         self.accounts: AccountRepository
         self.outbox: OutboxRepository
@@ -351,7 +353,7 @@ def transfer_funds(
     amount_cents: int,
     transfer_id: str,
     *,
-    after_debit_hook: Optional[Callable[[], None]] = None,
+    after_debit_hook: Callable[[], None] | None = None,
 ) -> None:
     if isinstance(amount_cents, bool) or amount_cents <= 0:
         raise TransferError("amount_cents must be > 0")

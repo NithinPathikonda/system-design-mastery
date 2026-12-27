@@ -8,11 +8,13 @@ backpressure, and worker-thread exception isolation.
 """
 
 from __future__ import annotations
-from concurrent.futures import Future
+
 import queue
 import threading
 import time
-from typing import Any, Callable, List, Optional, Tuple, TypeVar
+from collections.abc import Callable
+from concurrent.futures import Future
+from typing import Any, TypeVar
 
 T = TypeVar("T")
 _SHUTDOWN_SENTINEL = object()
@@ -46,12 +48,12 @@ class CustomThreadPool:
         self._max_queue_size = max_queue_size
         # Reserve extra internal slots when bounded so shutdown sentinels never block.
         internal_max = 0 if max_queue_size == 0 else max_queue_size + num_workers
-        self._task_queue: "queue.Queue[Any]" = queue.Queue(maxsize=internal_max)
+        self._task_queue: queue.Queue[Any] = queue.Queue(maxsize=internal_max)
         self._pending_tasks = 0
         self._state_lock = threading.Lock()
         self._is_shutdown = False
         self._sentinels_sent = False
-        self._workers: List[threading.Thread] = []
+        self._workers: list[threading.Thread] = []
 
         for i in range(num_workers):
             worker = threading.Thread(
@@ -182,7 +184,7 @@ if __name__ == "__main__":
 
     # 4. Edge case: concurrent submit vs shutdown — every accepted task completes, rejected ones raise
     race_pool = CustomThreadPool(num_workers=2)
-    accepted: List[Future[int]] = []
+    accepted: list[Future[int]] = []
     rejected = [0]
     acc_lock = threading.Lock()
     start_race = threading.Barrier(2)

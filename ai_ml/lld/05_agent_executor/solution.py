@@ -7,14 +7,16 @@ complete step-by-step execution trace. Models and tools here are local fakes.
 """
 
 from __future__ import annotations
-from dataclasses import dataclass
-from enum import Enum, auto
+
 import hashlib
 import json
 import threading
 import time
-from typing import Any, Callable, Dict, List, Mapping, Optional, Protocol, Sequence, Tuple
 import uuid
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
+from enum import Enum, auto
+from typing import Any, Protocol
 
 Clock = Callable[[], float]
 
@@ -77,8 +79,8 @@ class MessageRole(Enum):
 class Message:
     role: MessageRole
     content: str
-    tool_call_id: Optional[str] = None
-    tool_name: Optional[str] = None
+    tool_call_id: str | None = None
+    tool_name: str | None = None
 
 
 @dataclass(frozen=True)
@@ -96,7 +98,7 @@ class ToolCall:
     call_id: str
     tool_name: str
     arguments: Mapping[str, Any]
-    idempotency_key: Optional[str] = None
+    idempotency_key: str | None = None
 
 
 @dataclass(frozen=True)
@@ -105,16 +107,16 @@ class ToolResult:
     tool_name: str
     ok: bool
     output: Any = None
-    error: Optional[str] = None
-    idempotency_key: Optional[str] = None
+    error: str | None = None
+    idempotency_key: str | None = None
     replayed: bool = False
 
 
 @dataclass(frozen=True)
 class ModelResponse:
     tokens_used: int
-    final_answer: Optional[str] = None
-    tool_call: Optional[ToolCall] = None
+    final_answer: str | None = None
+    tool_call: ToolCall | None = None
 
 
 @dataclass(frozen=True)
@@ -124,7 +126,7 @@ class TraceStep:
     detail: str
     tokens_used: int
     elapsed_s: float
-    idempotency_key: Optional[str] = None
+    idempotency_key: str | None = None
 
 
 @dataclass(frozen=True)
@@ -138,22 +140,22 @@ class RunLimits:
 class RunResult:
     run_id: str
     state: RunState
-    answer: Optional[str]
+    answer: str | None
     steps_taken: int
     tokens_used: int
     elapsed_s: float
-    trace: Tuple[TraceStep, ...]
-    error: Optional[str] = None
+    trace: tuple[TraceStep, ...]
+    error: str | None = None
 
 
-ToolHandler = Callable[[Mapping[str, Any], Optional[str]], Any]
+ToolHandler = Callable[[Mapping[str, Any], str | None], Any]
 
 
 @dataclass(frozen=True)
 class ToolSpec:
     name: str
     description: str
-    args: Tuple[ArgSpec, ...]
+    args: tuple[ArgSpec, ...]
     handler: ToolHandler
     has_side_effects: bool = False
 
@@ -183,7 +185,7 @@ class ToolRegistry:
     """Thread-safe registry and validator for agent tools."""
 
     def __init__(self) -> None:
-        self._tools: Dict[str, ToolSpec] = {}
+        self._tools: dict[str, ToolSpec] = {}
         self._lock = threading.Lock()
 
     def register(self, spec: ToolSpec) -> None:
@@ -206,12 +208,12 @@ class ToolRegistry:
             raise ToolValidationError(f"unknown tool '{name}'")
         return spec
 
-    def list_tools(self) -> Tuple[ToolSpec, ...]:
+    def list_tools(self) -> tuple[ToolSpec, ...]:
         with self._lock:
             return tuple(self._tools.values())
 
     @staticmethod
-    def validate_arguments(spec: ToolSpec, raw_args: Mapping[str, Any]) -> Dict[str, Any]:
+    def validate_arguments(spec: ToolSpec, raw_args: Mapping[str, Any]) -> dict[str, Any]:
         if not isinstance(raw_args, Mapping):
             raise ToolValidationError(f"arguments for '{spec.name}' must be a mapping")
         by_name = {arg.name: arg for arg in spec.args}
@@ -219,7 +221,7 @@ class ToolRegistry:
         if unknown:
             raise ToolValidationError(f"unexpected argument(s) for '{spec.name}': {', '.join(unknown)}")
 
-        validated: Dict[str, Any] = {}
+        validated: dict[str, Any] = {}
         for arg in spec.args:
             if arg.name in raw_args:
                 value = raw_args[arg.name]
@@ -245,11 +247,11 @@ class IdempotencyStore:
     """
 
     def __init__(self) -> None:
-        self._completed: Dict[str, ToolResult] = {}
-        self._in_flight: Dict[str, threading.Event] = {}
+        self._completed: dict[str, ToolResult] = {}
+        self._in_flight: dict[str, threading.Event] = {}
         self._lock = threading.Lock()
 
-    def begin(self, key: str) -> Tuple[Optional[ToolResult], bool]:
+    def begin(self, key: str) -> tuple[ToolResult | None, bool]:
         """Returns (cached_result, should_execute). Never holds the lock across execution."""
         while True:
             with self._lock:
@@ -261,7 +263,7 @@ class IdempotencyStore:
                     return None, True
             waiter.wait()
 
-    def finish(self, key: str, result: Optional[ToolResult]) -> None:
+    def finish(self, key: str, result: ToolResult | None) -> None:
         with self._lock:
             if result is not None:
                 self._completed[key] = result
@@ -293,8 +295,8 @@ class AgentExecutor:
         self,
         model: AgentModel,
         registry: ToolRegistry,
-        approval_callback: Optional[ApprovalCallback] = None,
-        limits: Optional[RunLimits] = None,
+        approval_callback: ApprovalCallback | None = None,
+        limits: RunLimits | None = None,
         clock: Clock = time.monotonic,
     ) -> None:
         self._model = model
@@ -303,10 +305,10 @@ class AgentExecutor:
         self._limits = limits or RunLimits()
         self._clock = clock
         self._idempotency = IdempotencyStore()
-        self._runs: Dict[str, RunResult] = {}
+        self._runs: dict[str, RunResult] = {}
         self._lock = threading.Lock()
 
-    def get_run(self, run_id: str) -> Optional[RunResult]:
+    def get_run(self, run_id: str) -> RunResult | None:
         with self._lock:
             return self._runs.get(run_id)
 
@@ -314,18 +316,18 @@ class AgentExecutor:
         with self._lock:
             self._runs[result.run_id] = result
 
-    def run(self, user_prompt: str, run_id: Optional[str] = None) -> RunResult:
+    def run(self, user_prompt: str, run_id: str | None = None) -> RunResult:
         rid = run_id or uuid.uuid4().hex[:12]
         start_time = self._clock()
-        messages: List[Message] = [Message(MessageRole.USER, user_prompt)]
-        trace: List[TraceStep] = []
+        messages: list[Message] = [Message(MessageRole.USER, user_prompt)]
+        trace: list[TraceStep] = []
         tokens_used = 0
         steps_taken = 0
 
         def elapsed() -> float:
             return self._clock() - start_time
 
-        def record(event: str, detail: str, idempotency_key: Optional[str] = None) -> None:
+        def record(event: str, detail: str, idempotency_key: str | None = None) -> None:
             trace.append(
                 TraceStep(
                     step_index=steps_taken,
@@ -451,7 +453,7 @@ class AgentExecutor:
         self,
         run_id: str,
         call: ToolCall,
-        record: Callable[[str, str, Optional[str]], None],
+        record: Callable[[str, str, str | None], None],
         is_expired: Callable[[], bool],
     ) -> ToolResult:
         try:
@@ -461,7 +463,7 @@ class AgentExecutor:
             record("tool_validation_error", f"{call.tool_name}: {err}", call.idempotency_key)
             return ToolResult(call.call_id, call.tool_name, ok=False, error=str(err))
 
-        idem_key: Optional[str] = None
+        idem_key: str | None = None
         if spec.has_side_effects:
             idem_key = derive_idempotency_key(run_id, call, validated)
             approved = self._request_approval(call, spec, idem_key)
@@ -496,7 +498,7 @@ class AgentExecutor:
                 record("tool_replayed", f"{spec.name} replayed from idempotency store", idem_key)
                 return replayed
 
-            result_to_cache: Optional[ToolResult] = None
+            result_to_cache: ToolResult | None = None
             try:
                 # Tool runs outside all locks.
                 output = spec.handler(validated, idem_key)
@@ -544,8 +546,8 @@ class ScriptedModel:
 
     def __init__(
         self,
-        steps: Optional[Sequence[ModelResponse]] = None,
-        responder: Optional[Callable[[Sequence[Message]], ModelResponse]] = None,
+        steps: Sequence[ModelResponse] | None = None,
+        responder: Callable[[Sequence[Message]], ModelResponse] | None = None,
     ) -> None:
         self._steps = list(steps or [])
         self._responder = responder
@@ -565,12 +567,12 @@ class ScriptedModel:
 
 if __name__ == "__main__":
     print("=== 1. Success with two tools (read-only + approved side effect with idempotency key) ===")
-    refund_keys: List[Optional[str]] = []
+    refund_keys: list[str | None] = []
 
-    def lookup_order(args: Mapping[str, Any], _key: Optional[str]) -> Dict[str, Any]:
+    def lookup_order(args: Mapping[str, Any], _key: str | None) -> dict[str, Any]:
         return {"order_id": args["order_id"], "amount_cents": 4200}
 
-    def issue_refund(args: Mapping[str, Any], idempotency_key: Optional[str]) -> Dict[str, Any]:
+    def issue_refund(args: Mapping[str, Any], idempotency_key: str | None) -> dict[str, Any]:
         refund_keys.append(idempotency_key)
         return {"refunded_order": args["order_id"], "amount_cents": args["amount_cents"]}
 
@@ -594,7 +596,7 @@ if __name__ == "__main__":
         )
     )
 
-    seen_approvals: List[Tuple[str, Optional[str]]] = []
+    seen_approvals: list[tuple[str, str | None]] = []
 
     def approve_all(call: ToolCall, spec: ToolSpec) -> bool:
         seen_approvals.append((spec.name, call.idempotency_key))
@@ -636,7 +638,7 @@ if __name__ == "__main__":
     assert executor.get_run("run-1") == result
 
     print("=== 2. Unknown tool, bad arguments, and a raising tool are all recoverable ===")
-    def flaky_tool(args: Mapping[str, Any], _key: Optional[str]) -> str:
+    def flaky_tool(args: Mapping[str, Any], _key: str | None) -> str:
         if args["fail"]:
             raise RuntimeError("downstream timeout")
         return "recovered"
@@ -650,7 +652,7 @@ if __name__ == "__main__":
         )
     )
 
-    observed_errors: List[str] = []
+    observed_errors: list[str] = []
 
     def recovery_script(messages: Sequence[Message]) -> ModelResponse:
         tool_msgs = [m for m in messages if m.role is MessageRole.TOOL]
@@ -718,7 +720,7 @@ if __name__ == "__main__":
     print("=== 4. Denied approval means side-effecting tool never runs ===")
     delete_calls = [0]
 
-    def delete_account(args: Mapping[str, Any], _key: Optional[str]) -> str:
+    def delete_account(args: Mapping[str, Any], _key: str | None) -> str:
         delete_calls[0] += 1
         return f"deleted {args['user_id']}"
 
@@ -759,12 +761,12 @@ if __name__ == "__main__":
     release_slow = threading.Event()
     fast_finished_while_slow_blocked = False
 
-    def slow_tool(_args: Mapping[str, Any], _key: Optional[str]) -> str:
+    def slow_tool(_args: Mapping[str, Any], _key: str | None) -> str:
         started_slow.set()
         assert release_slow.wait(timeout=2.0)
         return "slow-done"
 
-    def fast_tool(_args: Mapping[str, Any], _key: Optional[str]) -> str:
+    def fast_tool(_args: Mapping[str, Any], _key: str | None) -> str:
         return "fast-done"
 
     conc_registry = ToolRegistry()
@@ -779,7 +781,7 @@ if __name__ == "__main__":
         return ModelResponse(1, tool_call=ToolCall(f"c-{tool_name}", tool_name, {}))
 
     shared_exec = AgentExecutor(ScriptedModel(responder=per_prompt_model), conc_registry)
-    slow_out: List[RunResult] = []
+    slow_out: list[RunResult] = []
     t_slow = threading.Thread(target=lambda: slow_out.append(shared_exec.run("slow")))
     t_slow.start()
     assert started_slow.wait(timeout=2.0)
@@ -790,7 +792,7 @@ if __name__ == "__main__":
     assert fast_finished_while_slow_blocked and slow_out[0].answer == "slow-done"
 
     print("=== 6. Keys never collide across runs or tools; approval problems fail closed ===")
-    sent: List[str] = []
+    sent: list[str] = []
     mail_registry = ToolRegistry()
     for tool in ("email", "sms"):
         mail_registry.register(

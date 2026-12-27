@@ -10,10 +10,11 @@ Adapter & Facade Patterns (Structural) - SDE-III Implementation
 """
 
 from __future__ import annotations
+
+import threading
 from dataclasses import dataclass
 from decimal import Decimal
-import threading
-from typing import Tuple, Dict, Optional, Protocol
+from typing import Protocol
 
 
 class CommerceError(Exception):
@@ -43,7 +44,7 @@ class PaymentOutcomeUnknownError(CheckoutError):
 @dataclass(frozen=True)
 class PaymentResult:
     ok: bool
-    tx_id: Optional[str] = None
+    tx_id: str | None = None
     reason: str = ""
 
 
@@ -61,9 +62,9 @@ class LegacyVendorSdkError(Exception):
 class LegacyPaymentVendorSdk:
     """Incompatible third-party legacy SDK using formatted dollar strings and custom errors."""
 
-    def __init__(self, *, fail_mode: Optional[str] = None) -> None:
+    def __init__(self, *, fail_mode: str | None = None) -> None:
         self.fail_mode = fail_mode  # None, "decline", "network_error", "malformed"
-        self.charges: Dict[str, str] = {}
+        self.charges: dict[str, str] = {}
         self.refunds: list[str] = []
         self._seq = 0
         self._lock = threading.Lock()
@@ -136,7 +137,7 @@ class LegacyPaymentAdapter:
 # ==============================================================================
 
 class InventoryService:
-    def __init__(self, stock: Dict[str, int]) -> None:
+    def __init__(self, stock: dict[str, int]) -> None:
         self._stock = dict(stock)
         self._lock = threading.Lock()
 
@@ -192,7 +193,7 @@ class ECommerceOrderFacade:
         self._inventory = inventory
         self._shipping = shipping
         # order_id -> (details, receipt). receipt is None while running or unknown.
-        self._orders: Dict[str, Tuple[tuple, Optional[OrderReceipt]]] = {}
+        self._orders: dict[str, tuple[tuple, OrderReceipt | None]] = {}
         self._orders_lock = threading.Lock()
 
     def place_order(
@@ -246,7 +247,7 @@ class ECommerceOrderFacade:
         if not self._inventory.reserve_stock(item_id, quantity):
             raise CheckoutError(f"insufficient inventory for '{item_id}'")
 
-        tx_id: Optional[str] = None
+        tx_id: str | None = None
         try:
             payment = self._payment.charge(user_id, total_cents, idempotency_key=order_id)
             if not payment.ok or payment.tx_id is None:

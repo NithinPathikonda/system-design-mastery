@@ -9,11 +9,11 @@ automatically roll back all previously applied sub-commands in reverse order.
 
 from __future__ import annotations
 
-from contextlib import contextmanager
-from typing import Iterator
-from collections import deque
 import threading
-from typing import Deque, List, Optional, Protocol, Sequence
+from collections import deque
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
+from typing import Protocol
 
 
 class CommandError(Exception):
@@ -97,7 +97,7 @@ class DeleteTextCommand:
         self._doc = doc
         self._pos = pos
         self._length = length
-        self._deleted: Optional[str] = None
+        self._deleted: str | None = None
 
     @property
     def description(self) -> str:
@@ -131,7 +131,7 @@ class MacroCommand:
         return f"macro:{self._name}({len(self._commands)} steps)"
 
     def execute(self) -> None:
-        completed: List[Command] = []
+        completed: list[Command] = []
         try:
             for cmd in self._commands:
                 cmd.execute()
@@ -158,11 +158,11 @@ class CommandInvoker:
     def __init__(self, max_history: int = 100) -> None:
         if isinstance(max_history, bool) or max_history < 1:
             raise ValueError(f"max_history must be >= 1, got {max_history!r}")
-        self._undo_stack: Deque[Command] = deque(maxlen=max_history)
-        self._redo_stack: List[Command] = []
-        self._audit_log: List[str] = []
+        self._undo_stack: deque[Command] = deque(maxlen=max_history)
+        self._redo_stack: list[Command] = []
+        self._audit_log: list[str] = []
         self._lock = threading.Lock()
-        self._owner: Optional[int] = None
+        self._owner: int | None = None
 
     @contextmanager
     def _exclusive(self) -> Iterator[None]:

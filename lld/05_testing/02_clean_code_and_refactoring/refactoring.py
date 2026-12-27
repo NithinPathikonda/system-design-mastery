@@ -5,11 +5,11 @@ except for one bug that the comparison found and that we fix on purpose.
 """
 
 from __future__ import annotations
+
+from collections.abc import Callable
 from dataclasses import dataclass
 from enum import Enum
 from itertools import product
-from typing import Callable
-
 
 # --- Before ------------------------------------------------------------------
 

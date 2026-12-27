@@ -9,10 +9,12 @@ Simulation: one step moves a car one floor or opens its doors, so tests need no 
 """
 
 from __future__ import annotations
+
+import threading
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from enum import Enum
-import threading
-from typing import Callable, Protocol, Sequence
+from typing import Protocol
 
 
 class ElevatorError(Exception):

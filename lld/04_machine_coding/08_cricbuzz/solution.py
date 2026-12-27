@@ -9,9 +9,10 @@ Simplifications: no free hits, follow-on, penalty runs or DLS.
 """
 
 from __future__ import annotations
+
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from enum import Enum
-from typing import Callable, Dict, List, Optional, Sequence
 
 
 class CricketError(Exception):
@@ -29,11 +30,11 @@ class InningsClosedError(CricketError):
 @dataclass(frozen=True)
 class MatchFormat:
     name: str
-    overs: Optional[int]  # None means unlimited
+    overs: int | None  # None means unlimited
     innings_per_side: int
 
     @property
-    def max_overs_per_bowler(self) -> Optional[int]:
+    def max_overs_per_bowler(self) -> int | None:
         return None if self.overs is None else -(-self.overs // 5)
 
 
@@ -79,8 +80,8 @@ class Delivery:
     bowler: str
     runs: int = 0  # off the bat or run, without the automatic penalty
     extra: Extra = Extra.NONE
-    wicket: Optional[Wicket] = None
-    out_player: Optional[str] = None  # for run outs; default is the striker
+    wicket: Wicket | None = None
+    out_player: str | None = None  # for run outs; default is the striker
 
 
 @dataclass
@@ -120,18 +121,18 @@ class Team:
 
 
 class Innings:
-    def __init__(self, batting: Team, bowling: Team, fmt: MatchFormat, target: Optional[int] = None) -> None:
+    def __init__(self, batting: Team, bowling: Team, fmt: MatchFormat, target: int | None = None) -> None:
         self.batting, self.bowling = batting, bowling
         self._format = fmt
         self.target = target
         self.runs = self.wickets = self.legal_balls = 0
         self.is_closed = False
-        self.batters: Dict[str, BatterStats] = {p: BatterStats() for p in batting.players[:2]}
-        self.bowlers: Dict[str, BowlerStats] = {}
+        self.batters: dict[str, BatterStats] = {p: BatterStats() for p in batting.players[:2]}
+        self.bowlers: dict[str, BowlerStats] = {}
         self.striker, self.non_striker = batting.players[0], batting.players[1]
         self._waiting = list(batting.players[2:])
-        self._over_bowler: Optional[str] = None
-        self._last_over_bowler: Optional[str] = None
+        self._over_bowler: str | None = None
+        self._last_over_bowler: str | None = None
 
     @property
     def overs(self) -> str:
@@ -232,9 +233,9 @@ Subscriber = Callable[[ScoreEvent], None]
 class Match:
     def __init__(self, first: Team, second: Team, fmt: MatchFormat) -> None:
         self._teams, self._format = (first, second), fmt
-        self.innings: List[Innings] = [Innings(first, second, fmt)]
-        self.result: Optional[str] = None
-        self._subscribers: List[Subscriber] = []
+        self.innings: list[Innings] = [Innings(first, second, fmt)]
+        self.result: str | None = None
+        self._subscribers: list[Subscriber] = []
 
     @property
     def current(self) -> Innings:

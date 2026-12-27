@@ -16,15 +16,15 @@ Highlights:
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from datetime import date, datetime, timedelta
-from enum import Enum, auto
 import itertools
 import math
 import threading
 import time
-from typing import Callable, Mapping, Protocol, Sequence
-
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import date, datetime, timedelta
+from enum import Enum, auto
+from typing import Protocol
 
 # ---------------------------------------------------------------------------
 # Domain Exceptions

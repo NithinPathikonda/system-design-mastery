@@ -14,16 +14,15 @@ Demonstrates key Python 3.11+ asyncio vs. threading mechanics and pitfalls:
 """
 
 from __future__ import annotations
+
 import asyncio
-from concurrent.futures import ThreadPoolExecutor
 import threading
 import time
-from typing import List
-
+from concurrent.futures import ThreadPoolExecutor
 
 # --- 1. Bounded async fan-out on a single thread ------------------------------
 
-async def bounded_async_fanout(total_tasks: int, max_concurrent: int) -> tuple[List[int], int, int]:
+async def bounded_async_fanout(total_tasks: int, max_concurrent: int) -> tuple[list[int], int, int]:
     sem = asyncio.Semaphore(max_concurrent)
     active = 0
     peak = 0
@@ -126,7 +125,7 @@ async def verify_timeout_and_cleanup() -> None:
     try:
         await asyncio.wait_for(slow_job(), timeout=0.02)
         raise AssertionError("slow_job must time out")
-    except asyncio.TimeoutError:
+    except TimeoutError:
         pass
     assert cleaned_up is True
 
@@ -161,7 +160,7 @@ async def verify_taskgroup_cancels_siblings() -> None:
 async def verify_cross_thread_handoff() -> None:
     loop = asyncio.get_running_loop()
     async_queue: asyncio.Queue[str] = asyncio.Queue()
-    thread_errors: List[BaseException] = []
+    thread_errors: list[BaseException] = []
 
     async def enqueue_on_loop(item: str) -> None:
         await async_queue.put(item)

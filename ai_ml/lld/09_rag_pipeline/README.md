@@ -178,4 +178,3 @@ sequenceDiagram
 ```
 
 **Say while drawing:** Only the tenant's own chunks are ranked, and `ACLAuthorizer.allowed_docs()` then walks that ranking until `top_k` allowed chunks are found. Restricted documents never reach `LLMGenerator`, and an authorizer error fails closed. External embedding and generation calls happen outside locks, and a generator timeout moves the idempotency slot to `UNKNOWN` until `reconcile_generation()` resolves it.
-

@@ -6,12 +6,12 @@ Memento: save and restore a drawing without exposing its insides.
 """
 
 from __future__ import annotations
-from abc import ABC, abstractmethod
-import copy
-from dataclasses import FrozenInstanceError, dataclass, field
-import threading
-from typing import Protocol, TypeVar
 
+import copy
+import threading
+from abc import ABC, abstractmethod
+from dataclasses import FrozenInstanceError, dataclass, field
+from typing import Protocol, TypeVar
 
 # --- 1. Flyweight: share the heavy, unchanging part --------------------------
 

@@ -13,16 +13,16 @@ Highlights:
 
 from __future__ import annotations
 
-from bisect import bisect_right
-from collections import deque
-from contextlib import contextmanager
-from dataclasses import dataclass, field
-from enum import Enum, auto
 import math
 import threading
 import time
-from typing import Callable, Iterator, Protocol
-
+from bisect import bisect_right
+from collections import deque
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass, field
+from enum import Enum, auto
+from typing import Protocol
 
 # ---------------------------------------------------------------------------
 # Domain Exceptions
@@ -569,8 +569,8 @@ class TextEditor:
 
 
 if __name__ == "__main__":
-    from concurrent.futures import ThreadPoolExecutor
     import random
+    from concurrent.futures import ThreadPoolExecutor
 
     def rejects(error: type[Exception], action: Callable[[], object]) -> None:
         try:

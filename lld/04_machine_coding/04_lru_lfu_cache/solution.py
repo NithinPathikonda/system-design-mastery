@@ -7,8 +7,9 @@ Algorithms:
 """
 
 from __future__ import annotations
+
 import threading
-from typing import Dict, Generic, Optional, TypeVar
+from typing import Generic, TypeVar
 
 K = TypeVar("K")
 V = TypeVar("V")
@@ -30,8 +31,8 @@ class Node(Generic[K, V]):
         self.key: K = key
         self.value: V = value
         self.freq: int = freq
-        self.prev: Optional[Node[K, V]] = None
-        self.next: Optional[Node[K, V]] = None
+        self.prev: Node[K, V] | None = None
+        self.next: Node[K, V] | None = None
 
 
 class DoublyLinkedList(Generic[K, V]):
@@ -59,7 +60,7 @@ class DoublyLinkedList(Generic[K, V]):
         node.next = None
         self.size -= 1
 
-    def remove_tail(self) -> Optional[Node[K, V]]:
+    def remove_tail(self) -> Node[K, V] | None:
         if self.size == 0 or not self.tail.prev or self.tail.prev is self.head:
             return None
         lru_node = self.tail.prev
@@ -74,11 +75,11 @@ class DoublyLinkedList(Generic[K, V]):
 class LRUCache(Generic[K, V]):
     def __init__(self, capacity: int) -> None:
         self.capacity = _checked_capacity(capacity)
-        self._cache: Dict[K, Node[K, V]] = {}
+        self._cache: dict[K, Node[K, V]] = {}
         self._list: DoublyLinkedList[K, V] = DoublyLinkedList()
         self._lock = threading.RLock()
 
-    def get(self, key: K) -> Optional[V]:
+    def get(self, key: K) -> V | None:
         with self._lock:
             node = self._cache.get(key)
             if node is None:
@@ -114,8 +115,8 @@ class LRUCache(Generic[K, V]):
 class LFUCache(Generic[K, V]):
     def __init__(self, capacity: int) -> None:
         self.capacity = _checked_capacity(capacity)
-        self._key_map: Dict[K, Node[K, V]] = {}
-        self._freq_map: Dict[int, DoublyLinkedList[K, V]] = {}
+        self._key_map: dict[K, Node[K, V]] = {}
+        self._freq_map: dict[int, DoublyLinkedList[K, V]] = {}
         self._min_freq = 0
         self._lock = threading.RLock()
 
@@ -133,7 +134,7 @@ class LFUCache(Generic[K, V]):
         new_list = self._freq_map.setdefault(node.freq, DoublyLinkedList())
         new_list.add_to_head(node)
 
-    def get(self, key: K) -> Optional[V]:
+    def get(self, key: K) -> V | None:
         with self._lock:
             node = self._key_map.get(key)
             if node is None:
@@ -173,9 +174,9 @@ class SlowModel:
     def __init__(self, capacity: int, by_frequency: bool) -> None:
         self._capacity = capacity
         self._by_frequency = by_frequency
-        self._items: Dict[int, int] = {}
-        self._uses: Dict[int, int] = {}
-        self._last: Dict[int, int] = {}
+        self._items: dict[int, int] = {}
+        self._uses: dict[int, int] = {}
+        self._last: dict[int, int] = {}
         self._now = 0
 
     def _touch(self, key: int) -> None:
@@ -183,7 +184,7 @@ class SlowModel:
         self._last[key] = self._now
         self._uses[key] = self._uses.get(key, 0) + 1
 
-    def get(self, key: int) -> Optional[int]:
+    def get(self, key: int) -> int | None:
         if key not in self._items:
             return None
         self._touch(key)

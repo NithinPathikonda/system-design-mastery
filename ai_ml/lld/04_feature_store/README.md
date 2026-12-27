@@ -156,4 +156,3 @@ sequenceDiagram
 ```
 
 **Say while drawing:** One `ingest()` call updates both `OfflineStore` and `OnlineStore` under a shared lock so training and serving read the same definitions and TTL rules. Checking `available_time <= at` in `as_of()` stops late-arriving backfill events from leaking future information into historical training rows.
-

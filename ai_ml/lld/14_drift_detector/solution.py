@@ -15,14 +15,14 @@ Highlights:
 from __future__ import annotations
 
 import bisect
-from collections import Counter, deque
-from dataclasses import dataclass, field
-from enum import Enum, auto
 import itertools
 import math
 import threading
-from typing import Callable, Protocol, Sequence
-
+from collections import Counter, deque
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass, field
+from enum import Enum, auto
+from typing import Protocol
 
 # ---------------------------------------------------------------------------
 # Domain Exceptions
