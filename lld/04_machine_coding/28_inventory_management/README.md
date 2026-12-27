@@ -3,6 +3,15 @@
 
 ---
 
+## The idea
+- **Hard part**: reserving multi-SKU stock across several warehouses with expiry timers while running custom warehouse-selection logic outside the lock and never overselling.
+- **Picture it**: a warehouse shelf split into open stock and a taped-off "packed for checkout" zone. Reservations move items into the taped zone with a timer; only payment ships them out, and expired baskets go back onto the shelf.
+- **Key idea**: track `on_hand` and `reserved` separately (`available = on_hand - reserved`), run `WarehouseAllocationStrategy.plan()` outside the lock on a snapshot, validate the plan, and atomically re-verify every planned line under the lock.
+- **Why the simple way fails**: subtracting `on_hand` directly during checkout breaks shelf audits when 40 out of 100 carts abandon, and letting a bad strategy skip validation loops forever instead of failing cleanly.
+- **Remember**: "Separate `on_hand` from `reserved`, run allocation planning outside the lock with atomic re-verification, and sweep expired holds before reading stock."
+
+---
+
 ## 1. Functional Requirements (FR)
 - Track per-warehouse, per-SKU `on_hand`, `reserved`, `available` (`on_hand - reserved`), and `reorder_threshold`.
 - Restock inventory and transfer available (never reserved) units atomically between warehouses with idempotency keys.
@@ -39,7 +48,29 @@
 
 ---
 
-## 5. Follow-Up Interview Questions
+## 5. Build Order and Costs
+A plan for 60 minutes. Get the first three rows running before you add more.
+
+| Minutes | Build | Say or ask |
+|---|---|---|
+| 0–10 | `_SkuBucket` (`on_hand`, `reserved`, `reorder_threshold`), `ReservationStatus`, `StockLedgerEntry` | Ask: can one order split across multiple warehouses, and how long should holds last? |
+| 10–25 | `add_warehouse()`, `restock()`, `transfer()`, `stock_level()` | Only `commit()` and `transfer()` touch `on_hand` and append ledger rows |
+| 25–40 | `SingleWarehouseFirstStrategy` and lock-free `reserve()` with `_validate_plan()` | Validate the strategy's plan against the snapshot before retrying on races |
+| 40–50 | Lazy expiry sweep (`_expire_all_due_locked`), `commit()`, `release()` | Re-verify every planned line atomically under lock so no SKU oversells |
+| 50–60 | Low-stock alert listeners outside lock, idempotency, concurrency tests | Test racing orders, expired holds, and a broken allocation strategy |
+
+| Operation | Cost | Why |
+|---|---|---|
+| `restock()`, `stock_level()`, `get_reservation()` | O(R_act + A_exp) | Lazily sweeps all `R_act` active reservation IDs and frees `A_exp` expired lines under lock |
+| `transfer()` | O(R_act + A_exp + listeners) | Sweeps expired holds, updates two warehouses, and may emit a low-stock alert to listeners |
+| `reserve()` | O(M log M + R_act + A_exp + S_total + W log W + W × M) per attempt | Snapshots all `S_total` `(warehouse, sku)` buckets; `SingleWarehouseFirstStrategy` sorts `W` warehouses and checks `M` order SKUs |
+| `commit()` / `release()` | O(R_act + A_exp + P × listeners) / O(R_act + A_exp + P) | Sweeps expired holds and updates `P` allocation lines (`commit()` may fire a low-stock alert per line) |
+| `ledger()` | O(E) | Returns a shallow copy of all `E` ledger entries |
+| Memory | O(S_total + reservations + E + idempotency_keys) | Historical reservations, ledger entries, and idempotency records stay in memory |
+
+---
+
+## 6. Follow-Up Interview Questions
 1. **Why track `on_hand` and `reserved` separately instead of decrementing `on_hand` immediately during `reserve()`?**
    Physical units have not left the warehouse until an order commits and ships. Tracking `on_hand` and `reserved` separately lets warehouse counts reconcile cleanly against physical shelf audits, makes expiring/releasing a hold a pure `reserved -= qty` change without creating phantom stock-in ledger events, and ensures `transfer()` only moves unreserved units.
 2. **Why run `WarehouseAllocationStrategy.plan()` outside `self._lock` with a retry loop instead of holding the lock during planning?**
@@ -51,7 +82,7 @@
 
 ---
 
-## 6. Practise, Then Compare
+## 7. Practise, Then Compare
 Try implementing the service yourself first, then compare with [solution.py](./solution.py).
 
 ```bash
@@ -60,7 +91,7 @@ python3 lld/04_machine_coding/28_inventory_management/solution.py
 
 ---
 
-## 7. Diagrams
+## 8. Diagrams
 Draw these yourself first, then compare. [How to draw them](../../../interview_kit/drawing_guide.md).
 
 ### Classes
