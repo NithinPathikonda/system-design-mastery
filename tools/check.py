@@ -25,6 +25,7 @@ CONCEPT_GLOBS = (
     "lld/01_solid_principles/*/README.md",
     "lld/02_design_patterns/*/README.md",
     "lld/03_concurrency/*/README.md",
+    "lld/05_testing/*/README.md",
     "ai_ml/hld/00_fundamentals/[a-z]*.md",
 )
 SECTIONS = ("in one minute", "how it works", "use cases", "when not to use it",

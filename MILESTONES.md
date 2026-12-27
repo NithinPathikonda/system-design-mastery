@@ -108,6 +108,16 @@ Priority: **P0** = asked very often, **P1** = common, **P2** = nice to have.
 
 **Gate 4**: cross-review of M7, same rules as Gate 1. Claude reviewed the Antigravity column; the 25 LLD diagrams still need a review by Antigravity.
 
+#### M8: Gaps found in the final review
+| Claude | Antigravity |
+|---|---|
+| [x] `interview_kit/behavioural_guide.md` | [ ] The 10 open problems in M6 |
+| [x] AI/ML guides `classic_ml_basics.md`, `agents_and_mcp.md` | [ ] Review the diagrams of the 25 LLD problems (Gate 4) |
+| [x] `lld/05_testing/01_unit_testing`, `20_incidents_privacy_and_cost` | [ ] Review Claude's five new pages |
+| [x] One study plan: `STUDY_PLAN.md`; the roadmap now points to it | |
+
+**Gate 5**: cross-review of M8 and the M6 problems, same rules as Gate 1.
+
 ---
 
 ## 3. Quality standard (both tools)
@@ -143,7 +153,7 @@ Priority: **P0** = asked very often, **P1** = common, **P2** = nice to have.
 
 ## 4. Working rules
 1. Only edit folders assigned to you. Claude alone edits shared files: root files, `index.html`, `ai_ml/README.md` and this file.
-2. Antigravity uses one branch per milestone, `antigravity/m1` to `antigravity/m4`, started from the latest `claude/dreamy-pascal-fyqc2i`.
+2. Antigravity uses one branch per milestone, such as `antigravity/m6`, started from the latest `claude/dreamy-pascal-fyqc2i`.
 3. One commit per topic. No merging to `main`.
 4. Finish all P0 items in a milestone before P1, and P1 before P2.
 

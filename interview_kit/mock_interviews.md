@@ -90,4 +90,4 @@ Score each line 1 to 4. **1** missed it. **2** did it with much help. **3** did 
 Total out of 28. As a personal target, not a company rule: 22 or more with no 1s before moving on. Retry weak topics after a week.
 
 ## Behavioural round
-Prepare six true stories from your own work: a hard bug, a design choice you made, a disagreement, a failure, helping someone, and delivering under a deadline. For each: situation, your task, what **you** did, result, what you learned. Never invent numbers.
+Use the [behavioural guide](./behavioural_guide.md): eight true stories, common questions and the follow-ups to expect. Never invent a story or a number.

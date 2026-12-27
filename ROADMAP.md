@@ -1,4 +1,6 @@
-# 12-Week SDE-3 Mastery Roadmap (Tailored for 2 YoE Engineers)
+# SDE-3 Roadmap: What to Learn in Each Phase (for 2 YoE Engineers)
+
+> **Which plan do I follow?** The [study plan](./STUDY_PLAN.md). It has the dates and every topic, for 24 weeks. This page explains *why* each phase matters and covers weeks 1 to 16 with the same week numbers.
 
 > **Profile**: Software Engineer with ~2 years of experience (SDE-1 / early SDE-2).
 > **Goal**: Solidify fundamental engineering mental models, eliminate superficial knowledge, and bridge the gap to **SDE-III / Staff Software Engineer** in both Low-Level Design (Python) and High-Level Distributed Systems.
@@ -39,7 +41,7 @@ This roadmap builds your knowledge from **first principles** up to Staff-level t
 
 ## 🗓️ Phase 2: Design Patterns for Machine Coding (Weeks 3 – 4)
 
-**Focus**: The 8 design patterns that appear in 95% of machine coding rounds.
+**Focus**: The eight design patterns to learn first for machine coding rounds.
 
 - **Week 3: Behavioral Patterns**
   - **Strategy Pattern**: Dynamic pricing, fee calculators, discount engines.
