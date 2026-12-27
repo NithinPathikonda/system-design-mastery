@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:5d86cd0765b51869c87499d7a57457ffeca1100b0b4458760df266d8e65e8fa5",
+  "claims": [
+    {
+      "id": "claim_a436be68986842dfa897cd69e272239a",
+      "statement": "The study plan is the order to follow, and it also offers a shorter P0-only path.",
+      "evidence": [
+        {
+          "resource": "repo://README.md#L55-L55",
+          "version": "repo-lines-v1:sha256:47bc04ad366dc2cdcbd2782e496536ca745bb2ad81388a41ddcd283005052bb6:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNDdiYzA0YWQzNjZkYzJjZGNiZDI3ODJlNDk2NTM2Y2E3NDViYjJhZDgxMzg4YTQxZGRjZDI4MzAwNTA1MmJiNiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNDdiYzA0YWQzNjZkYzJjZGNiZDI3ODJlNDk2NTM2Y2E3NDViYjJhZDgxMzg4YTQxZGRjZDI4MzAwNTA1MmJiNiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiODViMWVjZTIyYmUwYzczYWM3NGQ4NzZkMDIzZjRlNGQ1NDA2NWFiZTQ5MTM1MWQyNjQxY2UzZDJlMzMxODgxOSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMDAxZjJlYzE3NTkzYzEwNTRlYjQ2MzY3ZDg0NTNlZjI0YTE3M2NlOTZiNzExN2Q5MWY5YTY4ZDQ0ZmVmOGIwMSJ9"
+        },
+        {
+          "resource": "repo://STUDY_PLAN.md#L58-L58",
+          "version": "repo-lines-v1:sha256:84ac0446c63e3392ebfb73d465936bbce685523feac07c0a554de5c685f9e56e:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiODRhYzA0NDZjNjNlMzM5MmViZmI3M2Q0NjU5MzZiYmNlNjg1NTIzZmVhYzA3YzBhNTU0ZGU1YzY4NWY5ZTU2ZSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiODRhYzA0NDZjNjNlMzM5MmViZmI3M2Q0NjU5MzZiYmNlNjg1NTIzZmVhYzA3YzBhNTU0ZGU1YzY4NWY5ZTU2ZSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZDNjYTMwNTBlZDc0YWE3MDYyMDVjOTgyYzVlYjViYWRjMmQ0MDI2M2RiMWQxNTE2MmM2NDMxNDE0YTljNDU4NSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiODg3ZTEwNjM1ZGFkYTM4MjdmYWNlYTIxOWZmMjYzMjllYzNjNjU1MGU0NDU4MzJhZmIyYTE0NDA1ZDk5ZGM0YyJ9"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.11.0",
+    "at": "2026-12-27T18:28:04.842Z"
+  }
+}

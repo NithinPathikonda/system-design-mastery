@@ -1,0 +1,62 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:1c79232684de6d3a546a6095e5f3d79d5f4f4d4fd6f69e9389f8ce54febdd60b",
+  "claims": [
+    {
+      "id": "claim_a18b723478f0429997aa8c85a86c275a",
+      "statement": "Quick hooks run at commit, and the strict repo check runs at push.",
+      "evidence": [
+        {
+          "resource": "repo://.pre-commit-config.yaml#L29-L33",
+          "version": "repo-lines-v1:sha256:39b6664055cc77b7a3d203edc1de8ae87d29e3f8917b278bc8c84c308a268fe2:eyJzZWxlY3RlZExpbmVDb3VudCI6NSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiOTI0MGVhMTcwNmVmYzI0ZWE5MWI1OGFhOGI4M2E4YTUyYjNjOTIzYTY0MjhlZDc4YzgwODFhM2FlMTY5YmNmNyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiOWRlODE1OWEzNmM4ODk5MGEyNWU1YzdmMjYzMTk3NTE2M2VlYWFjZDhlZTc3NWNjNmUxZTAwM2M0YzI3ZmI3NSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNjkwZWVhN2M1OWI4ODhhMDk2MjBiYTI0MDY1ZDcwN2I5NTllNjZkYzJmNDY0ZmQzMDBlNDM0ZjgxZTc4ZWQxZCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjAsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSJ9"
+        },
+        {
+          "resource": "repo://.pre-commit-config.yaml#L4-L27",
+          "version": "repo-lines-v1:sha256:71fd1ddfbebda79ce433b0e92008ce66f2ba70a98349eda82d1be823dd30999b:eyJzZWxlY3RlZExpbmVDb3VudCI6MjQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImY3Y2FkYTMxOTdlY2M0ZDliZjExODI0N2ZhNWFmMDM4MjQ3N2M5ZjY5OWUwMzVhMDI5OTgzZGNjMjQzZjU0NDciLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjA5N2E2MzEzNWU4OGI1ZTgwYzYwN2RhMmJhZDg5YTU3NWQ3MzdmZjJkMGRlMzM4MDg4MTA4N2RhZGExNWIzZDAiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjgxNTgwM2NkYzRlMGVjNTYzZDQyN2ZiZWRkZWEzZDRjMGY0MmI4NTkzNzM5OTI3NmRiYTRkNDNlZTQ2OTEzMzQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjRkYjVjNTAyYjVjMmYwZjg1MjkwYmY5ZmZlYTEyYjliZjQ4YjA4YjA3ODBmN2FiOWIxMzZiMjYxNDg5ZmZhN2YifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_c8820a5149904803b16ab5c1966945ad",
+      "statement": "GitHub runs the hooks and the strict check on pull requests and on pushes to main.",
+      "evidence": [
+        {
+          "resource": "repo://.github/workflows/check.yml#L22-L24",
+          "version": "repo-lines-v1:sha256:b76b428500bdbb3b6428e4f820d6d8ae1051e029f3944f4e41244da8bb22c1ef:eyJzZWxlY3RlZExpbmVDb3VudCI6MywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYzg3ODQ3NTdmNzA1NmZiODZiMmYzY2Q4MDY0OTU1OWUwZWIxNjE5YTQ1ZjVlNmEzOTkxN2M1ZTQ0MDdiOTEyOCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMzA0MDQ0ZGZjYWYxN2FiMTY3NGZkY2FkYTc5YTE1Y2Q2NmU0ZGI2YjRkYzE1ZDIxN2M3M2I1YzUwMDFhMDIwMyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNTk3OTA2ZmI2NDhiZGQ3NDUwNzBiZTkwNTZkNjQyMmY1Y2QzMGI5NGQyM2IwMjhhYzk5MzI3YzkyNWFmMjgxMiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjAsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSJ9"
+        },
+        {
+          "resource": "repo://.github/workflows/check.yml#L3-L6",
+          "version": "repo-lines-v1:sha256:fbfecf2304feab27170e285408645582d4b51b96a2a8bd73072a96c8628ec8a4:eyJzZWxlY3RlZExpbmVDb3VudCI6NCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZTk2ZGM0ODE0OWY1YTgzZDFlZDZkYmIzOWJiYzdlMmI5MDJhYTNkMzRkNmJkNWFlNGIyOTFiNjhkZjBjYTc5YSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNjBhODYxMTcyZTY0ZGVmN2E1NTAxN2ZlZDc5YzgyMTY4YzA2ZTc5ZGM2ZWE0YjQ4NWIwZmQ3ZjU3MDFjZDE1MCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjIsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMjFlNjNmZjBlYjJlOTkzZTEyZDA0ZDVmOTRmYzA4MzY5NTczZjM5NTBjOTdiM2E4MDc4NGExMzA5ZmQwOGJhNyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiN2UyNzQyMjRlOTgyODgxZDk4MWI4YWRkZmRkYzk4ODBiMmYxZDA3ODAzMTVkNzBkNWQ1MTkxYzc1Zjk1YTViMiJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_a6f24c54ea7a40a68529a90afd7797a2",
+      "statement": "Only incomplete concept pages and pages without the idea depend on --strict; all other checks always fail the run.",
+      "evidence": [
+        {
+          "resource": "repo://tools/check.py#L192-L199",
+          "version": "repo-lines-v1:sha256:f63e9e6c863b3b98e30f6393145b4f7589ff815b177f1a8a33610de2f5e14bea:eyJzZWxlY3RlZExpbmVDb3VudCI6OCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZWJmYmU2MTk2ZWNmNWNmN2ZlYTU3YmFkZWJmMjc2MDhjZTg4NjQ1NTE2ODdjNzdlYzcwNWNiZTRjYjE4ZjE3NCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMGYyMDM5YmY2MGUwZWExMTg4YzIxY2E2OTk5YzUzYTUwMmQyY2ZmOTA2NDUxNzlhOTFhNzM5ZjRjMGQyYTFhMSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYzg0YTExYWUxZDQwMjM2ZGQxZmE1YTI0NTBkZmY0YTg3NWQzNjk3ODlhNzk1NGM2Yzg5NWFiNjc1ZTJhN2NmMiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiOWJjNWMxMDRiZDAwMzgyYTFhNGJhN2FjZTlkMGYwOTRiZWMzMTM0MWU3ZTVkMTRmZjk2ZDIwYWY2MzllZWMzMSJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_89e604516a124221aa59936dd4269278",
+      "statement": "The checker does not run files called my_solution.py, and stops a file after 90 seconds.",
+      "evidence": [
+        {
+          "resource": "repo://tools/check.py#L20-L20",
+          "version": "repo-lines-v1:sha256:5cde3d0261aac2adec6e57bc17713fce52ee4671a69e5ee5f3413101677ff11e:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNWNkZTNkMDI2MWFhYzJhZGVjNmU1N2JjMTc3MTNmY2U1MmVlNDY3MWE2OWU1ZWU1ZjM0MTMxMDE2NzdmZjExZSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNWNkZTNkMDI2MWFhYzJhZGVjNmU1N2JjMTc3MTNmY2U1MmVlNDY3MWE2OWU1ZWU1ZjM0MTMxMDE2NzdmZjExZSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZjgzZWZiOGEzNTJmMTIwOTA4OTZlY2VkZWQ3MTFkZjk1MTA3MTNiYTY4YjM1OGM0NWNjZGFlNDdmNjFmODE1ZSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiODg4MjE2NmE2ZDA1ZjJmZjIxZGUxZGE5ZTc1MTI5MzlmMGM0ZjAzODcyNGVhOTJiZjcxYmQ2YTA0MzA5NDYxMiJ9"
+        },
+        {
+          "resource": "repo://tools/check.py#L56-L56",
+          "version": "repo-lines-v1:sha256:1d01b96b274232f9a9e8642773e1557b863ba1e9be8bb6c92553acfe0035936a:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMWQwMWI5NmIyNzQyMzJmOWE5ZTg2NDI3NzNlMTU1N2I4NjNiYTFlOWJlOGJiNmM5MjU1M2FjZmUwMDM1OTM2YSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMWQwMWI5NmIyNzQyMzJmOWE5ZTg2NDI3NzNlMTU1N2I4NjNiYTFlOWJlOGJiNmM5MjU1M2FjZmUwMDM1OTM2YSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZGUxOWM3YTA3ZGYzYTE5ZWQyMDI1M2ExZmFmMzE5ODU3MDNiNjk4YTRkNjZkN2U2MWIwNzVkMDI1MWJkNWY3NCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMmI4NmI2YTk5YTliODY3NzUwNDgwY2UwNmMxNjNmODc2Yzc1Yjc3MjM1MGViMWFmN2NmZTFjMmY2ZTVjYTA5YyJ9"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.11.0",
+    "at": "2026-12-27T18:28:04.842Z"
+  }
+}

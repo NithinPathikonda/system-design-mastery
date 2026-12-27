@@ -49,6 +49,8 @@
 
 Short of time? [P0-only path](./STUDY_PLAN.md#short-path-p0-only). Progress on content: [milestones](./MILESTONES.md)
 
+Lost in the repo? The [wiki](./openwiki/quickstart.md) is a short map: where things are, and which topics share the same idea.
+
 ---
 
 ## 🧭 Why This Order?
