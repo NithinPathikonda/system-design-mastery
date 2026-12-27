@@ -1,5 +1,14 @@
 # System Design: Cloud File Storage & Sync (Dropbox / Google Drive)
 
+## The idea
+- **Hard part**: syncing big files across 20M devices fast without re-uploading whole files or losing offline edits.
+- **Picture it**: printed slide sheets for a talk. When you fix slide 14, you send only slide 14 straight to the print room, not all 200 slides through the front desk. A change log lists the new slide, and two offline edits stay side by side.
+- **Key idea**: *block-level delta sync*. Split files into *4 MB* SHA-256 chunks, upload missing blocks via *presigned URLs* straight to object storage, check `current_rev` to save conflicted copies, and sync from a durable `sync_journal`.
+- **Why the simple way fails**: uploading a whole *100 MB* file on 100M daily edits instead of a *1 MB* delta jumps traffic 100×—from 100 TB/day (3.5 GB/s peak) to 10 PB/day (350 GB/s peak)—and bytes through metadata servers crush them.
+- **Remember**: "Chunk files into SHA-256 blocks, bypass metadata servers with presigned URLs, and guard sync with `current_rev` and a journal."
+
+---
+
 ## 1. Requirements & Scope
 - **Functional**: upload/download files up to *50 GB*; automatic multi-device sync; delta sync (upload only changed chunks); version history & restore; shared folders with role-based permissions; offline editing with conflict preservation (never silently overwrite).
 - **Non-functional**: metadata API P99 < 150 ms; sync notification delivered to online devices within *3 seconds*; 99.999999999% (11 nines) object durability; strong consistency for metadata commits.

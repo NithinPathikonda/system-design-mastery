@@ -483,7 +483,8 @@ class ContinuousBatchingScheduler:
             if rec.cancel_requested:
                 rec.state = SeqState.CANCELLED
             else:
-                rec.state = SeqState.WAITING
+                # A preempted request keeps its place ahead of requests that never ran.
+                rec.state = SeqState.PREEMPTED if rec.preemptions else SeqState.WAITING
                 self._waiting.insert(0, rid)
 
         for item in flight.items:  # apply cancellations that were waiting for this step
@@ -602,6 +603,24 @@ def _check_review_fixes() -> None:
     scheduler.reconcile_step(step_id, StepResponse(ok=True, outputs={request: TokenOutput(1, True)}))
     assert scheduler.get_sequence(request).state is SeqState.CANCELLED
     assert scheduler.verify_kv_invariant()
+
+    # A preempted request keeps its place at the front even when its comeback step is rolled back.
+    flaky = Exec()
+    tight = ContinuousBatchingScheduler(flaky, total_kv_blocks=3, block_size=2, max_tokens_per_step=8)
+    first = tight.submit(1, 5, priority=0).request_id
+    tight.step()
+    tight.submit(1, 3, priority=9)
+    while tight.get_sequence(first).state is not SeqState.PREEMPTED:
+        tight.step()
+    while tight.get_sequence(first).state is SeqState.PREEMPTED:
+        flaky.mode = "ok" if tight._running else "timeout"
+        try:
+            tight.step()
+        except StepOutcomeUnknownError:
+            break
+    (step_id,) = tight.unknown_steps()
+    tight.reconcile_step(step_id, None)
+    assert tight.get_sequence(first).state is SeqState.PREEMPTED
 
 
 def _is_held_here(lock: threading.Lock) -> bool:

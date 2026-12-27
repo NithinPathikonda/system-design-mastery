@@ -1,5 +1,14 @@
 # System Design: Image Generation Service
 
+## The idea
+- **Hard part**: generating 5M images/day on costly GPUs without losing jobs, showing unsafe images, or charging credits twice on retries.
+- **Picture it**: a picture-framing shop with prepaid tokens. You drop off your request, place tokens in a holding jar, and take a ticket instead of waiting by the saw. Rush orders get a fast lane, and the shop keeps the tokens only after inspection passes.
+- **Key idea**: *asynchronous priority queues* with *atomic credit reservation and fenced completion*. Reserve credits, create the job (`UNIQUE (user_id, idem_key)`), and write an outbox row in one transaction; workers batch jobs, check prompt and image safety, and mark `CHARGED` guarded by `lease_epoch`.
+- **Why the simple way fails**: running *5 GPU-seconds* inside HTTP drops calls on timeout, and sizing for a *10×* spike instead of ~174/s (~1,250 GPUs) wastes thousands of GPUs. Retrying without `lease_epoch` risks double charges.
+- **Remember**: "Queue jobs by tier, reserve credits with an outbox atomically, fence completion with `lease_epoch`, and check safety twice."
+
+---
+
 ## 1. Requirements & Scope
 - **Functional**: prompt → images; job status; cancel; gallery; free and paid tiers.
 - **Non-functional**: paid jobs finish P95 < 30 s; unsafe images never shown; no job silently lost or charged twice.

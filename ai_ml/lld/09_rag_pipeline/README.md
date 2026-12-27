@@ -3,6 +3,15 @@
 
 ---
 
+## The idea
+- **Hard part**: retrieving relevant chunks quickly while enforcing live document permissions, rejecting made-up citations, and handling LLM timeouts safely.
+- **Picture it**: a paralegal preparing a cited legal brief from a locked filing room. They pull memos matching both exact codes and meaning, check your clearance badge on every memo before reading it, and verify every footnote points to a real memo on the desk.
+- **Key idea**: fuse *BM25* and *cosine vector* rankings with *Reciprocal Rank Fusion*, walk results in batches through a fail-closed live `ACLAuthorizer` outside the lock, and check every cited `chunk_id` in code.
+- **Why the simple way fails**: taking the top 5 vector hits first and filtering permissions afterward can return 0 results when a user may read only 10 of the 1,000 indexed memos, because all 5 hits can be memos they may not see, and stale cached answers leak revoked files.
+- **Remember**: "Fuse keyword and vector search with RRF, filter permissions live and fail closed, and verify every citation against retrieved chunk IDs."
+
+---
+
 ## 1. Functional Requirements (FR)
 - Ingest documents with overlapping word-based chunking, tenant scoping, and document versioning/re-indexing (`ingest_document`, `delete_document`).
 - Retrieve relevant passages using **hybrid search**: BM25 lexical scoring + cosine vector similarity merged via **Reciprocal Rank Fusion (RRF)**.
@@ -37,7 +46,28 @@
 
 ---
 
-## 5. Interviewer Follow-ups
+## 5. Build Order and Costs
+A plan for 60 minutes. Get the first three rows running before you add more.
+
+| Minutes | Build | Say or ask |
+|---|---|---|
+| 0–10 | `Document`, `Chunk`, `OverlappingWordChunker`, external protocols (`Embedder`, `ACLAuthorizer`, `LLMGenerator`) | Ask: must permissions fail closed if the ACL service times out? |
+| 10–25 | `ingest_document()`, `delete_document()`, and tenant-scoped BM25 + cosine scoring | Run `Embedder.embed()` outside the lock; normalize vectors once on ingest |
+| 25–40 | `retrieve()` with Reciprocal Rank Fusion (`1 / (60 + rank)`) and batched live ACL filtering | Walk RRF hits in batches so unauthorized docs never crowd out permitted ones |
+| 40–50 | `query()` with code-verified citations (`InvalidCitationError`) and LLM call outside lock | Re-check live ACL on idempotent replay so revoked docs never leak |
+| 50–60 | `UNKNOWN` timeout reconciliation (`reconcile_generation`), fault-isolated listeners, race tests | Test ACL outage, hallucinated citations, and concurrent identical queries |
+
+| Operation | Cost | Why |
+|---|---|---|
+| `ingest_document()` | O(W_doc + C × (d + W_chunk) + C_old × U_old + C × U) + embed I/O | Chunks, calls batch embedder outside lock, normalizes `C` vectors of dim `d`, and atomically swaps chunk index and `_doc_freq` |
+| `delete_document()` | O(C_doc × U) | Removes the document's `C_doc` chunks and decrements `U` unique term counts in `_doc_freq` |
+| `retrieve()` | O(N_total + V_t + N_t × (Q + d + log N_t)) + embed & ACL I/O | Scans global `_chunks` (`N_total`) and copies tenant vocabulary `V_t` under lock, runs BM25 + dot products, three `sort()`s over `N_t`, and batched ACL calls |
+| `query()` / `reconcile_generation()` | O(retrieve + top_k + cited + listeners) + LLM I/O | Validates every cited chunk ID against retrieved chunks and notifies listeners outside lock |
+| Memory | O(N_total × (d + U) + idempotency_keys) | Chunks, normalized embeddings, term counters, and unbounded `_idem` answer cache stay in memory |
+
+---
+
+## 6. Interviewer Follow-ups
 1. **Why run a live ACL check after hybrid retrieval even if you already filter by tenant/group inside the index?**
    The index is a copy and can be behind. If access was removed a minute ago, only the live check knows. The index filter still helps, because it stops forbidden documents from filling the results.
 2. **Why combine BM25 with vector search using Reciprocal Rank Fusion (`1 / (k + rank)`) instead of adding raw BM25 and cosine scores?**
@@ -49,7 +79,7 @@
 
 ---
 
-## 6. Solution
+## 7. Solution
 Try it yourself first, then compare with [solution.py](./solution.py).
 
 ```bash
@@ -58,7 +88,7 @@ python3 ai_ml/lld/09_rag_pipeline/solution.py
 
 ---
 
-## 7. Diagrams
+## 8. Diagrams
 Draw these yourself first, then compare. [How to draw them](../../../interview_kit/drawing_guide.md).
 
 ### Classes

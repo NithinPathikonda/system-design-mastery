@@ -414,6 +414,9 @@ class SemanticCache:
                 if cacheable and flight_k in self._in_flight:
                     follower_wait = self._in_flight[flight_k]
                     follower_wait.waiters += 1
+                    if idempotency_key is not None:  # own the key while waiting, like the leader does
+                        req_id = f"wait-{next(self._seq)}"
+                        self._idem[idempotency_key] = _IdemRecord(fp, "IN_PROGRESS", req_id)
                 else:
                     req_id = f"cmp-{next(self._seq)}"
                     if idempotency_key is not None:
@@ -428,7 +431,11 @@ class SemanticCache:
 
         # Follower path: wait outside lock on the single-flight leader
         if follower_wait is not None:
-            if not follower_wait.event.wait(timeout=wait_timeout_s):
+            finished = follower_wait.event.wait(timeout=wait_timeout_s)
+            if (not finished or follower_wait.error is not None) and idempotency_key is not None:
+                with self._lock:  # this caller computed nothing, so its key is free again
+                    self._idem.pop(idempotency_key, None)
+            if not finished:
                 raise CacheWaitTimeoutError(f"timed out after {wait_timeout_s}s waiting for in-flight miss")
             if follower_wait.error is not None:
                 raise follower_wait.error
@@ -441,8 +448,8 @@ class SemanticCache:
             )
             if idempotency_key is not None:
                 with self._lock:
-                    self._idem.setdefault(
-                        idempotency_key, _IdemRecord(fp, "COMPLETED", coalesced.request_id, coalesced)
+                    self._idem[idempotency_key] = _IdemRecord(
+                        fp, "COMPLETED", coalesced.request_id, coalesced
                     )
             self._emit_metric(LookupSource.COALESCED)
             return coalesced
@@ -539,6 +546,44 @@ def _check_review_fixes() -> None:
 
     assert cache.get_or_compute("t", "m", "q", slow).text == "stale"
     assert cache.size() == 0
+
+    # A caller waiting on someone else's computation must still own its idempotency key.
+    shared = SemanticCache(Emb())
+    started, release = threading.Event(), threading.Event()
+
+    def gated(request_id: str, prompt: str) -> ComputeResponse:
+        started.set()
+        assert release.wait(timeout=5.0)
+        return ComputeResponse(ok=True, text="shared answer")
+
+    waited: list[CacheResult] = []
+    leader = threading.Thread(target=lambda: shared.get_or_compute("t", "m", "q1", gated))
+    leader.start()
+    assert started.wait(timeout=5.0)
+    try:  # an impatient waiter computed nothing, so its key must be free again
+        shared.get_or_compute("t", "m", "q1", gated, wait_timeout_s=0.01, idempotency_key="impatient")
+        raise AssertionError("expected CacheWaitTimeoutError")
+    except CacheWaitTimeoutError:
+        assert "impatient" not in shared._idem
+    follower = threading.Thread(
+        target=lambda: waited.append(shared.get_or_compute("t", "m", "q1", gated, idempotency_key="k"))
+    )
+    follower.start()
+    deadline = time.monotonic() + 5.0
+    while sum(f.waiters for f in list(shared._in_flight.values())) < 2 and time.monotonic() < deadline:
+        time.sleep(0.001)
+    conflict = False
+    try:
+        shared.get_or_compute(
+            "t", "m", "q2", lambda _r, _p: ComputeResponse(ok=True, text="other"), idempotency_key="k"
+        )
+    except IdempotencyConflictError:
+        conflict = True
+    release.set()
+    leader.join()
+    follower.join()
+    assert conflict, "a waiting caller's key was reused for a different prompt"
+    assert shared.get_or_compute("t", "m", "q1", gated, idempotency_key="k") == waited[0]
 
 
 def _is_held_here(lock: threading.Lock) -> bool:

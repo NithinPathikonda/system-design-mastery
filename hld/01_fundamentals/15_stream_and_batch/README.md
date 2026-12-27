@@ -3,6 +3,10 @@
 ## In one minute
 **Batch** processes a complete set of data at intervals: simple and efficient, but results are late. **Stream** processes each event as it arrives: fast results, but you must handle late and repeated data. Choose by asking how quickly someone acts on the result.
 
+**Picture it**: your letters. With *batch* you empty the letterbox once a day and answer everything together. With *stream* you open the door for every letter as it comes. One trip a day is less work, but an urgent letter waits.
+
+**Where the picture stops**: A letter written on Monday can arrive on Wednesday, and you simply answer it. A stream job that counts "letters written on Monday" must decide how long to wait before it announces the number, and what to do with those that come later.
+
 ## How it works
 **Two kinds of time**: *event time* is when it happened; *processing time* is when you saw it. A phone that was offline can send events an hour late. Count by event time.
 

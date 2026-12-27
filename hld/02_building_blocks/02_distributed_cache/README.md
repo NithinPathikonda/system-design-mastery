@@ -3,6 +3,10 @@
 ## In one minute
 A distributed cache spreads key-value data in memory over many servers. The design questions are: which server holds a key, what to remove when memory is full, and what happens when a server dies. This page is about **building** the cache; [caching patterns](../../01_fundamentals/03_caching_and_thundering_herd/README.md) are about **using** one.
 
+**Picture it**: a cloakroom with several counters. The number on your ticket decides which counter has your coat, so nobody has to search. If one counter closes, only its coats should move, and not every coat in the building: that is what *consistent hashing* gives you.
+
+**Where the picture stops**: A cloakroom may never throw away a coat. A cache may, and does when it is full, because the original is still in the database.
+
 ## How it works
 **Finding the server**
 - *Consistent hashing*: servers and keys sit on a ring, and a key belongs to the next server clockwise. **Virtual nodes** (many points per server) even out the load.

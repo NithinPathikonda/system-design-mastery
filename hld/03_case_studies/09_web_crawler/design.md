@@ -1,5 +1,14 @@
 # System Design: Web Crawler
 
+## The idea
+- **Hard part**: downloading 1,000 pages per second while asking each single site for only about one page per second.
+- **Picture it**: a team that goes from door to door with a survey. Every house has a card that says when somebody may ring again. With 1,000 houses, everybody always has a door to go to. With one house, a bigger team does not help.
+- **Key idea**: a *frontier* with two levels. *Priority queues* decide what matters, and *per-host queues* with a `next_allowed_at` time decide when. A *Bloom filter* remembers which URLs were seen.
+- **Why the simple way fails**: one simple queue. A page with *10,000 links* to its own site puts all of them next to each other. Either we hit that site with thousands of requests at once, or, at one per second, the queue is stuck for 10,000 seconds, almost 3 hours.
+- **Remember**: "The hard part is not downloading, it is scheduling: one queue per host, and always enough different hosts."
+
+---
+
 ## 1. Requirements & Scope
 - **Functional**: start from seed URLs, download pages, extract links, store content, and revisit pages that change.
 - **Non-functional**: polite to every site; no repeated work; survives crashes; handles hostile pages; grows horizontally.

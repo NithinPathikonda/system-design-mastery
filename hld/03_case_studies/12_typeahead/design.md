@@ -1,5 +1,14 @@
 # System Design: Search Autocomplete (Typeahead)
 
+## The idea
+- **Hard part**: giving the best five answers after every key press, with less than 20 ms on the server.
+- **Picture it**: signposts in a big park. At every crossing a sign lists the most visited places in that direction, so you never walk every path to find out. Signs are printed again at night, and a small note is added when something special happens today.
+- **Key idea**: a *trie* in which every node already stores its *top 10*. It is built offline and swapped in as a whole, and a small *trending overlay* adds what is new.
+- **Why the simple way fails**: searching when the user types. If *5 million* queries start with `a` and a server checks *10 million per second*, one key press takes 500 ms, 25 times the budget. Changing the live trie on every search makes 70,000 reads per second wait for locks.
+- **Remember**: "Do the work before the key press: store the top results on every prefix, and replace the whole index at once."
+
+---
+
 ## 1. Requirements & Scope
 - **Functional**: return top *5* matching query completions for any lowercase prefix (up to *50* characters), ranked by recent popularity; support safe-search/blocklist filtering; adapt to trending queries within *minutes*.
 - **Non-functional**: end-to-end P99 < 100 ms (server latency < 20 ms); 99.99% availability; graceful empty response if backend degrades (never block typing).

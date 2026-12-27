@@ -6,6 +6,10 @@ Three ideas explain most database behaviour:
 2. **Indexes**: faster reads, paid for on every write.
 3. **Isolation level**: how much parallel transactions may affect each other.
 
+**Picture it**: an office archive. A *B-tree* clerk puts every paper into its exact place at once. An *LSM* clerk drops papers into a tray, files them in sorted bundles, and merges the bundles later: quick to add, but to find a paper you may have to look in several bundles. An index is a card box that must also be updated for each new paper. Isolation is the rule for two clerks who work on the same file.
+
+**Where the picture stops**: A paper in a tray could be lost in a fire. An LSM database also writes each change to a log on disk, so a crash does not lose what is still in memory.
+
 ## How it works
 **Both engines first append the change to a write-ahead log**, so a crash does not lose committed data.
 

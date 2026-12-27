@@ -5,6 +5,10 @@
 
 **Clocks** on different machines never match exactly. Do not use wall-clock time to decide which of two events came first when correctness depends on it.
 
+**Picture it**: a committee of five that decides by majority. Any two groups of three share at least one member, and that member remembers what it already agreed to. So two different decisions can never both pass. And because three are enough, the committee can still work when two members are absent. For clocks, think of five wristwatches: they never show quite the same time, so "my watch said 12:01" does not prove who came first.
+
+**Where the picture stops**: People argue and can lie. Raft and Paxos servers follow fixed voting rules, and they are safe only against servers that crash or are slow, not against servers that lie.
+
 ## How it works
 **Raft in five steps**
 1. Every server is a follower, a candidate or the leader. Time is divided into numbered **terms**.

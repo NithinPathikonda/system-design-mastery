@@ -3,6 +3,10 @@
 ## 1. In one minute
 The Producer-Consumer pattern puts a **bounded queue** between threads that generate work (producers) and threads that process it (consumers). When the queue is full, producers sleep instead of burning memory (**backpressure**); when it is empty, consumers sleep instead of busy-spinning CPU. Using `threading.Condition` lets threads wait efficiently and wake up the moment the queue state changes.
 
+**Picture it**: Think of a restaurant pass-through counter with space for only five plates between the kitchen and the dining room: the cooks are producers, the waiters are consumers, the counter is the bounded queue, and the service bell is the condition variable. When the counter is full the cooks pause instead of piling plates on the floor (backpressure), and when it is empty the waiters rest until the bell rings.
+
+**Where the picture stops**: at waking up. Unlike a waiter who glances at the counter once, a thread can wake up spuriously or after another consumer already took the item, so code must always re-check the queue state in a `while` loop under the lock.
+
 ---
 
 ## 2. How it works

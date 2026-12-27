@@ -5,6 +5,10 @@ Replication keeps copies of the same data on several servers, to survive failure
 
 Replication copies the *same* data; sharding splits *different* data. Large systems use both.
 
+**Picture it**: a school timetable. The office has the original, and copies hang on every classroom door. After a change, somebody walks around and replaces the copies, so for a few minutes two doors can show different times. The office is the leader, the doors are the followers, and the walk is the replication lag.
+
+**Where the picture stops**: The original in the office does not vanish. If a database leader dies before a change was copied, that change can be lost, unless it waited for a copy before it said "saved".
+
 ## How it works
 | Style | Who accepts writes | Good for | Main problem |
 |---|---|---|---|

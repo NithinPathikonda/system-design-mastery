@@ -3,6 +3,15 @@
 
 ---
 
+## The idea
+- **Hard part**: Finding an item must be fast, and so must knowing which item to throw away.
+- **Picture it**: A small desk with room for five books in one pile. Each time you use a book, you put it back on top. When a new book comes and the desk is full, the bottom one goes. A note tells you where in the pile each book is.
+- **Key idea**: The note is a *hash map* and the pile is a *doubly linked list*. Together they find, move and remove an item in a constant number of steps. For LFU, keep one pile for each number of uses, and remember the lowest number.
+- **Why the simple way fails**: Store the time of last use and search for the oldest when the cache is full. With *1 million* items, each removal reads a million times.
+- **Remember**: "The map finds the item, the list knows the order, so `get` and `put` are both O(1)."
+
+---
+
 ## 1. Functional Requirements (FR)
 - `get(key)` returns value if present, else None.
 - `put(key, value)` inserts or updates key.

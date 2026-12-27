@@ -262,7 +262,7 @@ class RAGPipeline:
         self._bm25_b = bm25_b
         self._on_listener_error = on_listener_error
 
-        self._chunks: dict[str, _IndexedChunk] = {}       # chunk_id -> indexed chunk
+        self._chunks: dict[tuple[str, str], _IndexedChunk] = {}  # (tenant_id, chunk_id) -> indexed chunk
         self._doc_chunks: dict[tuple[str, str], list[str]] = {}  # (tenant_id, doc_id) -> chunk_ids
         self._doc_freq: dict[str, Counter[str]] = {}      # tenant_id -> term -> chunk df
         self._idem: dict[str, _IdemRecord] = {}
@@ -311,7 +311,7 @@ class RAGPipeline:
             df = self._doc_freq.setdefault(doc.tenant_id, Counter())
             cids: list[str] = []
             for ic in indexed:
-                self._chunks[ic.chunk.chunk_id] = ic
+                self._chunks[(doc.tenant_id, ic.chunk.chunk_id)] = ic
                 cids.append(ic.chunk.chunk_id)
                 for term in ic.term_freqs:
                     df[term] += 1
@@ -328,7 +328,7 @@ class RAGPipeline:
             return False
         df = self._doc_freq.get(tenant_id)
         for cid in old_cids:
-            ic = self._chunks.pop(cid, None)
+            ic = self._chunks.pop((tenant_id, cid), None)
             if ic is not None and df is not None:
                 for term in ic.term_freqs:
                     df[term] -= 1
@@ -809,6 +809,14 @@ if __name__ == "__main__":
     # Document deletion removes chunks cleanly
     assert pipe.delete_document("t1", "policy-refund") is True
     assert all(r.chunk.doc_id != "policy-refund" for r in pipe.retrieve("t1", "alice", "ERR_4201"))
+
+    # Two tenants ingesting the same doc_id must not overwrite or delete each other's chunks
+    pipe.ingest_document(Document("shared-doc", "t1", "Policy", "alpha refund policy"))
+    pipe.ingest_document(Document("shared-doc", "t2", "Policy", "beta invoice policy"))
+    assert len(pipe.retrieve("t1", "alice", "alpha refund")) >= 1
+    assert pipe.delete_document("t1", "shared-doc") is True
+    t2_hits = pipe.retrieve("t2", "bob", "beta invoice")
+    assert len(t2_hits) >= 1 and t2_hits[0].chunk.tenant_id == "t2"
 
     print("RAG Pipeline verified!")
     _check_review_fixes()

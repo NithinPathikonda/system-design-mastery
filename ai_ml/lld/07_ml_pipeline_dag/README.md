@@ -3,6 +3,15 @@
 
 ---
 
+## The idea
+- **Hard part**: Running steps in the right order, at the same time where possible, and not doing finished work again.
+- **Picture it**: Getting dressed. Socks come before shoes, but the shirt can go on at any time. If you cannot find your shoes, you still put on the shirt.
+- **Key idea**: The steps form a graph without circles, a *DAG*. A step is ready when everything it depends on is done, and all ready steps can run together. Its result is stored under a hash of its code, its parameters and its inputs. If none of these changed, the stored result is used.
+- **Why the simple way fails**: Run all steps one after another, every time. With ten steps of *10 minutes*, changing only the last one costs 100 minutes again. With stored results it costs about 10.
+- **Remember**: "Ready means all parents are done, and the cache key contains everything that can change the result."
+
+---
+
 ## 1. Functional Requirements (FR)
 - Define steps with dependencies, and run independent steps in parallel.
 - Retry with backoff, configured per step.

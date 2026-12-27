@@ -3,6 +3,10 @@
 ## In one minute
 Without measurement you cannot tell whether a prompt edit, retriever tweak, or new model helped or silently broke production. Check **offline** (fast, repeatable, before release) and **online** (real users, after release). Choose metrics from the real cost of each mistake, split multi-stage pipelines (like RAG) so you know *which* stage failed, and calibrate any automated LLM judge against humans.
 
+**Picture it**: Think of an airline testing an autopilot update on recorded storm scenarios in a flight simulator before trying it on a small split of live routes: the simulator suite is offline evaluation, the live split is online A/B testing, and testing navigation separately from landing is split-stage evaluation (like retrieval versus generation). Having a junior grader score simulator runs with a rubric is an LLM judge, and having senior captains audit a sample of those grades is human calibration.
+
+**Where the picture stops**: at fixed physics. Real users constantly invent new inputs outside your test set, automated LLM judges carry biases like preferring longer or first-listed answers, and online tests fail if traffic splits unevenly or sample sizes are too small.
+
 ## How it works
 ### Classic ML & ranking metrics
 | Term | Meaning | When to prefer it |

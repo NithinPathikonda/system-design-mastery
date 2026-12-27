@@ -1,5 +1,14 @@
 # System Design: Collaborative Editor (Google Docs style)
 
+## The idea
+- **Hard part**: letting people type at the same moment without waiting, and still ending with the same text everywhere.
+- **Picture it**: one secretary who holds the master copy, with several people phoning in changes. You say "delete word 3", but somebody else has just added a word before it. The secretary knows that you had not heard about it yet, and deletes word 4.
+- **Key idea**: one owner per document puts all operations in one order and adjusts each one against those its author had not seen (*operational transformation*). The alternative, a *CRDT*, gives every character a lasting id.
+- **Why the simple way fails**: start with `abc`. Alice inserts `X` at position 1 and Bob deletes position 2 (`c`). If Alice's edit is applied first, Bob's removes `b` and leaves `aXc`. If Bob's is applied first, the result is `aXb`. Two people now see two different documents.
+- **Remember**: "One owner puts the edits in order and adjusts each one for what its author had not seen yet."
+
+---
+
 ## 1. Requirements & Scope
 - **Functional**: several people edit one document at the same time; see each other's cursors; history and restore; comments; sharing permissions; offline editing.
 - **Non-functional**: your own typing appears instantly; others see it in *< 200 ms* in the same region; everyone ends with the **same** document; no confirmed edit is lost.

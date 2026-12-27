@@ -3,6 +3,15 @@
 
 ---
 
+## The idea
+- **Hard part**: Bids come at the same moment, and many arrive in the last second.
+- **Picture it**: An auctioneer who listens to one hand at a time. For each bid they look at the clock, at the person and at the current price, and only then say the new price. If somebody bids at the very end, everyone gets a little more time.
+- **Key idea**: Each auction has its own lock. Time, bidder and amount are checked, and the bid is stored, in one step. A late bid moves the end time. The clock decides if a bid is too late, not a background job that may be slow.
+- **Why the simple way fails**: Read the price, compare, then save. The price is 100. Ann bids 110 and Bob bids 120, and both read 100. Bob saves 120, then Ann saves 110, and the lower bid leads.
+- **Remember**: "Check and store a bid in one locked step, and test the time on every bid."
+
+---
+
 ## 1. Functional Requirements (FR)
 - Users can create auctions with reserve price and duration.
 - Users place bids; each bid must be higher than current highest.

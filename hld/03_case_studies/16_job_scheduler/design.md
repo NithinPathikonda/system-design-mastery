@@ -1,5 +1,14 @@
 # System Design: Distributed Job & Cron Scheduler
 
+## The idea
+- **Hard part**: firing 30,000 cron jobs/s at the top of the hour without dropping jobs or letting a stalled worker corrupt a retry.
+- **Picture it**: a railway timetable split across 64 signal boxes. Each box watches its own tracks and hands a numbered track pass to one driver. If a train stalls and another driver gets pass #2, the gates reject old pass #1.
+- **Key idea**: *sharded time-bucket polling* with *leases and fencing tokens*. Each shard poller pre-fetches due jobs *5–10 s* ahead, creates one `job_runs` row per cron slot via a unique key, and guards worker updates with a monotonic `fencing_token`.
+- **Why the simple way fails**: scanning one unsharded table at `:00` hits one DB with all 30,000 claims/s instead of ~470/s across 64 shards. Without a `fencing_token`, a worker paused past its *30 s* lease overwrites a newer run.
+- **Remember**: "Shard due-job scans, pre-fetch before `:00`, enforce one run per slot, and protect retries with leases and fencing tokens."
+
+---
+
 ## 1. Requirements & Scope
 - **Functional**: register one-off delayed jobs, recurring cron schedules (with IANA timezone), and optional retry policies (exponential backoff + max attempts + dead-letter queue); cancel/pause jobs; inspect run history and status.
 - **Non-functional**: dispatch jitter P99 < 2 seconds from `scheduled_at`; at-least-once execution with idempotency keys passed to workers; zero lost jobs across scheduler/worker crashes; 99.95% scheduling availability.

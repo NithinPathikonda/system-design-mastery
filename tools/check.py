@@ -3,7 +3,7 @@
 Repo checker. Run from anywhere:  python3 tools/check.py [--strict]
 
 Fails on : Python files that error, broken relative links, text copied between pages.
-Reports  : concept pages that still miss a required section. --strict makes this a failure.
+Reports  : concept pages that still miss a required section, and problems or designs without "The idea". --strict makes these failures.
 Standard library only.
 """
 
@@ -36,6 +36,7 @@ CASE_PARTS = ("## 1.", "## 2.", "## 3.", "## 4.", "## 5.", "## 6.", "```mermaid"
 MIN_DEEP_DIVES = 4
 LLD_GLOBS = ("lld/04_machine_coding/*/README.md", "ai_ml/lld/*/README.md")
 MIN_FOLLOW_UPS = 4
+IDEA_LABELS = ("Hard part", "Picture it", "Key idea", "Why the simple way fails", "Remember")
 LINK = re.compile(r"\]\(([^)#\s]+)[^)]*\)")
 
 
@@ -129,6 +130,22 @@ def check_follow_ups() -> List[str]:
     return problems
 
 
+def check_ideas() -> List[str]:
+    """Coding problems and designs should open with "The idea" (milestones M13 and M14)."""
+    problems = []
+    for pattern in LLD_GLOBS + CASE_STUDY_GLOBS:
+        missing = []
+        for page in sorted(ROOT.glob(pattern)):
+            opening = re.search(r"^## The idea\n(.*?)^## 1\. ", page.read_text(), flags=re.S | re.M)
+            if opening is None:
+                missing.append(page.parent.name[:2])
+            elif re.findall(r"^- \*\*(.+?)\*\*:", opening[1], flags=re.M) != list(IDEA_LABELS):
+                problems.append(f"{rel(page)}: 'The idea' needs exactly these labels in order: {', '.join(IDEA_LABELS)}")
+        if missing:
+            problems.append(f"{pattern}: {len(missing)} without 'The idea': {' '.join(missing)}")
+    return problems
+
+
 def check_diagrams() -> List[str]:
     """Diagrams of coding problems may only name classes, methods and states that the code has."""
     problems = []
@@ -178,6 +195,7 @@ def main() -> int:
         ("Incomplete concept pages", check_sections(), strict),
         ("Incomplete case studies", check_case_studies(), True),
         ("Unanswered follow-ups", check_follow_ups(), True),
+        ("Pages without the idea", check_ideas(), strict),
         ("Diagrams that do not match the code", check_diagrams(), True),
     )
     failed = False

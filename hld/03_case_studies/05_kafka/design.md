@@ -1,5 +1,14 @@
 # System Design: Distributed Log (Kafka style)
 
+## The idea
+- **Hard part**: letting many independent readers use the same stream at their own speed, at 1M records per second, without losing any.
+- **Picture it**: a diary that only grows at the end. Every reader has their own bookmark, and reading does not remove a page. When one diary is too slow, use several, but then the order is only certain inside one diary.
+- **Key idea**: an *append-only log* split into *partitions*. Each partition is copied to several brokers, and each consumer group stores only an *offset*, which is its bookmark.
+- **Why the simple way fails**: a classic queue that marks every message as done must do that for each reader. With *5 groups* and 1M records per second, that is 5M marks per second. With offsets, 5 groups on 300 partitions have only 1,500 bookmarks to move. And a deleted message cannot be read again.
+- **Remember**: "It is a log, not a queue: append at the end, copy it, and let each group keep its own bookmark."
+
+---
+
 ## 1. Requirements & Scope
 - **Functional**: producers append records to topics; many consumer groups read at their own pace and can re-read; records are kept for a set time.
 - **Non-functional**: high throughput; low-millisecond latency; no loss of committed records while at least one in-sync replica survives; order within a partition; horizontal growth.

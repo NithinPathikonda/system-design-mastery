@@ -1,5 +1,14 @@
 # System Design: Ride Sharing (Uber / Lyft)
 
+## The idea
+- **Hard part**: taking 250,000 location updates per second, and still never giving one driver to two riders.
+- **Picture it**: a city map cut into small areas, with a pin for every driver. To find a car, you look only at your own area and the ones around it. A lost pin hardly matters, because the driver reports again in four seconds. A trip is written in ink in a book.
+- **Key idea**: keep current locations in memory in a *geo index* of cells. Keep trips in a database, and claim a driver with a *conditional update* that works only while the driver is still available.
+- **Why the simple way fails**: writing every location to the trip database means 250,000 writes per second, about 1,000 times more than the 230 trips per second it is really there for. And if two requests both read "available" before either one writes, one driver gets two trips.
+- **Remember**: "Locations live in memory because they may be lost, trips live in a database because they may not, and one atomic update claims the driver."
+
+---
+
 ## 1. Requirements & Scope
 - **Functional**: drivers share their location; riders see nearby cars, request a ride and get matched; trip status updates live; fare at the end.
 - **Non-functional**: match offered within a few seconds; a driver is never assigned to two trips; location data may be a few seconds old; 99.99% for matching.

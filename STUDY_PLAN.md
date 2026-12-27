@@ -49,6 +49,8 @@
 
 **Question bank**: answer about 7 [questions](./interview_kit/question_bank.md) out loud each week, from the topics you have studied so far. That covers all 182 in 28 weeks.
 
+**Intuition drills**: from week 7, do two [drills](./interview_kit/intuition_drills.md) every Sunday, on topics you have already studied. That covers all 40 by the end, with time to repeat the weak ones.
+
 **Behavioural round**: from week 10, write one true story each Sunday with the [behavioural guide](./interview_kit/behavioural_guide.md). You will have all eight by week 17.
 
 Weeks 13 to 16, 23 and 24 are the [AI/ML track](./ai_ml/README.md). For an AI/ML role, you can do them right after week 9.
@@ -75,7 +77,7 @@ Go down the table in order. A step can take more than one week.
 | 10 | Case studies: [google docs](./hld/03_case_studies/08_google_docs/README.md), [web crawler](./hld/03_case_studies/09_web_crawler/README.md), [monitoring datadog](./hld/03_case_studies/10_monitoring_datadog/README.md), [news feed](./hld/03_case_studies/11_news_feed/README.md), [typeahead](./hld/03_case_studies/12_typeahead/README.md), [notification system](./hld/03_case_studies/13_notification_system/README.md), [key value store](./hld/03_case_studies/14_key_value_store/README.md), [file storage dropbox](./hld/03_case_studies/15_file_storage_dropbox/README.md) |
 | 11 (AI/ML roles) | [classic ML basics](./ai_ml/hld/00_fundamentals/classic_ml_basics.md), [LLM basics](./ai_ml/hld/00_fundamentals/llm_basics.md), [embeddings](./ai_ml/hld/00_fundamentals/embeddings_and_search.md), [evaluation](./ai_ml/hld/00_fundamentals/evaluation.md), [security](./ai_ml/hld/00_fundamentals/llm_security.md), [agents and MCP](./ai_ml/hld/00_fundamentals/agents_and_mcp.md), [reasoning and multimodal](./ai_ml/hld/00_fundamentals/reasoning_and_multimodal.md) |
 | 12 (AI/ML roles) | [chat assistant](./ai_ml/hld/07_chat_assistant/README.md), [semantic search](./ai_ml/hld/08_semantic_search/README.md), [ads click prediction](./ai_ml/hld/09_ads_click_prediction/README.md), [content moderation](./ai_ml/hld/10_content_moderation/README.md); [rag pipeline](./ai_ml/lld/09_rag_pipeline/README.md), [semantic cache](./ai_ml/lld/10_semantic_cache/README.md), [conversation memory](./ai_ml/lld/11_conversation_memory/README.md), [token rate limiter](./ai_ml/lld/12_token_rate_limiter/README.md) |
-| Always | [Interview kit](./interview_kit/when_to_use_what.md): tables, [questions](./interview_kit/question_bank.md), [mocks](./interview_kit/mock_interviews.md), [behavioural guide](./interview_kit/behavioural_guide.md), [LLD guide](./interview_kit/lld_interview_guide.md), [drawing guide](./interview_kit/drawing_guide.md) and [drills](./interview_kit/mock_interviews.md#drawing-drills), [cheat sheets](./interview_kit/one_page_cheatsheets.md) |
+| Always | [Interview kit](./interview_kit/when_to_use_what.md): tables, [questions](./interview_kit/question_bank.md), [drills](./interview_kit/intuition_drills.md), [mocks](./interview_kit/mock_interviews.md), [behavioural guide](./interview_kit/behavioural_guide.md), [LLD guide](./interview_kit/lld_interview_guide.md), [drawing guide](./interview_kit/drawing_guide.md) and [drills](./interview_kit/mock_interviews.md#drawing-drills), [cheat sheets](./interview_kit/one_page_cheatsheets.md) |
 
 ## How to study each topic
 1. **Try first.** The solutions are in the repo, so do not open `solution.py` or `design.md` until you have made your own attempt.

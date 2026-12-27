@@ -3,6 +3,15 @@
 
 ---
 
+## The idea
+- **Hard part**: keeping votes, accepted-answer switches, reputation scores, and keyword/tag search consistent without double voting or reputation-floor exploits.
+- **Picture it**: a community bulletin board with signed upvote stickers and one movable "accepted answer" ribbon. Each member gets one sticker per post, moving the ribbon shifts points between authors, and an index notebook lists posts by tag and word.
+- **Key idea**: index questions and answers in one unified `_PostRecord` map with per-post `votes`, store uncapped `raw_reputation` internally (exposing `max(1, raw)`), and intersect *inverted tag and word indexes* smallest-first for search.
+- **Why the simple way fails**: if the stored score is clamped at 1, a new user with 1 point loses nothing from a `-2` downvote, but `unvote()` still gives `+2` back. If 100 people downvote and then all undo it, the user ends with 201 points instead of 1.
+- **Remember**: "Store uncapped `raw_reputation` behind a `max(1, raw)` view, unify voting across posts, and intersect inverted index sets from smallest first."
+
+---
+
 ## 1. Functional Requirements (FR)
 - Register users with reputation tracking (floored at minimum reputation `1`).
 - Post questions (with 1–5 normalized tags), post answers, and comment on either questions or answers.
@@ -38,7 +47,29 @@
 
 ---
 
-## 5. Follow-Up Interview Questions
+## 5. Build Order and Costs
+A plan for 60 minutes. Get the first three rows running before you add more.
+
+| Minutes | Build | Say or ask |
+|---|---|---|
+| 0–10 | `_UserRecord` (`raw_reputation`), `_PostRecord`, `_QuestionRecord`, `_AnswerRecord` | Ask: can an author upvote their own post, and can reputation drop below 1? |
+| 10–25 | `post_question()`, `post_answer()`, `add_comment()`, `close_question()` | Index questions and answers in one `_posts` map so voting and comments stay unified |
+| 25–40 | `vote()`, `unvote()`, `accept_answer()`, and `DefaultReputationPolicy` | Compute all reputation deltas before mutating state; keep `raw_reputation` uncapped |
+| 40–50 | Inverted `_tag_index` and `_word_index` plus `search()` | Sort posting lists smallest-first before intersecting, then sort matched results outside lock |
+| 50–60 | Idempotency keys, fault-isolated listeners, concurrency tests | Test downvote/unvote floor exploits and concurrent vote toggling |
+
+| Operation | Cost | Why |
+|---|---|---|
+| `register_user()`, `add_comment()`, `unvote()` | O(1) | Direct dictionary lookups under lock |
+| `vote()` or `post_answer()` | O(1 + listeners) | Updates vote map and reputation, then notifies listeners outside lock |
+| `post_question()` | O(len(text) + T_q + listeners) | Tokenizes title and body, indexes `T_q` unique terms and up to 5 tags, notifies listeners |
+| `get_question()`, `close_question()`, `accept_answer()` | O(A_q log A_q + C_q + listeners) | Builds a question snapshot sorting its `A_q` answers and copying `C_q` comments (`get_question`/`close_question` skip listeners) |
+| `search()` | O(len(query) + m log m + m × P_min + M log M + snap) | Intersects `m` posting lists starting from smallest size `P_min` (or scans all `Q` questions if unfiltered), snapshots matched `M` questions, and sorts outside lock |
+| Memory | O(users + questions + answers + votes + comments + indexed_terms + idempotency_keys) | All posts, votes, inverted indexes, and idempotency keys stay in memory |
+
+---
+
+## 6. Follow-Up Interview Questions
 1. **Why track `raw_reputation` internally and expose `max(1, raw_reputation)` instead of clamping on every update?**
    If a user starts at `1`, gets downvoted (`-2`), and you clamped the stored value to `1`, then when the voter immediately calls `unvote()` (`+2`), the user's reputation would jump to `3`—creating an infinite reputation exploit from repeated downvote/unvote cycles. Storing uncapped `raw_reputation` guarantees that undoing any vote restores the exact prior balance.
 2. **How does the unified `_PostRecord` map make voting work for both questions and answers without duplicate code?**
@@ -50,7 +81,7 @@
 
 ---
 
-## 6. Practise, Then Compare
+## 7. Practise, Then Compare
 Try implementing the service yourself first, then compare with [solution.py](./solution.py).
 
 ```bash
@@ -59,7 +90,7 @@ python3 lld/04_machine_coding/29_stack_overflow/solution.py
 
 ---
 
-## 7. Diagrams
+## 8. Diagrams
 Draw these yourself first, then compare. [How to draw them](../../../interview_kit/drawing_guide.md).
 
 ### Classes

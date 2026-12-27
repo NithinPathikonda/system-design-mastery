@@ -3,6 +3,10 @@
 ## In one minute
 Pick the simplest protocol that fits the direction of data. **HTTP request/response** covers most needs. Use **SSE** when only the server pushes, **WebSocket** when both sides talk constantly, **gRPC** between your own services, and a **message queue** when the caller need not wait.
 
+**Picture it**: ways to talk in a company. You ask at a desk and get one answer (HTTP). You listen to live announcements (SSE). You are on a phone call where both can speak at any time (WebSocket). Departments send each other forms with fixed fields (gRPC). You leave a note in a tray and walk away (message queue).
+
+**Where the picture stops**: One announcement reaches everybody through one loudspeaker. With SSE every listener has their own open connection, so a million listeners cost a million connections.
+
 ## How it works
 **Opening a page**: DNS finds the address → TCP handshake (1 round trip) → TLS 1.3 handshake (1 more) → request and response. Reusing connections avoids paying this each time.
 

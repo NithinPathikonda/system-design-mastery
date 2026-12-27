@@ -3,6 +3,15 @@
 
 ---
 
+## The idea
+- **Hard part**: Several gates work at the same moment, and each car must get the nearest spot that fits, never a spot somebody else just got.
+- **Picture it**: One box of numbered cards for each spot size, sorted so that the nearest spot is always on top. The gate takes the top card. When a car leaves, its card goes back into the box.
+- **Key idea**: Each box is a *heap*, a structure that keeps the smallest item on top. One lock makes "take the card and write down the car" a single step, so two gates cannot hold the same card.
+- **Why the simple way fails**: Look through all spots for each car. With *5,000* spots that can be 5,000 checks for one car. Worse, two gates can both see spot 17 free before either of them takes it.
+- **Remember**: "One heap per spot type gives the nearest free spot, and finding and taking it is one locked step."
+
+---
+
 ## 1. Functional Requirements (FR)
 - Multi-floor parking lot with different spot types (Compact, Large, Motorcycle, EV).
 - Vehicle entry gives ticket with timestamp and allocated spot.

@@ -3,6 +3,10 @@
 ## 1. In one minute
 Factory patterns separate **creating** an object from **using** it, so callers depend on an interface (`Notifier`) instead of concrete classes (`EmailNotifier`, `SMSNotifier`). A **Factory Method / Registry** creates one product chosen by key or subclass, while an **Abstract Factory** creates a whole **family of compatible products** (such as a `ProdNotifier` paired with a `ProdReceiptVerifier`) so mismatched implementations can never be wired together.
 
+**Picture it**: Think of a camera rental counter where you ask for a setup by name instead of matching mount threads yourself: the counter is the factory, the camera controls you know how to operate are the interface, handing you the one lens you asked for is a simple factory or Factory Method, and handing you a matched camera body, compatible lens, and battery together is an Abstract Factory. You can switch brands at the counter without relearning how to take a photo, and incompatible parts never get mixed.
+
+**Where the picture stops**: with simple objects. Unlike physical gear that needs expert matching, putting a factory in front of a plain class that only ever has one implementation just adds extra layers and hides what is really being built.
+
 ---
 
 ## 2. How it works

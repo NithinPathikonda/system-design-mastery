@@ -1,5 +1,14 @@
 # System Design: Electronic Stock Exchange & Matching Engine
 
+## The idea
+- **Hard part**: matching 50,000 orders/s on one stock in under 1 ms with strict price-time order and zero lost fills on crash.
+- **Picture it**: two identical calculators fed the exact same numbered paper tape of bids, one live and one ready beside it. Neither checks a clock or filing room; if the first breaks, the second already holds the exact same book.
+- **Key idea**: *single-threaded deterministic matching* with *state-machine replication*. A replicated sequencer stamps each order with `seq_id`; one pinned core matches in RAM using doubly-linked FIFO price levels + an `O(1)` cancel map, while a hot standby replays the same stream.
+- **Why the simple way fails**: writing each match to a SQL database (*2–5 ms* each) caps one symbol at 200–500 orders/s—100× slower than the 50,000 orders/s peak (20 µs budget). Locks add jitter and break deterministic replay.
+- **Remember**: "Sequence first, match single-threaded in RAM with integer ticks and zero I/O, and replicate the log to a hot standby."
+
+---
+
 ## 1. Requirements & Scope
 - **Functional**: submit `LIMIT` and `MARKET` buy/sell orders (with `GTC`/`IOC`/`FOK` time-in-force), cancel/modify resting orders, match with strict **price-time priority**, send private execution reports (acks/fills/rejects) to submitting brokers, publish public Level 1/Level 2 market data feeds.
 - **Non-functional**: matching latency P99 < 1 ms (matching core < *50 µs*); strictly deterministic replay (identical input log produces bit-for-bit identical fills); zero lost acknowledged orders or double fills; 99.99% availability during market hours.

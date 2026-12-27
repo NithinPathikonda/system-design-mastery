@@ -8,6 +8,10 @@ One database can change several rows atomically. Across several services there i
 
 Whatever you choose, use an **outbox** so that saving data and sending an event cannot get out of step.
 
+**Picture it**: a trip with a flight, a hotel and a car from three companies. *Saga*: book them one after another, and if the car fails, cancel the hotel and the flight. *Two-phase commit*: ask all three to hold a place, and confirm only when all say "ready". If you disappear after they said "ready", all three keep holding. *Outbox*: note the letter you must send in the same diary entry as the booking, so you cannot forget it.
+
+**Where the picture stops**: Cancelling is not the same as "it never happened". While a saga runs, others can see the half-finished trip, and some steps, such as an email, cannot be taken back.
+
 ## How it works
 **2PC**: the coordinator asks everyone "can you commit?" Each participant prepares and holds its locks. If all say yes, the coordinator orders commit. If the coordinator fails after the yes votes, participants must wait with locks held.
 

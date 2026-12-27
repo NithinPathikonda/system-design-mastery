@@ -3,6 +3,15 @@
 
 ---
 
+## The idea
+- **Hard part**: Deciding where to go next while new calls keep coming in.
+- **Picture it**: A bus on one long road. It does not turn round for each passenger. It drives on as long as somebody ahead needs it, and only then goes back.
+- **Key idea**: This rule is called *LOOK*: continue in one direction while there is work ahead, then turn. A separate part, the dispatcher, decides which car answers a call, so you can change that rule without touching the car.
+- **Why the simple way fails**: Serve the buttons in the order they were pressed. A car on floor 5 with the buttons 9, 2, 8 and 3 travels 22 floors. With LOOK it stops at 3, 2, 8 and 9, and travels 10.
+- **Remember**: "Keep going while there is work ahead, then turn. Moving a car and choosing a car are two different jobs."
+
+---
+
 ## 1. Functional Requirements (FR)
 - Multiple elevators across multiple floors.
 - Internal panel (destination floor) and External panel (Up/Down call).

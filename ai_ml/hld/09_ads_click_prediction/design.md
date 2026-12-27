@@ -1,5 +1,14 @@
 # System Design: Ad Click Prediction and Ranking
 
+## The idea
+- **Hard part**: scoring 11.5M ad candidates/s in under 100 ms with **calibrated** click probabilities when 99% of impressions get no click.
+- **Picture it**: a gold-panning sieve followed by a calibrated jeweller's scale. A coarse sieve drops pebbles (wrong targeting or no budget), a finer mesh keeps 100 flakes, and a fair scale weighs each one so `bid × chance` is honest.
+- **Key idea**: *multi-stage funnel with calibrated scoring*. Filter by targeting and budget, narrow to ~100 ads with a light ranker, score with a heavy model using serving-time logged features, apply downsampling correction + calibration, and fall back to the light ranker on timeout.
+- **Why the simple way fails**: running the heavy model on *10,000* ads per request across 115,000 req/s needs 1.15 billion predictions/s (100× over 11.5M/s). Downsampling non-clicks to *10%* without correction turns a 1% click rate into ~9.2%, overpricing ads ~9×.
+- **Remember**: "Filter cheaply to ~100 ads, correct for downsampling and calibrate probabilities for `bid × p(click)`, and fall back cleanly."
+
+---
+
 ## 1. Requirements & Scope
 - **Functional**: for each ad slot, pick ads by predicted click probability and bid; respect budgets and targeting; learn from results.
 - **Non-functional**: decision in < 100 ms; predictions well **calibrated**; degrade instead of showing an error.

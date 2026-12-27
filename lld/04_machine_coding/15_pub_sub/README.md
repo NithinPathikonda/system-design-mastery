@@ -3,6 +3,15 @@
 
 ---
 
+## The idea
+- **Hard part**: Many readers want the same messages, and each one reads at a different speed.
+- **Picture it**: A series on a streaming service. The episodes stay where they are. Each household only remembers which episode comes next. A slow household does not hold up the others, and a new one can start from the first episode.
+- **Key idea**: Messages are added to a *log* and never changed. Each group stores only a position in it. Inside a group, a message is given to one member. A message that keeps failing is moved aside, so the next one can go on.
+- **Why the simple way fails**: Call every reader inside `publish()`. If one reader needs *1 second*, every publish takes at least a second, and one broken reader disturbs all the others.
+- **Remember**: "One shared log, one position per group, and handlers that can safely see a message twice."
+
+---
+
 ## 1. Functional Requirements (FR)
 - Publishers publish messages to named Topics.
 - Consumers subscribe to Topics as part of a Consumer Group.

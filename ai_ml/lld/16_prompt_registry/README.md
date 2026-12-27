@@ -3,6 +3,15 @@
 
 ---
 
+## The idea
+- **Hard part**: rendering prompt templates safely and promoting new versions behind slow evaluation gates without letting a slow promotion overwrite an emergency rollback.
+- **Picture it**: a pharmacy label printer with numbered, sealed recipe cards and a movable "active" clip. You never erase a printed card; you print a new version, test it, and move the clip only if nobody moved it while your test ran.
+- **Key idea**: store *immutable content-hashed versions*, render placeholders in a *single regex pass* (never `str.format`), point stage aliases via an append-only history stack, and guard promotions with an optimistic *CAS counter* (`alias_changes`) after running `EvalGate` outside the lock.
+- **Why the simple way fails**: editing `"production"` in place destroys audit history, `str.format` lets `{user.__class__}` leak attributes, and without a CAS check a 10-minute eval for v2 overwrites an emergency rollback to v1.
+- **Remember**: "Keep versions immutable, render variables in one regex pass, and check an optimistic `alias_changes` counter before moving an alias after evaluation."
+
+---
+
 ## 1. Functional Requirements (FR)
 - Register immutable, content-hashed (`SHA-256`) prompt template versions with automatic `{{variable}}` placeholder extraction and idempotent registration.
 - Render templates safely in a **single pass** (preventing both Python `str.format()` attribute-traversal injection and recursive double-substitution of user values containing `{{other_var}}`), enforcing required variables and optional strict extra-variable checks.
@@ -37,7 +46,29 @@
 
 ---
 
-## 5. Interviewer Follow-ups
+## 5. Build Order and Costs
+A plan for 60 minutes. Get the first three rows running before you add more.
+
+| Minutes | Build | Say or ask |
+|---|---|---|
+| 0–10 | `PromptVersion` (frozen + SHA-256), `_PLACEHOLDER_RE`, `_PromptFamily` | Ask: should rendering reject extra unknown variables, and must promotions fail closed without a gate? |
+| 10–25 | `register_version()` (idempotent), `get_version()`, and single-pass `render()` | Regex substitution avoids `str.format` attribute leaks and double-substitution |
+| 25–40 | `promote()` with `_active_promos` guard, lock-free `EvalGate`, and `alias_changes` CAS check | Record `seen_changes` before evaluation so a rollback made mid-eval always wins |
+| 40–50 | `rollback()` on `alias_history` stack and `reconcile_promotion()` for `UNKNOWN` gate timeouts | Re-check `alias_changes` inside `reconcile_promotion()` too |
+| 50–60 | Fault-isolated `AuditListener` outside lock, injection tests, and promotion-vs-rollback race tests | Verify `{{other}}` in user input is not re-expanded and crashing listeners never fail promotions |
+
+| Operation | Cost | Why |
+|---|---|---|
+| `register_version()` | O(T) | Regex placeholder scan and SHA-256 hash over template length `T` outside lock, then O(1) insert under lock |
+| `get_version()` | O(1) | Direct lookup in `versions` dict or top of `alias_history` stack |
+| `render()` | O(T + P + K + O_len) | O(1) fetch, validates `P` supplied and `K` required vars (`O((P+K) log(P+K))` only on error), then single-pass regex sub producing `O_len` chars |
+| `promote()` / `reconcile_promotion()` | O(1 + listeners) + eval gate I/O | O(1) lock phases and CAS check, external `EvalGate.evaluate()` outside lock, plus copying and calling listeners |
+| `rollback()` | O(1 + listeners) | Pops `alias_history` stack, bumps `alias_changes`, and notifies listeners outside lock |
+| Memory | O(versions × T + alias_history + idempotency_keys) | Immutable version history, promotion stacks, and idempotency maps stay in memory |
+
+---
+
+## 6. Interviewer Follow-ups
 1. **Why is `str.format(user_vars)` unsafe for rendering prompt templates in Python?**
    Values are not expanded again, but the template is powerful: a field such as `{user.__class__}` reads attributes. So it is unsafe when someone untrusted can influence the template. Literal braces, as in JSON examples, also break it.
 2. **Why keep prompt versions strictly immutable and move stage aliases (`production` -> `v4`) instead of editing prompts in place?**
@@ -49,7 +80,7 @@
 
 ---
 
-## 6. Solution
+## 7. Solution
 Try it yourself first, then compare with [solution.py](./solution.py).
 
 ```bash
@@ -58,7 +89,7 @@ python3 ai_ml/lld/16_prompt_registry/solution.py
 
 ---
 
-## 7. Diagrams
+## 8. Diagrams
 Draw these yourself first, then compare. [How to draw them](../../../interview_kit/drawing_guide.md).
 
 ### Classes

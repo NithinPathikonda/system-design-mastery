@@ -19,7 +19,7 @@ from enum import Enum, auto
 import itertools
 import threading
 import time
-from typing import Callable, Protocol
+from typing import Any, Callable, Protocol
 
 
 # ---------------------------------------------------------------------------
@@ -318,14 +318,6 @@ class DigitalWalletService:
             if rec is not None and rec.tx_id == tx_id:
                 del self._idem[key]
 
-    def _mark_idem_unknown(self, key: str | None, tx_id: str) -> None:
-        if key is None:
-            return
-        with self._idem_lock:
-            rec = self._idem.get(key)
-            if rec is not None and rec.tx_id == tx_id:
-                rec.status = IdemStatus.UNKNOWN
-
     def _append_double_entry(
         self,
         tx_id: str,
@@ -365,8 +357,10 @@ class DigitalWalletService:
                     res = self._bank.pull_funds(tx_id, account_id, amount_minor, acct.currency)
                 except Exception as exc:
                     with self._idem_lock:
+                        # One lock hold for both writes, so a fast reconcile cannot land in between.
                         self._pending_deposits[tx_id] = (account_id, amount_minor, idempotency_key)
-                    self._mark_idem_unknown(idempotency_key, tx_id)
+                        if idempotency_key is not None and idempotency_key in self._idem:
+                            self._idem[idempotency_key].status = IdemStatus.UNKNOWN
                     raise BankOutcomeUnknownError(
                         f"deposit '{tx_id}' bank outcome unknown; do not retry blindly"
                     ) from exc
@@ -621,6 +615,42 @@ def _check_review_fixes() -> None:
     assert wallet.deposit("a", 5, "k").tx_id == pending_tx  # retry is now safe
     assert wallet.get_account("a").available_minor == 5
     assert wallet.verify_ledger_invariant("USD")
+
+    # Once a pending deposit is visible, its key must already say UNKNOWN. Otherwise a fast
+    # reconcile finishes first and the late update turns a completed deposit back into UNKNOWN.
+    class WatchedPending(dict[str, tuple[str, int, str | None]]):
+        def pop(self, tx_id: str, default: Any = None) -> Any:
+            seen_status.append(raced._idem["fast"].status)
+            return super().pop(tx_id, default)
+
+    class FastReconcileLock:
+        """Runs reconcile_deposit() right after the lock that published the pending deposit is released."""
+
+        def __init__(self) -> None:
+            self._real = threading.Lock()
+
+        def __enter__(self) -> None:
+            self._real.acquire()
+
+        def __exit__(self, *_exc: object) -> None:
+            self._real.release()
+            if raced._pending_deposits and not seen_status:
+                (tx_id,) = raced._pending_deposits
+                raced.reconcile_deposit(tx_id, actually_pulled=True)
+
+    seen_status: list[IdemStatus] = []
+    raced = DigitalWalletService(Bank())
+    raced.create_account("a")
+    raced._pending_deposits = WatchedPending()
+    raced._idem_lock = FastReconcileLock()  # type: ignore[assignment]
+    try:
+        raced.deposit("a", 5, "fast")
+    except BankOutcomeUnknownError:
+        pass
+    assert seen_status == [IdemStatus.UNKNOWN]
+    assert raced._idem["fast"].status is IdemStatus.COMPLETED
+    assert raced.deposit("a", 5, "fast").amount_minor == 5
+    assert raced.get_account("a").available_minor == 5
 
 
 def _is_held_here(lock: threading.Lock) -> bool:

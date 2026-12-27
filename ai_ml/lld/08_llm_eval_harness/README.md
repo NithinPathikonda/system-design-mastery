@@ -3,6 +3,15 @@
 
 ---
 
+## The idea
+- **Hard part**: Deciding if a new version is really better, and not just lucky or better only on average.
+- **Picture it**: A school that compares two ways of teaching. The same pupils take the same test both times. You look at each class and not only at the whole school. A pupil who was ill is listed as absent and does not get zero points.
+- **Key idea**: Score the same cases with both versions and compare case by case. Look at each group of cases (*tag*) alone. Count errors separately. A *bootstrap* picks the cases again and again by chance, to show how much of the difference could be luck.
+- **Why the simple way fails**: Compare two averages. Maths goes from 3 of 6 to 6 of 6, and safety falls from 2 of 2 to 1 of 2. The average rises from 5 of 8 to 7 of 8, although safety is now only half as good.
+- **Remember**: "The same cases for both, a check for every group, and errors are never hidden inside the average."
+
+---
+
 ## 1. Functional Requirements (FR)
 - Run a dataset of cases through a system under test.
 - Pluggable scorers: exact match, contains, regex, and an LLM judge (faked).

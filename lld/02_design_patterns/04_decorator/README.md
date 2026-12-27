@@ -3,6 +3,10 @@
 ## 1. In one minute
 The Decorator pattern wraps an object inside another object that implements the **exact same interface**, adding behavior before or after forwarding each call. You can stack independent layers—such as caching, metrics, retries, or compression—at runtime in any combination, instead of creating a subclass for every permutation (`CachedTimedCompressedDataService`).
 
+**Picture it**: Think of sliding a letter into a waterproof pouch and then into a tamper-evident tracking envelope before mailing it: the letter is the core object, each outer sleeve is a decorator that adds one capability, and the post office still handles the wrapped result through the exact same "mailable parcel" interface. You can mix and match sleeves at send time instead of stocking a separate custom envelope for every combination.
+
+**Where the picture stops**: at ordering and inspection. In software, wrapping order changes the actual behavior (such as caching before versus after compression), and peeling through many nested wrappers makes stack traces and type checks harder to follow.
+
 ---
 
 ## 2. How it works

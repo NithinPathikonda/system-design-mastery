@@ -3,6 +3,10 @@
 ## In one minute
 A cache keeps copies of data somewhere faster or closer, to cut latency and protect the database. Reading is easy. The hard parts are **keeping copies fresh** and **surviving the moment when popular entries disappear**.
 
+**Picture it**: a receptionist who keeps a card with the most wanted phone numbers, because the full directory is in the basement. The card is the cache and the directory is the database. If a number changes, the card is wrong until somebody corrects it.
+
+**Where the picture stops**: One receptionist walks to the basement once. If a popular entry disappears from a real cache, thousands of requests can run to the database in the same moment, unless you let one go and make the others wait for its answer.
+
 ## How it works
 | Pattern | Flow | Use when |
 |---|---|---|

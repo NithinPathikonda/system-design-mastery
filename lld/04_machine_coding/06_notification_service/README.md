@@ -3,6 +3,15 @@
 
 ---
 
+## The idea
+- **Hard part**: Outside services fail in different ways, and a second try must not send the same message twice.
+- **Picture it**: An assistant with a checklist who has to phone, email and text a customer. They write "calling now" *before* they pick up the phone. If a colleague gets the same task, the note stops them. If the line goes dead in a strange way, they write "not sure" and do not call again.
+- **Key idea**: Every channel sits behind the same interface, and retry and rate limit are wrapped around it. An *idempotency key* is claimed before sending, for each channel. Short problems are tried again with longer and longer waits.
+- **Why the simple way fails**: Repeat the whole request when something fails. The email went out, the text message did not, and the repeat sends the email a second time.
+- **Remember**: "One result per channel, and the key is claimed before sending, so a retry never repeats what already worked."
+
+---
+
 ## 1. Functional Requirements (FR)
 - Send notifications via SMS, Email, and Push.
 - Support user notification preferences and opt-outs.

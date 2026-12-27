@@ -1,5 +1,14 @@
 # System Design: Real-Time Live Video Comments (YouTube Live / Twitch Chat)
 
+## The idea
+- **Hard part**: delivering live chat to 1M viewers on one stream at 1,000 comments/s without melting links or flooding screens.
+- **Picture it**: a live TV call-in show with a producer. A million viewers text at once; the producer puts host and paid texts straight on air, picks ten viewer texts/s, and sends one ticker to regional towers while senders still see their own text.
+- **Key idea**: *two-tier fan-out with priority adaptive sampling*. HTTP POST gives authors instant local display; a Stream Aggregator packs comments into one 2 KB batch/s sent via regional brokers to edge SSE gateways (100k viewers each), while delete tombstones bypass sampling.
+- **Why the simple way fails**: pushing all 1,000 comments/s (*200 B* each) to 1M viewers burns 200 GB/s (1.6 Tbps)—100× above the 16 Gbps sampled budget—and nobody can read 1,000 lines/s.
+- **Remember**: "Sample normal chat to ~10/s, send 1-second SSE batches down a two-tier tree, and show authors their own post immediately."
+
+---
+
 ## 1. Requirements & Scope
 - **Functional**: viewers on a live video stream see incoming comments in near real time (*< 1–2 s* end-to-end delivery); authenticated users post comments (with read-your-own-write confirmation); creators and moderators enable slow mode, pin/highlight paid or VIP comments, delete comments, or ban users; support synchronized chat replay on recorded VODs.
 - **Non-functional**: support *10M* concurrent viewers platform-wide and *1M* concurrent viewers on a single hot stream; graceful degradation under celebrity comment storms (*1,000+ writes/s* on one stream); tolerate edge gateway restarts without reconnect thundering herds; 99.95% chat availability (chat outages must never disrupt video playback).

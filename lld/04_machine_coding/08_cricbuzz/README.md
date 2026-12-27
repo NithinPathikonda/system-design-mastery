@@ -3,6 +3,15 @@
 
 ---
 
+## The idea
+- **Hard part**: One ball changes many numbers, and each kind of ball changes different ones.
+- **Picture it**: A printed form for the scorer. There is one row for each kind of ball, with ticks in the columns "team", "batter", "bowler" and "counts as a ball". The scorer finds the row and follows the ticks.
+- **Key idea**: Write the rules as *data*, one row per kind of extra. Check the whole ball first, then update all totals together, then tell the listeners.
+- **Why the simple way fails**: Write an `if` in every place that counts something. A wide gives the team a run, but it is not a ball for the over or for the batter. Forget that in one place and an over with two wides ends after 6 deliveries instead of 8.
+- **Remember**: "The rules are a table, and a ball is checked completely before any number changes."
+
+---
+
 ## 1. Functional Requirements (FR)
 - Ball-by-ball commentary and score update.
 - Support match types (T20, ODI, Test) and innings state.

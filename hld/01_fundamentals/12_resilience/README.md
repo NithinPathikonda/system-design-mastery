@@ -3,6 +3,10 @@
 ## In one minute
 In a large system something is always failing. Resilience means a small failure **stays small**. The usual danger is not a dead service but a **slow** one: callers wait, run out of threads, and fail too.
 
+**Picture it**: a post office with five clerks. Customs takes ages to answer the phone. Soon all five clerks are waiting on the line, and even people who only want a stamp are stuck. The cure: hang up after a minute (timeout), let at most two clerks call customs (bulkhead), and if it keeps failing, stop calling for a while (circuit breaker).
+
+**Where the picture stops**: A clerk who calls again does little harm. Thousands of programs that all retry at once can keep a weak service down, so retries need a limit, growing waits and some randomness.
+
 ## How it works
 | Tool | What it does | Key setting |
 |---|---|---|

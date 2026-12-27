@@ -3,6 +3,15 @@
 
 ---
 
+## The idea
+- **Hard part**: checking for a winner quickly on any board size while keeping turns, undo, and bots safe under concurrent calls.
+- **Picture it**: a bowling tally sheet that adds points to each lane's running total after every ball instead of walking down the lane to recount every pin from frame one.
+- **Key idea**: keep *row, column, and diagonal counters* per player so each `N`-in-a-row check updates at most four numbers, and let bots think outside the lock on an immutable snapshot.
+- **Why the simple way fails**: scanning the full board after every move takes `N × N` checks; on a 1,000 × 1,000 board, one move does 1,000,000 cell reads instead of 4 counter updates.
+- **Remember**: "Count each player's rows, columns, and diagonals for O(1) win checks, and keep bot thinking and listeners outside the game lock."
+
+---
+
 ## 1. Functional Requirements (FR)
 - Support an `N x N` board (`N >= 3`) with `K >= 2` players using distinct symbols.
 - Enforce turn order, bounds checking, and rejection of moves on already-occupied cells.
@@ -40,7 +49,27 @@
 
 ---
 
-## 5. Follow-Up Interview Questions
+## 5. Build Order and Costs
+A plan for 60 minutes. Get the first three rows running before you add more.
+
+| Minutes | Build | Say or ask |
+|---|---|---|
+| 0–10 | `Player`, `MoveRecord`, `GameStatus`, `BoardSnapshot` | Ask: is `win_length` always `N`, or can it be smaller than `N`? |
+| 10–25 | `CounterWinDetector` and `TicTacToeGame.make_move()` under one lock | Check turn, bounds, occupancy, and win in one atomic step |
+| 25–35 | `undo()` and `LineScanWinDetector` for `M < N` | Counters work for `M == N`; line scanning handles any `M <= N` |
+| 35–48 | `play_bot_turn()` outside the lock and idempotent `move_id` | Mark undone `move_id`s so delayed retries cannot replay them |
+| 48–60 | Fault-isolated listeners and concurrent turn-race tests | Test listener errors and two threads playing the same turn |
+
+| Operation | Cost | Why |
+|---|---|---|
+| Make a move | O(1 + listeners) or O(win_length + listeners) | `CounterWinDetector` updates up to 4 counts; `LineScanWinDetector` scans 4 axes when `win_length < N`, then notifies listeners outside the lock |
+| Undo | O(1) | Pops last move, clears cell, decrements counters, and marks `move_id` undone |
+| Snapshot or bot turn (`FirstEmptyBot`) | O(N² + listeners) | Copies the `N × N` grid into immutable tuples and scans for the first open cell |
+| Memory | O(N² + players × N + moves) | Grid, per-player counter arrays, move history, and `_seen_moves` map |
+
+---
+
+## 6. Follow-Up Interview Questions
 1. **How does `O(1)` win detection work, and when does it break?**
    Keep per-player counts for each row, each column, the main diagonal (`row == col`), and the anti-diagonal (`row + col == N - 1`). Increment on move and check `count == N`. It breaks when `win_length < N` because pieces must be contiguous, not just anywhere on the same line—which is why a `LineScanWinDetector` scans the 4 axes around `(row, col)` in `O(win_length)` time.
 2. **What happens if `undo()` is called after an idempotent `move_id` was recorded?**
@@ -52,7 +81,7 @@
 
 ---
 
-## 6. Practise, Then Compare
+## 7. Practise, Then Compare
 1. Start a 60 to 90 minute timer and write your own version in `my_solution.py`, using [the template](../../../templates/lld_template.py).
 2. Only then open [solution.py](./solution.py) and compare. Its checks at the bottom show the edge cases to cover.
 
@@ -62,7 +91,7 @@ python3 lld/04_machine_coding/16_tic_tac_toe/solution.py
 
 ---
 
-## 7. Diagrams
+## 8. Diagrams
 Draw these yourself first, then compare. [How to draw them](../../../interview_kit/drawing_guide.md).
 
 ### Classes

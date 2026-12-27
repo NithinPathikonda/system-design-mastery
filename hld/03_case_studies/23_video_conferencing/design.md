@@ -1,5 +1,14 @@
 # System Design: Real-Time Video Conferencing (Zoom / Google Meet)
 
+## The idea
+- **Hard part**: delivering live voice and video under 150–200 ms across 2M callers on varied networks without decoding every video stream.
+- **Picture it**: a telephone switchboard instead of a film studio. A studio unpacks and redraws every camera feed. A switchboard plugs each cable straight to listeners—picking a small or sharp feed per listener and keeping voice clear.
+- **Key idea**: *Selective Forwarding Units (SFUs)* split from WebSocket signaling. Callers send Opus audio plus *3 simulcast layers* over UDP/DTLS-SRTP; cascaded regional SFUs forward the right layer per viewer via TWCC, with TURN port-443 fallback.
+- **Why the simple way fails**: a P2P mesh in a *50-camera* call forces every caller to upload 49 streams (`49 × 1 Mbps = 49 Mbps`), breaking home Wi-Fi. Decoding 2M streams on MCUs burns far more compute than ~572 forwarding SFUs (4 Tbps egress).
+- **Remember**: "Split signaling from UDP media, forward simulcast layers on cascaded SFUs without decoding, and protect audio first."
+
+---
+
 ## 1. Requirements & Scope
 - **Functional**: create and join meetings by link/code; real-time audio, video, and screen sharing; support 1:1 calls, group meetings (*up to 50 active cameras*), and large town halls (*up to 1,000 participants* with active-speaker + paginated gallery view); optional server-side cloud recording; mute/unmute, host controls, and in-call text chat.
 - **Non-functional**: mouth-to-ear audio latency < *150–200 ms* within the same region (audio always prioritized over video); graceful quality adaptation on packet loss or low bandwidth; 99.95% meeting join availability; media encrypted in transit (DTLS-SRTP), with optional end-to-end encryption (E2EE) mode where SFUs cannot read payloads (server-side recording is then impossible, because the server has no keys).

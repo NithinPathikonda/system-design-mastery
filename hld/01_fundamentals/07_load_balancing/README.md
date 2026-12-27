@@ -3,6 +3,10 @@
 ## In one minute
 A load balancer spreads requests over healthy servers, so you can add capacity and survive failures. **Layer 4** forwards connections without understanding them. **Layer 7** understands HTTP, so it can route by path, retry and apply rules.
 
+**Picture it**: a person at the supermarket entrance who sends each customer to an open till. Layer 4 only sees that a customer has arrived. Layer 7 looks into the basket, and can send people with a parcel to the service desk. If a till stops working, nobody is sent there.
+
+**Where the picture stops**: One customer means one short visit. On layer 4 a connection stays with its server, so a client that sends thousands of requests over one connection keeps one server busy while others are idle.
+
 ## How it works
 ```mermaid
 graph TD

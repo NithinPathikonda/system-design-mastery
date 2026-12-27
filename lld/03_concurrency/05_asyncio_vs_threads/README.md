@@ -3,6 +3,10 @@
 ## 1. In one minute
 **Threads** (`threading`) use **preemptive** OS scheduling—the OS can switch threads at almost any moment, and each thread needs its own stack. **`asyncio`** uses **cooperative** single-threaded scheduling—one event loop multiplexes thousands of coroutines over OS non-blocking I/O (`epoll`/`kqueue`), switching *only* at `await` points. Pick `asyncio` for high-concurrency network I/O, threads for synchronous blocking libraries (like legacy DB drivers), and processes (or free-threaded Python 3.14t) for CPU-bound Python work.
 
+**Picture it**: Compare one chess grandmaster walking down a row of twenty boards—making a fast move and moving on while each opponent thinks (**`asyncio`**)—against assigning twenty separate players, one seated at each board (**threads**). The grandmaster is the single event loop, each board is a coroutine, stepping away while an opponent thinks is `await` on non-blocking I/O, and separate players being switched by a referee at any moment mirrors preemptive OS thread scheduling.
+
+**Where the picture stops**: when thinking gets heavy. If the grandmaster pauses for five minutes on one hard board, all twenty games freeze (just as blocking I/O or CPU work stalls an event loop), and in standard CPython even separate threads take turns on pure Python CPU work under the GIL—needing multiple processes (or free-threaded Python) for true CPU parallelism.
+
 ---
 
 ## 2. How it works

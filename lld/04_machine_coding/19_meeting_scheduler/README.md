@@ -3,6 +3,15 @@
 
 ---
 
+## The idea
+- **Hard part**: checking room overlaps fast without double-booking under concurrency, while letting a custom room-picker run outside the lock.
+- **Picture it**: a wall calendar for each conference room. To fit a new meeting, you look only at the appointment right before it and the one right after it, not the whole year.
+- **Key idea**: store each room's *half-open intervals* `[start, end)` sorted by start time for `bisect` conflict checks, run the room-selection strategy outside the lock, and re-verify availability atomically before booking.
+- **Why the simple way fails**: using inclusive endpoints `[10:00, 11:00]` and `[11:00, 12:00]` falsely flags back-to-back meetings as a conflict, and booking a 10-week series one week at a time leaves 6 stray bookings when week 7 clashes.
+- **Remember**: "Use half-open sorted intervals with `bisect`, validate recurring series all-or-nothing, and re-check the chosen room under the lock."
+
+---
+
 ## 1. Functional Requirements (FR)
 - Manage meeting rooms with capacities and amenities (e.g., whiteboard, projector, video conferencing).
 - Book a room for a half-open time interval `[start_s, end_s)` with organizer and participants, either for an explicit `room_id` or automatically chosen by a pluggable `RoomSelectionStrategy`.
@@ -40,7 +49,28 @@
 
 ---
 
-## 5. Follow-Up Interview Questions
+## 5. Build Order and Costs
+A plan for 60 minutes. Get the first three rows running before you add more.
+
+| Minutes | Build | Say or ask |
+|---|---|---|
+| 0–10 | `TimeInterval`, `Room`, `Meeting` | Ask: are back-to-back meetings like 10–11 and 11–12 allowed? |
+| 10–25 | `_RoomCalendar` with sorted starts and `bisect` | Half-open `[start, end)` makes overlap one comparison |
+| 25–40 | `book()`, strategy outside the lock, and re-check under lock | Never call custom selection code while holding the scheduler lock |
+| 40–50 | `book_recurring()`, `reschedule()`, `cancel()`, `rsvp()` | Check every occurrence before writing any of them |
+| 50–60 | `find_common_free_slots()`, idempotency, concurrency tests | Sort busy intervals and merge them to find gaps |
+
+| Operation | Cost | Why |
+|---|---|---|
+| Conflict check (`is_free`) | O(log M) | Binary search on `M` sorted intervals in one room |
+| Book a chosen room | O(M + participants + channels) | `list.insert()` shifts up to `M` entries; `book()` with auto-selection also checks `R` rooms in `O(R log M)` per attempt |
+| Reschedule or cancel | O(M + participants + channels) | `list.pop()` and `list.insert()` on the room calendar, plus notifying channels |
+| Find common free slots | O(meetings × min_attendees + B log B) | Scans stored meetings to collect `B` busy intervals, then sorts and merges them |
+| Memory | O(rooms + meetings + idempotency_keys) | Cancelled meetings and idempotency records stay in memory |
+
+---
+
+## 6. Follow-Up Interview Questions
 1. **Why use half-open intervals `[start, end)` instead of closed `[start, end]`?**
    With half-open intervals, two intervals `[a, b)` and `[c, d)` overlap if and only if `a < d and c < b`, so back-to-back meetings `[9:00, 10:00)` and `[10:00, 11:00)` cleanly share the boundary without off-by-one hacks.
 2. **How do you handle race conditions if a `RoomSelectionStrategy` runs outside the lock?**
@@ -52,7 +82,7 @@
 
 ---
 
-## 6. Practise, Then Compare
+## 7. Practise, Then Compare
 1. Start a 60 to 90 minute timer and write your own version in `my_solution.py`, using [the template](../../../templates/lld_template.py).
 2. Only then open [solution.py](./solution.py) and compare. Its checks at the bottom show the edge cases to cover.
 
@@ -62,7 +92,7 @@ python3 lld/04_machine_coding/19_meeting_scheduler/solution.py
 
 ---
 
-## 7. Diagrams
+## 8. Diagrams
 Draw these yourself first, then compare. [How to draw them](../../../interview_kit/drawing_guide.md).
 
 ### Classes

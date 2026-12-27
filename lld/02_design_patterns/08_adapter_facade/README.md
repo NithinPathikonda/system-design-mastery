@@ -5,6 +5,10 @@ Both patterns wrap existing code, but for different reasons:
 - **Adapter** translates one **incompatible interface** into the interface your code expects—like wrapping a legacy third-party payment SDK (dollar strings, custom exceptions) so it looks like your internal `TargetPaymentGateway` (integer cents, domain errors).
 - **Facade** puts one **simple, unified entry point** in front of a group of subsystems (`InventoryService`, `TargetPaymentGateway`, `ShippingService`), hiding multi-step orchestration and rollback logic behind `facade.place_order(...)`.
 
+**Picture it**: Think of two helpers on a trip abroad: a **travel plug adapter** reshapes a foreign plug so it fits a local wall socket (Adapter—translating one incompatible interface into the one you expect), while a **hotel concierge** lets you make one call to arrange a taxi, dinner, and tickets instead of coordinating three places yourself (Facade—one simple entry point over several subsystems). Neither replaces the underlying power grid or local businesses; they just make them usable cleanly.
+
+**Where the picture stops**: at complexity. A physical plug only matches pin shapes, whereas a software adapter must also translate units and errors, and a facade that tries to handle every rare request can quietly grow into a bloated god object.
+
 ---
 
 ## 2. How it works
