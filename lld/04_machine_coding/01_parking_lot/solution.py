@@ -39,6 +39,14 @@ class InvalidLayoutError(ParkingError):
     pass
 
 
+class InvalidVehicleError(ParkingError):
+    pass
+
+
+class InvalidFeeError(ParkingError):
+    pass
+
+
 class VehicleType(Enum):
     MOTORCYCLE = auto()
     CAR = auto()
@@ -57,6 +65,10 @@ class SpotType(Enum):
 class Vehicle:
     plate: str
     vehicle_type: VehicleType
+
+    def __post_init__(self) -> None:
+        if not self.plate.strip():
+            raise InvalidVehicleError("the plate must not be empty")
 
 
 @dataclass(frozen=True, order=True)
@@ -121,6 +133,8 @@ class HourlyFee:
 
 class FlatFee:
     def __init__(self, amount: int) -> None:
+        if amount < 0:
+            raise InvalidFeeError("a fee must not be negative")
         self._amount = amount
 
     def fee(self, ticket: Ticket, left_at: float) -> int:
@@ -150,10 +164,11 @@ class ParkingLot:
         with self._lock:
             if vehicle.plate in self._plates:
                 raise AlreadyParkedError(vehicle.plate)
+            entered_at = self._clock()  # may fail, so read it before taking a spot
             for spot_type in allowed:
                 if self._free[spot_type]:
                     spot = heapq.heappop(self._free[spot_type])
-                    ticket = Ticket(next(self._ids), vehicle, spot, spot_type, self._clock())
+                    ticket = Ticket(next(self._ids), vehicle, spot, spot_type, entered_at)
                     self._active[ticket.ticket_id] = ticket
                     self._plates.add(vehicle.plate)
                     return ticket
@@ -217,6 +232,16 @@ if __name__ == "__main__":
     stuck = broken.park(Vehicle("X", VehicleType.CAR))
     rejects(RuntimeError, lambda: broken.leave(stuck.ticket_id))
     assert broken.free_spots()[SpotType.COMPACT] == 0
+
+    print("=== A failing clock does not lose a spot; bad input is refused ===")
+    def broken_clock() -> float:
+        raise TimeoutError("no time")
+
+    timeless = ParkingLot({Spot(1, "C1"): SpotType.COMPACT}, clock=broken_clock)
+    rejects(TimeoutError, lambda: timeless.park(Vehicle("X", VehicleType.CAR)))
+    assert timeless.free_spots()[SpotType.COMPACT] == 1
+    rejects(InvalidVehicleError, lambda: Vehicle(" ", VehicleType.CAR))
+    rejects(InvalidFeeError, lambda: FlatFee(-500))
 
     print("=== 50 cars at parallel gates, 10 spots: 10 get in, each on its own spot ===")
     busy = ParkingLot({Spot(1, f"C{n:02}"): SpotType.COMPACT for n in range(10)}, fees=FlatFee(500))

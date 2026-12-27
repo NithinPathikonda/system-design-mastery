@@ -9,6 +9,7 @@ Also     : user opt-outs, templates, and idempotency keys against double sends.
 from __future__ import annotations
 from dataclasses import dataclass
 from enum import Enum
+import math
 import string
 import threading
 import time
@@ -49,8 +50,12 @@ class PermanentSendError(NotificationError):
     """Bad address: retrying cannot help."""
 
 
-class RateLimitedError(TransientSendError):
+class InvalidConfigError(NotificationError):
     pass
+
+
+class RateLimitedError(NotificationError):
+    """Not transient: a retry after a fraction of a second would meet the same full quota."""
 
 
 @dataclass(frozen=True)
@@ -81,6 +86,8 @@ class RetryingProvider:
 
     def __init__(self, inner: Provider, max_attempts: int = 3, base_delay_s: float = 0.1,
                  sleep: Callable[[float], None] = time.sleep) -> None:
+        if max_attempts < 1 or not (math.isfinite(base_delay_s) and base_delay_s >= 0):
+            raise InvalidConfigError("need at least 1 attempt and a delay that is not negative")
         self._inner = inner
         self._max_attempts = max_attempts
         self._base_delay_s = base_delay_s
@@ -101,6 +108,8 @@ class RateLimitedProvider:
 
     def __init__(self, inner: Provider, capacity: int, refill_per_s: float,
                  clock: Callable[[], float] = time.monotonic) -> None:
+        if capacity < 1 or not (math.isfinite(refill_per_s) and refill_per_s > 0):
+            raise InvalidConfigError("capacity and refill rate must be positive")
         self._inner = inner
         self._capacity = capacity
         self._refill_per_s = refill_per_s
@@ -111,7 +120,7 @@ class RateLimitedProvider:
 
     def send(self, message: OutboundMessage) -> None:
         with self._lock:
-            now = self._clock()
+            now = max(self._clock(), self._updated_at)  # a clock step back must not take tokens
             self._tokens = min(self._capacity, self._tokens + (now - self._updated_at) * self._refill_per_s)
             self._updated_at = now
             if self._tokens < 1:
@@ -253,6 +262,20 @@ if __name__ == "__main__":
     service = build(sms=FakeProvider([TransientSendError("down")]))
     statuses = [service.notify("u1", "otp", values, [Channel.SMS], "k2")[0].status for _ in range(3)]
     assert statuses == [Status.FAILED, Status.SENT, Status.DUPLICATE]
+
+    print("=== A full quota is reported at once, without retries; bad settings are refused ===")
+    waits: List[float] = []
+    quota = RateLimitedProvider(FakeProvider(), capacity=1, refill_per_s=1, clock=lambda: 0.0)
+    service = build(sms=RetryingProvider(quota, sleep=waits.append))
+    statuses = [service.notify("u1", "otp", values, [Channel.SMS], key)[0].status for key in ("q1", "q2")]
+    assert statuses == [Status.SENT, Status.FAILED] and waits == []
+    for bad in (lambda: RetryingProvider(FakeProvider(), max_attempts=0),
+                lambda: RateLimitedProvider(FakeProvider(), 1, float("nan"))):
+        try:
+            bad()
+        except InvalidConfigError:
+            continue
+        raise AssertionError("expected InvalidConfigError")
 
     print("=== An unexpected provider error does not stop the other channels ===")
     push = FakeProvider()

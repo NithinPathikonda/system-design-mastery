@@ -12,9 +12,10 @@ from __future__ import annotations
 from collections import defaultdict
 from dataclasses import dataclass
 from decimal import Decimal
+from fractions import Fraction
 import heapq
 import threading
-from typing import Callable, Mapping, Protocol, Sequence
+from typing import Any, Callable, Mapping, Protocol, Sequence
 
 
 class SplitError(Exception):
@@ -37,10 +38,17 @@ class OverpaymentError(SplitError):
     pass
 
 
+def _check_total(total: int) -> None:
+    if not isinstance(total, int) or isinstance(total, bool) or total <= 0:
+        raise InvalidSplitError("the total must be a positive whole number of minor units")
+
+
 def _share_out(total: int, weights: Mapping[str, Decimal]) -> dict[str, int]:
     """Largest remainder method: round down, then give leftover units to the biggest fractions."""
-    whole = sum(weights.values(), Decimal(0))
-    exact = {user: total * weight / whole for user, weight in weights.items()}
+    _check_total(total)
+    # Fractions are exact. Decimal division would round very large totals.
+    whole = sum(map(Fraction, weights.values()), Fraction(0))
+    exact = {user: total * Fraction(weight) / whole for user, weight in weights.items()}
     shares = {user: int(amount) for user, amount in exact.items()}
     left = total - sum(shares.values())
     for user in sorted(exact, key=lambda u: (shares[u] - exact[u], u))[:left]:
@@ -71,12 +79,12 @@ class ExactSplit:
     def shares(self, total: int) -> Mapping[str, int]:
         if sum(self._amounts.values()) != total:
             raise InvalidSplitError(f"amounts add up to {sum(self._amounts.values())}, not {total}")
-        return self._amounts
+        return dict(self._amounts)  # a copy, so callers cannot change this split
 
 
 class PercentSplit:
     def __init__(self, percents: Mapping[str, Decimal]) -> None:
-        if any(p < 0 for p in percents.values()) or sum(percents.values(), Decimal(0)) != 100:
+        if any(not p.is_finite() or p < 0 for p in percents.values()) or sum(percents.values(), Decimal(0)) != 100:
             raise InvalidSplitError("percentages must not be negative and must add up to 100")
         self._percents = dict(percents)
 
@@ -106,15 +114,14 @@ class ExpenseBook:
 
     def add_expense(self, expense_id: str, paid_by: str, total: int, split: SplitStrategy) -> None:
         """`expense_id` comes from the client, so a retried request cannot be counted twice."""
-        if total <= 0:
-            raise InvalidSplitError("the total must be positive")
+        _check_total(total)
         shares = dict(split.shares(total))
+        if any(not isinstance(share, int) or share < 0 for share in shares.values()):
+            raise InvalidSplitError("every share must be a whole number and not negative")
         if sum(shares.values()) != total:
             raise InvalidSplitError("the split does not add up to the total")
         with self._lock:
-            unknown = ({paid_by} | shares.keys()) - self._users
-            if unknown:
-                raise UnknownUserError(f"{sorted(unknown)}")
+            self._require_known({paid_by} | shares.keys())
             if expense_id in self._expenses:
                 raise DuplicateError(f"expense {expense_id}")
             self._expenses.add(expense_id)  # everything is checked: nothing below can fail
@@ -123,6 +130,7 @@ class ExpenseBook:
 
     def settle(self, payer: str, receiver: str, amount: int) -> None:
         with self._lock:
+            self._require_known({payer, receiver})
             owed = self._owes.get((payer, receiver), 0)
             if not 0 < amount <= owed:
                 raise OverpaymentError(f"{payer} owes {receiver} {owed}, not {amount}")
@@ -154,6 +162,11 @@ class ExpenseBook:
                 heapq.heappush(creditors, (due + amount, creditor))
         return payments
 
+    def _require_known(self, users: set[str]) -> None:
+        unknown = users - self._users
+        if unknown:
+            raise UnknownUserError(f"{sorted(unknown)}")
+
     def _add_debt(self, debtor: str, creditor: str, amount: int) -> None:
         """Keeps at most one direction per pair: opposite debts cancel out."""
         if debtor == creditor or amount == 0:
@@ -183,6 +196,14 @@ if __name__ == "__main__":
     rejects(InvalidSplitError, lambda: ExactSplit({"a": 5, "b": 4}).shares(10))
     rejects(InvalidSplitError, lambda: ExactSplit({"a": 15, "b": -5}))
 
+    huge = 2 * 10**28
+    assert sum(EqualSplit(["a", "b", "c"]).shares(huge).values()) == huge
+    rejects(InvalidSplitError, lambda: EqualSplit(["a", "b", "c"]).shares(-1))
+    rejects(InvalidSplitError, lambda: PercentSplit({"a": Decimal("NaN")}))
+    fixed = ExactSplit({"a": 5, "b": 5})
+    fixed.shares(10)["a"] = 99  # type: ignore[index]  # changes a copy only
+    assert fixed.shares(10) == {"a": 5, "b": 5}
+
     print("=== Opposite debts cancel; a retry is not counted twice ===")
     book = ExpenseBook()
     for name in ("ann", "bob", "cat"):
@@ -195,6 +216,14 @@ if __name__ == "__main__":
     print("=== A rejected expense changes nothing ===")
     before = book.debts()
     rejects(UnknownUserError, lambda: book.add_expense("e3", "ann", 100, EqualSplit(["bob", "zed"])))
+    class NegativeSplit:
+        def shares(self, total: int) -> Mapping[str, int]:
+            return {"bob": total + 500, "cat": -500}
+
+    rejects(InvalidSplitError, lambda: book.add_expense("e3", "ann", 100, NegativeSplit()))
+    half: Any = 10.5
+    rejects(InvalidSplitError, lambda: book.add_expense("e3", "ann", half, EqualSplit(["bob"])))
+    rejects(UnknownUserError, lambda: book.settle("ghost", "ann", 10))
     assert book.debts() == before
     book.add_expense("e3", "bob", 15_000, ExactSplit({"cat": 15_000}))  # the id was not used up
 

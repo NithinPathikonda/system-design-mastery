@@ -40,7 +40,7 @@
 2. **What kind of shift can KS detect that a coarse 10-bin PSI might miss (and vice versa)?**
    KS compares the full distributions, so it sees a shift inside one wide bin. It reports only the largest gap and is weak in the tails. PSI adds up changes over all bins and also works for categories.
 3. **Why must `NaN` values be separated into a missing-rate metric before computing KS or quantiles?**
-   Comparisons with `NaN` are always false, so sorting and binning give wrong results. A jump in missing values is also a signal of its own, often a broken pipeline.
+   `<`, `>` and `==` with `NaN` are always false (only `!=` is true), so sorting and binning give wrong results. A jump in missing values is also a signal of its own, often a broken pipeline.
 4. **How do you distinguish harmless seasonal drift from real concept drift before triggering automatic retraining?**
    Compare with the same period last week or last year. Concept drift means the link between input and result changed, and input data alone cannot show it, so check quality once labels arrive. Rule out a data bug before retraining.
 
