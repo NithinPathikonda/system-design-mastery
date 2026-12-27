@@ -3,6 +3,8 @@
 ## In one minute
 In a **workflow**, your code decides the steps and the model fills in parts. In an **agent**, the model chooses the next step and tool until the goal is met. Agents handle open-ended work, but cost more and can build one mistake on another. **MCP** (Model Context Protocol) is an open standard for connecting AI applications to tools and data.
 
+**Picture it**: Compare following a step-by-step flat-pack manual (a **workflow**) with hiring a repair contractor to fix a leak (an **agent**): the contractor inspects, picks a tool, checks the result, and repeats until the problem is solved, while **MCP** is a standard tool socket so any wrench snaps onto the same handle without custom adapters. Giving the contractor a hard budget and requiring your sign-off before shutting off the main water line mirrors step limits and approval gates. The picture stops at trust: a real contractor ignores a prank sticky note taped to a pipe, whereas an LLM agent can obey hostile instructions hidden inside tool output (prompt injection), so every permission and limit must be enforced in code outside the model.
+
 ## How it works
 **Pick the simplest level that works**
 
