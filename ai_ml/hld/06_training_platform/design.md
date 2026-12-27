@@ -23,7 +23,7 @@ Inputs in *italics* are assumptions to confirm with the interviewer.
 | :--- | :--- | :--- |
 | Cluster size | *2,000 GPUs* ÷ *8 GPUs/node* | 250 GPU nodes |
 | Largest job footprint | *512 GPUs* ÷ 8 GPUs/node (512 ÷ 2,000) | 64 nodes (25.6% of cluster) |
-| Job submission rate | *3,000 jobs/day* ÷ 86,400, *peak ×10* | ~2 avg, ~20 peak jobs/min |
+| Job submission rate | *3,000 jobs/day* ÷ 1,440 min/day, *peak ×10* | ~2 avg, ~20 peak jobs/min |
 | 512-GPU job failure rate | *720 h node MTBF* ÷ 64 nodes | ~11.25 h MTBF (~30 crashes / 14 d) |
 | Checkpoint copy (GPU → RAM) | *1 TB* ÷ 64 nodes at *30 GB/s* PCIe | ~15.6 GB/node (< 2 s stall) |
 | Checkpoint flush (RAM → storage) | *1 TB* ÷ *20 GB/s* shared storage | ~50 s background write |

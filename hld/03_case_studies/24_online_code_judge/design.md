@@ -27,7 +27,7 @@
 | Annual submission metadata | 2M/day × 365 × *500 B/row* | 365 GB/year in SQL |
 | Annual source-code blobs | 2M/day × 365 × *4 KB avg* | 2.92 TB/year in object storage |
 
-**Reading the numbers**: Practice load (~23 req/s) is tiny, but scheduled contests create a predictable **25× burst** (~555 submissions/s) needing ~100 dedicated compute nodes. Meanwhile, the entire test-case corpus (100 GB) fits comfortably on local NVMe disks attached to each judge worker, completely eliminating object-storage read bottlenecks during contests.
+**Reading the numbers**: Practice load (~23 req/s) is tiny, but scheduled contests create a predictable **~24× burst** (~555 submissions/s) needing ~100 dedicated compute nodes. Meanwhile, the entire test-case corpus (100 GB) fits comfortably on local NVMe disks attached to each judge worker, completely eliminating object-storage read bottlenecks during contests.
 
 ---
 
@@ -168,7 +168,7 @@ If one submission runs on an overloaded hypervisor core and another runs on an i
 - **Language-aware multipliers & fail-fast execution**: Apply calibrated per-language limits (e.g., Python/Java startup overhead vs. C++) and stop executing remaining test cases as soon as the first test case fails (`WA`/`TLE`/`MLE`/`RE`) on standard ICPC-style problems, which saves the compute for all later cases.
 
 ### Contest burst handling, priority queuing, and test-case caching
-Weekly contests start at a fixed clock time and produce predictable *25×* traffic spikes.
+Weekly contests start at a fixed clock time and produce predictable ~24× traffic spikes.
 - **Scheduled pre-warming**: Rather than waiting for reactive CPU autoscaling (which lags by *3–5 minutes*), pre-warm *100* contest judge nodes *15 minutes* before contest start and scale down smoothly *20 minutes* after the contest ends.
 - **Three isolated queue tiers**: Route `contest-judge` (highest weight, dedicated reserved worker pool), `practice-judge` (medium weight), and `custom-run` (lowest weight, sheddable first under extreme load) to separate queues so practice users cannot delay contest verdicts.
 - **Local NVMe test-case cache**: At contest start, workers pre-fetch the *4–6* contest problem test suites (*~100 MB* total) from object storage and verify `testcase_sha256`. During practice, workers LRU-cache suites on a *200 GB* local NVMe volume (holding the entire *100 GB* corpus), avoiding repeated object-storage downloads.

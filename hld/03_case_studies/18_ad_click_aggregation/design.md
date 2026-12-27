@@ -22,7 +22,7 @@
 | Click volume | *1B clicks/day* ÷ 86,400 | ~11,600/s avg, ~58,000/s peak (*5×* live event) |
 | Raw click stream | 1B/day × *200 B/event* | 200 GB/day (~2.3 MB/s avg, ~11.6 MB/s peak) |
 | Raw archive (1 year) | 200 GB/day × 365 | 73 TB/year raw (~18–25 TB Parquet compressed) |
-| 1-min rollup rows | *400k active ads/min* × 1,440 min/day | ~576M rows/day (~36.9 GB/day raw) |
+| 1-min rollup rows | *400k active ads/min* × 1,440 min/day × *64 B/row* | ~576M rows/day (~36.9 GB/day raw) |
 | Dashboard queries | *10,000 advertisers + pacing* | ~1,000 QPS (mostly read-only time-range scans) |
 
 **Reading the numbers**: raw click volume (~11.6 MB/s peak) fits easily on a modest Kafka cluster, while stateful deduplication, late-arriving mobile events, hot-ad skew, and exact billing reconciliation are the true SDE-III challenges.

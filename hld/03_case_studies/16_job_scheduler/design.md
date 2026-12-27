@@ -116,7 +116,7 @@ A worker claiming a run sets `status = 'RUNNING'`, `lease_owner = worker_id`, `l
 - When worker A wakes up and tries to mark the run `SUCCEEDED` with `fencing_token = 1`, the conditional update `WHERE run_id = :id AND fencing_token = 1` affects **0 rows** and is rejected. Passing `(run_id, fencing_token)` (and deterministic `idempotency_token = hash(job_id, scheduled_at)`) to downstream handlers lets idempotent targets reject stale writes too.
 
 ### Top-of-the-hour cron spikes & tenant fairness
-Because users love `0 * * * *`, load spikes 25× at `:00`. Mitigate with:
+Because users love `0 * * * *`, load spikes ~26× at `:00`. Mitigate with:
 - **Pre-fetching**: pollers materialize due runs *5–10 seconds ahead* into a Kafka buffer or Redis delayed wheel so the database never absorbs the exact-second spike. Kafka delivers at once, so workers (or the delay wheel) must hold each run until its `scheduled_at`.
 - **Optional jitter**: allow non-strict cron jobs to opt into `jitter_s` (e.g., `0..30 s`) to spread starts smoothly.
 - **Per-tenant concurrency caps**: enforce max in-flight runs per `tenant_id` in workers so one tenant's slow jobs cannot starve other tenants.
