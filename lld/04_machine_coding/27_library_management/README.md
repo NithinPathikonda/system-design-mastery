@@ -3,6 +3,15 @@
 
 ---
 
+## The idea
+- **Hard part**: tracking physical copies, loan limits, FIFO waitlists, and overdue fine payments cleanly when holds expire or a fine payment times out.
+- **Picture it**: a public library desk where each physical copy has its own barcode, and a waitlist notebook sits beside the return bin. A returned copy goes straight onto a timed hold shelf for the first active name in the notebook.
+- **Key idea**: split *Book* (ISBN metadata) from *BookCopy* (barcode state), promote expired or returned holds from a per-ISBN FIFO `deque`, compute fines and charge gateways outside the lock, and track in-flight fine charges in `paying_minor`.
+- **Why the simple way fails**: storing only `copies_available = 3` cannot track which barcode was lost or overdue, and paying a 5-dollar fine without `paying_minor` lets 2 concurrent clicks charge 10 dollars.
+- **Remember**: "Separate book titles from barcoded copies, lazily expire waitlist holds on access, and reserve `paying_minor` before calling the fine gateway outside the lock."
+
+---
+
 ## 1. Functional Requirements (FR)
 - Manage a book catalog (`Book` by ISBN) separate from physical inventory (`BookCopy` by unique barcode).
 - Search books by title, author, or subject (case-insensitive substring match).
@@ -42,7 +51,30 @@
 
 ---
 
-## 5. Follow-Up Interview Questions
+## 5. Build Order and Costs
+A plan for 60 minutes. Get the first three rows running before you add more.
+
+| Minutes | Build | Say or ask |
+|---|---|---|
+| 0–10 | `Book`, `_CopyRecord` (`CopyStatus`), `_MemberRecord`, `_LoanRecord` | Ask: can a member hold an overdue fine and still borrow, and how long does a waitlist hold last? |
+| 10–25 | `add_book()`, `add_copy()`, `search()`, `checkout()`, `renew()` | Track physical copies by barcode while waitlists sit per ISBN |
+| 25–40 | `return_book()` with lock-free `FineStrategy` and FIFO waitlist promotion | Re-verify `status == LOANED` under lock so duplicate returns are idempotent |
+| 40–50 | `reserve_book()`, lazy hold expiry, `mark_lost()`, `deactivate_member()` | Dispatch events from `_transaction()`'s `finally` block after unlocking |
+| 50–60 | `pay_fine()` with `paying_minor` reservation, `reconcile_fine_payment()`, race tests | Test concurrent checkouts, overdue fine timeouts, and member deactivation |
+
+| Operation | Cost | Why |
+|---|---|---|
+| `add_book()`, `register_member()`, `renew()` | O(1) | Direct dictionary lookups under lock |
+| `add_copy()`, `return_book()`, `pay_fine()`, `reconcile_fine_payment()` | O(1 + listeners) amortized | Waitlist pops skip inactive members once; external `FineStrategy` and `FinePaymentGateway` run outside lock |
+| `search()` | O(B × avg_len + R log R) | Substring scan over all `B` books, then sorts `R` matching books |
+| `checkout()` / `mark_lost()` | O(C_isbn + E × listeners) | Scans copies `C_isbn` of the ISBN for expired holds and selection, emitting `E` events |
+| `reserve_book()` / `cancel_reservation()` | O(C_isbn + W_isbn + E × listeners) | Checks copies and performs linear membership/index/removal on the ISBN's waitlist deque `W_isbn` |
+| `deactivate_member()` | O(B + W + C + E × listeners) | Scans all ISBN waitlists `W` and releases any held copies across `C` |
+| Memory | O(B + C + M + loans + W + idempotency_keys) | Loan history and idempotency maps stay in memory |
+
+---
+
+## 6. Follow-Up Interview Questions
 1. **Why separate `Book` (ISBN) from physical `BookCopy` (barcode)?**
    A library often owns ten copies of the same title, each with its own shelf location, loan history, damage/loss status, and active borrower. Keeping metadata on `Book` avoids duplicating title/author across copies while letting each `BookCopy` transition independently between `AVAILABLE`, `LOANED`, `RESERVED`, and `LOST`.
 2. **Why does `return_book()` compute the fine outside `self._lock`, and how does it handle a concurrent duplicate return?**
@@ -54,7 +86,7 @@
 
 ---
 
-## 6. Practise, Then Compare
+## 7. Practise, Then Compare
 Try implementing the service yourself first, then compare with [solution.py](./solution.py).
 
 ```bash
@@ -63,7 +95,7 @@ python3 lld/04_machine_coding/27_library_management/solution.py
 
 ---
 
-## 7. Diagrams
+## 8. Diagrams
 Draw these yourself first, then compare. [How to draw them](../../../interview_kit/drawing_guide.md).
 
 ### Classes
