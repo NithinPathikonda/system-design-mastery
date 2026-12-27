@@ -3,6 +3,15 @@
 
 ---
 
+## The idea
+- **Hard part**: coordinating stock, external payments, and courier assignment when a payment can time out and two orders want the same courier.
+- **Picture it**: a bakery order ticket stamped at each stage—ordered, baking, out with cyclist, delivered. Once the cyclist rides off you cannot cancel, and one cyclist never carries two tickets at once.
+- **Key idea**: reserve stock under a lock, call the *payment gateway* and *courier selector* outside the lock, mark timeouts as `PAYMENT_UNKNOWN` for later reconciliation, and re-verify courier state atomically before claiming.
+- **Why the simple way fails**: treating a 5-second payment timeout as a failure restocks 2 burgers and lets the customer retry—double-charging 20 dollars when the first payment actually succeeded on the gateway.
+- **Remember**: "Keep external payment and courier selection outside the lock, never treat a timeout as a decline, and re-check state before committing."
+
+---
+
 ## 1. Functional Requirements (FR)
 - Manage restaurants with locations, menus, integer minor-unit prices, and limited per-item stock.
 - Place orders atomically: reserve restaurant inventory, charge payment through a gateway, and move the order through a strict lifecycle (`PAYMENT_PENDING` -> `CONFIRMED` -> `PREPARING` -> `READY_FOR_PICKUP` -> `PICKED_UP` -> `DELIVERED`).
@@ -41,7 +50,27 @@
 
 ---
 
-## 5. Follow-Up Interview Questions
+## 5. Build Order and Costs
+A plan for 60 minutes. Get the first three rows running before you add more.
+
+| Minutes | Build | Say or ask |
+|---|---|---|
+| 0–10 | `MenuItemSpec`, `Order`, `OrderState`, integer minor-unit prices | Ask: what happens if payment times out or a customer cancels after cooking starts? |
+| 10–25 | `place_order()` reserving stock under lock, charging outside lock | Never hold the lock across a network call |
+| 25–35 | `PAYMENT_UNKNOWN` state and `reconcile_payment()` | A timeout is unknown, not a decline |
+| 35–50 | `assign_courier()` with lock-free strategy and atomic re-check | Prevents two orders claiming the same courier |
+| 50–60 | Lifecycle transitions, `cancel_order()`, `retry_refund()`, concurrency tests | Test racing couriers, payment timeouts, and crashing listeners |
+
+| Operation | Cost | Why |
+|---|---|---|
+| Place an order | O(items log items + listeners) | Sorts `item_quantities` for the idempotency fingerprint, reserves stock, calls payment outside lock, and notifies listeners |
+| Assign a courier | O(couriers + listeners) per attempt | Scans available couriers, runs `CourierSelectionStrategy` outside lock, and re-verifies under lock |
+| Lifecycle transition or cancel | O(1 + listeners) | `cancel_order()` also adds `O(items)` when restocking an unstarted order, plus the external refund call |
+| Memory | O(restaurants + menu_items + couriers + orders + idempotency_keys) | Orders and idempotency keys stay in memory |
+
+---
+
+## 6. Follow-Up Interview Questions
 1. **Why must a payment timeout NOT automatically restock inventory and let the caller retry?**
    Because a network timeout leaves the payment outcome unknown—the bank may have captured the funds. Blindly releasing stock and retrying risks double-charging the customer and overselling inventory. Holding the reservation in `PAYMENT_UNKNOWN` until reconciliation (webhook or gateway query by `order_id`) preserves both invariants.
 2. **Why does `assign_courier()` run `CourierSelectionStrategy` outside the lock and re-verify under the lock?**
@@ -53,7 +82,7 @@
 
 ---
 
-## 6. Practise, Then Compare
+## 7. Practise, Then Compare
 1. Start a 60 to 90 minute timer and write your own version in `my_solution.py`, using [the template](../../../templates/lld_template.py).
 2. Only then open [solution.py](./solution.py) and compare. Its checks at the bottom show the edge cases to cover.
 
@@ -63,7 +92,7 @@ python3 lld/04_machine_coding/20_food_delivery/solution.py
 
 ---
 
-## 7. Diagrams
+## 8. Diagrams
 Draw these yourself first, then compare. [How to draw them](../../../interview_kit/drawing_guide.md).
 
 ### Classes
