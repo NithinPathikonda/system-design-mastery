@@ -176,7 +176,10 @@ class ElevatorSystem:
             car.buttons.add(floor)
 
     def set_in_service(self, car_id: int, in_service: bool) -> None:
-        """A car leaving service still delivers its passengers; its hall calls move to other cars."""
+        """A car leaving service still delivers its passengers; its hall calls move to other cars.
+
+        If the dispatcher fails, the car takes the remaining calls back and stays in service.
+        """
         moved: list[tuple[int, Direction]] = []
         with self._lock:
             car = self._car(car_id)
@@ -187,8 +190,17 @@ class ElevatorSystem:
                 for direction, floors in car.calls.items():
                     moved += [(floor, direction) for floor in floors]
                     floors.clear()
-        for floor, direction in moved:
-            self.call(floor, direction)
+        while moved:
+            try:
+                self.call(*moved[-1])
+            except Exception:
+                with self._lock:
+                    car.in_service = True
+                    for floor, direction in moved:
+                        if not any(floor in c.calls[direction] for c in self._cars.values()):
+                            car.calls[direction].add(floor)
+                raise
+            moved.pop()
 
     def step(self) -> dict[int, int]:
         """Advance every car once. Returns {car id: floor} for the doors that opened."""
@@ -207,7 +219,8 @@ class ElevatorSystem:
         return self._cars[car_id]
 
     def _check_floor(self, floor: int) -> None:
-        if not 1 <= floor <= self._floors:
+        whole = isinstance(floor, int) and not isinstance(floor, bool)  # 2.5 could never be reached
+        if not whole or not 1 <= floor <= self._floors:
             raise InvalidFloorError(str(floor))
 
 
@@ -251,7 +264,28 @@ if __name__ == "__main__":
     assert two.view(1).stops == {3, 6} and two.view(2).stops == {9}
     assert sorted(run(two)) == [(1, 3), (1, 6), (2, 9)]
 
+    print("=== A failing dispatcher does not lose hall calls ===")
+    class FlakyDispatcher:
+        failing = False
+
+        def choose(self, cars: Sequence[CarView], floor: int, direction: Direction) -> int:
+            if self.failing:
+                raise TimeoutError("no answer")
+            return cars[0].car_id
+
+    flaky = FlakyDispatcher()
+    safe = ElevatorSystem(cars=2, floors=10, dispatcher=flaky)
+    safe.call(5, Direction.UP)
+    safe.call(8, Direction.DOWN)
+    flaky.failing = True
+    rejects(TimeoutError, lambda: safe.set_in_service(1, False))
+    assert safe.view(1).stops == {5, 8}
+    flaky.failing = False
+    safe.set_in_service(1, False)
+    assert not safe.view(1).stops and safe.view(2).stops == {5, 8}
+
     print("=== Bad requests ===")
+    rejects(InvalidFloorError, lambda: two.press(1, 2.5))  # type: ignore[arg-type]
     rejects(InvalidFloorError, lambda: two.call(11, Direction.UP))
     rejects(InvalidCallError, lambda: two.call(10, Direction.UP))
     rejects(InvalidCallError, lambda: two.call(1, Direction.DOWN))

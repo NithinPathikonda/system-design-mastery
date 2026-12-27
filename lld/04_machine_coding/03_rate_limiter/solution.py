@@ -13,6 +13,7 @@ This limits one process. Several servers need shared state, for example in Redis
 from __future__ import annotations
 from collections import deque
 from dataclasses import dataclass, field
+import math
 import threading
 import time
 from typing import Callable, Protocol
@@ -51,8 +52,8 @@ class Algorithm(Protocol):
 
 def _require_positive(**values: float) -> None:
     for name, value in values.items():
-        if value <= 0:
-            raise InvalidConfigError(f"{name} must be positive")
+        if not (math.isfinite(value) and value > 0):  # NaN passes a plain `value <= 0` check
+            raise InvalidConfigError(f"{name} must be a positive number")
 
 
 class TokenBucket:
@@ -75,6 +76,8 @@ class TokenBucket:
         return self._tokens >= self.limit
 
     def _refill(self, now: float) -> None:
+        if now <= self._updated_at:
+            return  # a clock that steps back must not take tokens away
         earned = (now - self._updated_at) * self._refill_per_s
         self._tokens = min(float(self.limit), self._tokens + earned)
         self._updated_at = now
@@ -140,16 +143,16 @@ class RateLimiter:
         self._shards = [_Shard() for _ in range(shards)]
 
     def check(self, client_id: str, cost: int = 1) -> Decision:
-        if cost <= 0:
-            raise InvalidCostError("cost must be positive")  # a negative cost would add tokens
+        # A negative cost would add tokens.
+        if not isinstance(cost, int) or isinstance(cost, bool) or cost <= 0:
+            raise InvalidCostError("cost must be a positive whole number")
         shard = self._shards[hash(client_id) % len(self._shards)]
         with shard.lock:
             now = self._clock()  # read inside the lock, so time never runs backwards for a client
-            state = shard.clients.get(client_id)
-            if state is None:
-                state = shard.clients[client_id] = self._new_client(now)
+            state = shard.clients.get(client_id) or self._new_client(now)
             if cost > state.limit:
                 raise InvalidCostError(f"cost {cost} can never fit in a limit of {state.limit}")
+            shard.clients[client_id] = state  # only valid requests use memory
             return state.check(now, cost)
 
     def purge_idle(self) -> int:
@@ -184,6 +187,16 @@ if __name__ == "__main__":
     assert bucket.check("a").allowed and not bucket.check("a").allowed
     rejects(InvalidCostError, lambda: bucket.check("a", cost=-5))
     rejects(InvalidCostError, lambda: bucket.check("a", cost=4))
+
+    now[0] -= 5
+    assert bucket.check("b").allowed  # time went back, but no tokens were lost
+    now[0] += 5
+    rejects(InvalidConfigError, lambda: RateLimiter(lambda t: LeakyBucket(t, 1, float("nan"))))
+    rejects(InvalidCostError, lambda: bucket.check("a", cost=0.5))  # type: ignore[arg-type]
+    strict = RateLimiter(lambda t: TokenBucket(t, 1, 1), clock=clock)
+    rejects(InvalidCostError, lambda: strict.check("new", cost=99))
+    now[0] += 60
+    assert strict.purge_idle() == 0  # the rejected client was never stored
 
     print("=== Sliding window: no double burst around a boundary ===")
     window = RateLimiter(lambda t: SlidingWindowLog(t, max_requests=2, window_s=10), clock=clock)

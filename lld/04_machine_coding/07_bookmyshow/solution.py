@@ -9,10 +9,11 @@ in PAYMENT_UNKNOWN until resolve_payment() records what really happened.
 """
 
 from __future__ import annotations
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime
 from enum import Enum, auto
 import itertools
+import math
 import threading
 import time
 from typing import Callable, Dict, FrozenSet, List, Mapping, Optional, Protocol, Sequence
@@ -31,6 +32,10 @@ class UnknownSeatError(BookingError):
 
 
 class NotFoundError(BookingError):
+    pass
+
+
+class DuplicateShowError(BookingError):
     pass
 
 
@@ -75,6 +80,8 @@ class Show:
 
 @dataclass
 class Booking:
+    """The service keeps the original and returns copies, so callers cannot change a price."""
+
     booking_id: int
     show_id: str
     user_id: str
@@ -115,6 +122,8 @@ class _ShowState:
 class BookingService:
     def __init__(self, payment: PaymentGateway, pricing: Optional[PricingStrategy] = None,
                  hold_s: float = 600, clock: Callable[[], float] = time.monotonic) -> None:
+        if not (math.isfinite(hold_s) and hold_s > 0):  # with NaN a hold would never expire
+            raise ValueError("hold_s must be a positive number")
         self._payment = payment
         self._pricing = pricing or StandardPricing()
         self._hold_s = hold_s
@@ -126,7 +135,9 @@ class BookingService:
 
     def add_show(self, show: Show) -> None:
         with self._lock:
-            self._shows[show.show_id] = _ShowState(show)
+            if show.show_id in self._shows:  # replacing it would forget every sold seat
+                raise DuplicateShowError(show.show_id)
+            self._shows[show.show_id] = _ShowState(replace(show, seats=dict(show.seats)))
 
     def search(self, movie: Optional[str] = None, cinema: Optional[str] = None,
                on: Optional[date] = None) -> List[Show]:
@@ -158,16 +169,17 @@ class BookingService:
             booking = Booking(next(self._ids), show_id, user_id, wanted, amount, self._clock() + self._hold_s)
             for seat in wanted:
                 state.taken[seat] = booking
+            snapshot = replace(booking)
         with self._lock:
             self._bookings[booking.booking_id] = booking
-        return booking
+        return snapshot
 
     def confirm(self, booking_id: int) -> Booking:
         booking = self._booking(booking_id)
         state = self._show(booking.show_id)
         with state.lock:
             if booking.state is BookingState.CONFIRMED:
-                return booking  # a retried request must not charge twice
+                return replace(booking)  # a retried request must not charge twice
             if booking.state is not BookingState.HELD:
                 raise InvalidStateError(f"cannot pay for a booking in state {booking.state.name}")
             if self._clock() >= booking.expires_at:
@@ -180,10 +192,10 @@ class BookingService:
             with state.lock:
                 booking.state = BookingState.PAYMENT_UNKNOWN
             raise PaymentUnknownError(f"booking {booking_id}: call resolve_payment()") from error
-        self._settle(state, booking, paid)
+        settled = self._settle(state, booking, paid)
         if not paid:
             raise PaymentFailedError("payment was declined, seats released")
-        return booking
+        return settled
 
     def resolve_payment(self, booking_id: int, paid: bool) -> Booking:
         """Called once the gateway's webhook or a status query says what happened."""
@@ -193,15 +205,15 @@ class BookingService:
             if booking.state is not BookingState.PAYMENT_UNKNOWN:
                 raise InvalidStateError(f"nothing to resolve in state {booking.state.name}")
             booking.state = BookingState.PAYING
-        self._settle(state, booking, paid)
-        return booking
+        return self._settle(state, booking, paid)
 
-    def _settle(self, state: _ShowState, booking: Booking, paid: bool) -> None:
+    def _settle(self, state: _ShowState, booking: Booking, paid: bool) -> Booking:
         with state.lock:
             if paid:
                 booking.state = BookingState.CONFIRMED
             else:
                 self._release(state, booking)
+            return replace(booking)
 
     def cancel(self, booking_id: int) -> None:
         booking = self._booking(booking_id)
@@ -292,6 +304,15 @@ if __name__ == "__main__":
     assert charges == [180]
     now[0] = 10_000
     assert "A1" not in service.available_seats("s1")  # confirmed seats never expire
+
+    print("=== A repeated add_show keeps sold seats; callers cannot change a booking ===")
+    rejects(DuplicateShowError, lambda: service.add_show(Show("s1", "PVR", "Dune", datetime(2026, 1, 3, 18), seats)))
+    assert "A1" not in service.available_seats("s1")
+    cheap = service.hold("s1", "mallory", ["A2"])
+    cheap.amount = 0
+    service.confirm(cheap.booking_id)
+    assert charges == [180, 180]
+    rejects(ValueError, lambda: BookingService(gateway, hold_s=float("nan")))
 
     print("=== Hold expires after 10 minutes and cannot be paid ===")
     late = service.hold("s2", "slow", ["B1"])
