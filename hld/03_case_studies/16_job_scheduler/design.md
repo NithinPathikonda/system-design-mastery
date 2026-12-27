@@ -1,7 +1,7 @@
 # System Design: Distributed Job & Cron Scheduler
 
 ## The idea
-- **Hard part**: starting 30,000 jobs per second at the full hour, each one once, even when a worker hangs.
+- **Hard part**: starting 30,000 jobs per second at the full hour, creating each planned run only once, and trying again safely when a worker hangs.
 - **Picture it**: a railway with 64 signal boxes. Each box watches only its own tracks and gives one driver a pass with a number. If the train stops for too long, another driver gets pass 2. From then on, the gates refuse pass 1.
 - **Key idea**: split the jobs into *shards*, and let one poller read each of them *5–10 s* ahead. A unique key allows only one `job_runs` row for each planned time. A worker has a *lease* and a `fencing_token`, a number that only goes up.
 - **Why the simple way fails**: one table for all jobs. At `:00`, all 30,000 jobs per second hit it together, instead of about 470 on each of 64 shards. And without a `fencing_token`, a worker that slept longer than its *30 s* lease can overwrite the result of the new worker.
