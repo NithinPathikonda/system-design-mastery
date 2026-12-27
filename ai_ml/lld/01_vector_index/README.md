@@ -31,7 +31,26 @@
 
 ---
 
-## 5. Interviewer Follow-ups
+## 5. Build Order and Costs
+A plan for 60 minutes. Get the first three rows running before you add more.
+
+| Minutes | Build | Say or ask |
+|---|---|---|
+| 0–10 | The interface and unit-length vectors | Then a cosine is only a dot product |
+| 10–20 | `ExactIndex` | Always write this first. It is the truth you compare with |
+| 20–45 | One graph layer: search and connect | Add the upper layers only if time is left |
+| 45–55 | Filter and delete | Walk through rejected items, but do not return them |
+| 55–60 | Measure recall and visited items | Without this number nobody can trust the index |
+
+| Operation | Cost | Why |
+|---|---|---|
+| Exact search | O(n × d) | `n` vectors with `d` numbers each |
+| Graph search | O(visited × (d + links + log visited)) | One comparison for each visited vector, plus reading links and keeping the heaps. Visited is a small part of `n`. There is no guarantee, so measure it |
+| Memory | O(n × (d + links)) | The vectors are normally the larger part |
+
+---
+
+## 6. Interviewer Follow-ups
 1. **Why keep deleted nodes in the graph, and when do you rebuild?**
    Deleted nodes still connect other nodes, so removing them could cut paths and lower recall. They are skipped in results only. Rebuild when measured latency or recall gets worse as deleted nodes add up.
 2. **A filter matches only 0.1% of items. Why is brute force over the matches better?**
@@ -43,7 +62,7 @@
 
 ---
 
-## 6. Solution
+## 7. Solution
 Try it yourself first, then compare with [solution.py](./solution.py).
 
 ```bash
@@ -52,7 +71,7 @@ python3 ai_ml/lld/01_vector_index/solution.py
 
 ---
 
-## 7. Diagrams
+## 8. Diagrams
 Draw these yourself first, then compare. [How to draw them](../../../interview_kit/drawing_guide.md).
 
 ### Classes

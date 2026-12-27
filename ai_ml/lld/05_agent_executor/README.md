@@ -34,7 +34,25 @@
 
 ---
 
-## 5. Interviewer Follow-ups
+## 5. Build Order and Costs
+A plan for 60 minutes. Get the first three rows running before you add more.
+
+| Minutes | Build | Say or ask |
+|---|---|---|
+| 0–10 | Model and tool interfaces, scripted fake model | Ask: which tools change something? |
+| 10–25 | The loop: ask, run, add the result | Stop at a final answer |
+| 25–35 | Limits on steps, tokens and time | Check before *and* after each model call |
+| 35–45 | Validate arguments, return errors to the model | `True` is not a number here |
+| 45–60 | Approval and idempotency keys | No approver, or a broken one, means "no" |
+
+| Operation | Cost | Why |
+|---|---|---|
+| One run | O(steps) model calls | The prompt grows each step, so total tokens grow faster than steps |
+| A repeated side effect | O(1) | The saved result is returned |
+
+---
+
+## 6. Interviewer Follow-ups
 1. **How do you resume a run after a crash?**
    Save every step and its result. On restart, reuse the finished results and continue. A side-effecting call that was in progress has an unknown result: check it, or repeat it with the same idempotency key.
 2. **Which tool calls can run in parallel?**
@@ -46,7 +64,7 @@
 
 ---
 
-## 6. Solution
+## 7. Solution
 Try it yourself first, then compare with [solution.py](./solution.py).
 
 ```bash
@@ -55,7 +73,7 @@ python3 ai_ml/lld/05_agent_executor/solution.py
 
 ---
 
-## 7. Diagrams
+## 8. Diagrams
 Draw these yourself first, then compare. [How to draw them](../../../interview_kit/drawing_guide.md).
 
 ### Classes

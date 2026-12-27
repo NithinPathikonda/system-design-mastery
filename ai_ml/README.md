@@ -7,7 +7,7 @@ System design and machine coding specifically for AI and ML systems. Finish the 
 ## 🏛️ HLD
 Start with **[AI/ML Design Fundamentals](./hld/00_fundamentals/README.md)** ✅
 
-Guides: [Classic ML Basics](./hld/00_fundamentals/classic_ml_basics.md) · [LLM Basics](./hld/00_fundamentals/llm_basics.md) · [Embeddings & Vector Search](./hld/00_fundamentals/embeddings_and_search.md) · [Evaluating ML & LLM Systems](./hld/00_fundamentals/evaluation.md) · [LLM Application Security](./hld/00_fundamentals/llm_security.md) · [Prompting, RAG & Fine-Tuning](./hld/00_fundamentals/fine_tuning.md) · [MLOps & Monitoring](./hld/00_fundamentals/mlops_and_monitoring.md) · [Agents & MCP](./hld/00_fundamentals/agents_and_mcp.md)
+Guides: [Classic ML Basics](./hld/00_fundamentals/classic_ml_basics.md) · [LLM Basics](./hld/00_fundamentals/llm_basics.md) · [Embeddings & Vector Search](./hld/00_fundamentals/embeddings_and_search.md) · [Evaluating ML & LLM Systems](./hld/00_fundamentals/evaluation.md) · [LLM Application Security](./hld/00_fundamentals/llm_security.md) · [Prompting, RAG & Fine-Tuning](./hld/00_fundamentals/fine_tuning.md) · [MLOps & Monitoring](./hld/00_fundamentals/mlops_and_monitoring.md) · [Agents & MCP](./hld/00_fundamentals/agents_and_mcp.md) · [Reasoning & Multimodal](./hld/00_fundamentals/reasoning_and_multimodal.md)
 
 | # | System | Focus | Brief | Design |
 |---|---|---|---|---|
@@ -58,4 +58,4 @@ Run every finished solution's self-check:
 for f in ai_ml/lld/*/solution.py; do python3 "$f" || echo "FAILED: $f"; done
 ```
 
-Work is shared between Claude and Antigravity: see [WORK_SPLIT.md](./WORK_SPLIT.md).
+How the first topics were shared between Claude and Antigravity, and the standard for new ones: [WORK_SPLIT.md](./WORK_SPLIT.md).

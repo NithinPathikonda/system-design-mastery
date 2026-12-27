@@ -23,7 +23,35 @@
 
 ---
 
-## 4. Practise, Then Compare
+## 4. Edge Cases to Cover
+- A wide adds a run, but not a ball for the over or for the batter.
+- Four runs off a no-ball: five for the team, four for the batter.
+- Byes go to the team, but not into the bowler's figures.
+- A run out is not credited to the bowler.
+- A batter cannot be bowled off a wide, and the ball is refused without any change.
+- Strike changes on odd runs and again at the end of the over.
+
+---
+
+## 5. Build Order and Costs
+A plan for 60 minutes. Get the first three rows running before you add more.
+
+| Minutes | Build | Say or ask |
+|---|---|---|
+| 0–10 | `Delivery`, `Extra`, `Wicket`, `Team` | Ask: which formats, and which rare rules can we skip? |
+| 10–30 | `Innings.bowl()` | Check the ball first, then change the score |
+| 30–40 | A table of rules for extras | One row per extra and no nested `if` |
+| 40–50 | `Match`: innings change, target, result | An innings knows nothing about winning |
+| 50–60 | Subscribers, test one over by hand | A broken subscriber must not stop scoring |
+
+| Operation | Cost | Why |
+|---|---|---|
+| One ball | O(1 + subscribers) | All totals are kept up to date |
+| Score or strike rate | O(1) | No replay is needed |
+
+---
+
+## 6. Practise, Then Compare
 1. Start a 60 to 90 minute timer and write your own version in `my_solution.py`, using [the template](../../../templates/lld_template.py).
 2. Only then open [solution.py](./solution.py) and compare. Its checks at the bottom show the edge cases to cover.
 
@@ -33,7 +61,7 @@ python3 lld/04_machine_coding/08_cricbuzz/solution.py
 
 ---
 
-## 5. Follow-Up Interview Questions
+## 7. Follow-Up Interview Questions
 1. **A scorer enters a wrong ball. How do you correct it?**
    This solution keeps only running totals, so it would need a change. Keep the balls as a list of events and calculate the score from them. To correct one, replace the event and replay the innings. Then publish a correction, because subscribers already saw the old score.
 2. **How do you send one ball to millions of viewers?**
@@ -45,7 +73,7 @@ python3 lld/04_machine_coding/08_cricbuzz/solution.py
 
 ---
 
-## 6. Diagrams
+## 8. Diagrams
 Draw these yourself first, then compare. [How to draw them](../../../interview_kit/drawing_guide.md).
 
 ### Classes

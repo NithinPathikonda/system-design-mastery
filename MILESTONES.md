@@ -130,14 +130,24 @@ Priority: **P0** = asked very often, **P1** = common, **P2** = nice to have.
 #### M10: Depth and practice
 | Claude | Antigravity |
 |---|---|
-| [x] Rewrite `lld/00_oop_foundations`, correct the SOLID overview | [ ] P0 `ai_ml/hld/00_fundamentals`: deepen `llm_basics`, `fine_tuning`, `mlops_and_monitoring`, `evaluation`, `embeddings_and_search`, `llm_security` |
-| [x] `24_monolith_to_services`, `25_capacity_planning` | [ ] P0 New guide `ai_ml/hld/00_fundamentals/reasoning_and_multimodal.md` |
-| [x] `26_mvcc_and_sql_practice` | [ ] P0 `interview_kit/question_bank.md`: from 40 to about 150 questions |
-| [x] `lld/05_testing/02_clean_code_and_refactoring` | [ ] P1 Review the Claude column of M10 |
+| [x] Rewrite `lld/00_oop_foundations`, correct the SOLID overview | [x] P0 `ai_ml/hld/00_fundamentals`: deepen `llm_basics`, `fine_tuning`, `mlops_and_monitoring`, `evaluation`, `embeddings_and_search`, `llm_security` |
+| [x] `24_monolith_to_services`, `25_capacity_planning` | [x] P0 New guide `ai_ml/hld/00_fundamentals/reasoning_and_multimodal.md` |
+| [x] `26_mvcc_and_sql_practice` | [x] P0 `interview_kit/question_bank.md`: from 40 to 182 questions (150 by Antigravity, 32 by Claude) |
+| [x] `lld/05_testing/02_clean_code_and_refactoring` | [x] P1 Review the Claude column of M10 |
 
 For M10 only, Antigravity may edit `interview_kit/question_bank.md`.
 
-**Gate 7**: cross-review of M10, same rules as Gate 1.
+**Gate 7**: cross-review of M10, same rules as Gate 1. Done, and the problems found were fixed.
+
+#### M11: Finishing pass
+| Claude | Antigravity |
+|---|---|
+| [x] `lld/04_machine_coding` 01–15 and `ai_ml/lld` 01–08: 60-minute build order and costs, plus edge cases for 01–15 | [x] Review the Claude column of M11 |
+| [x] Fix the LRU/LFU cache and the timeout of `flush()` in the logging framework, with stronger checks | |
+| [x] `question_bank.md`: a short "say this first" for the 35 longest answers | |
+| [x] Update `README.md` and `ROADMAP.md`, add `LICENSE` and automatic checks on GitHub | |
+
+**Gate 8**: cross-review of M11, same rules as Gate 1. Done, and the problems found were fixed.
 
 ---
 

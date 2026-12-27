@@ -23,7 +23,35 @@
 
 ---
 
-## 4. Practise, Then Compare
+## 4. Edge Cases to Cover
+- A worker sleeps until a task in 30 seconds and a new one is due now: it wakes up at once.
+- A task raises an error: the worker lives on, and a repeating task runs again.
+- A slow repeating task never overlaps itself, and missed times are skipped.
+- A cancelled task does not run, even if it is already in the heap.
+- Shutdown lets running tasks finish and drops those that have not started.
+- Cron: when both day fields are set, a day matches if **either** fits. Sunday is 0 or 7.
+
+---
+
+## 5. Build Order and Costs
+A plan for 60 minutes. Get the first three rows running before you add more.
+
+| Minutes | Build | Say or ask |
+|---|---|---|
+| 0–10 | `Job`, `Schedule`, questions | Ask: may runs overlap, and what about missed ones? |
+| 10–30 | Heap, condition and one worker | Sleep until the first due time, never in a loop of short sleeps |
+| 30–40 | More workers | A worker that takes a task wakes another one to watch the next |
+| 40–50 | `Every`, cancel, shutdown | Plan the next run only after this one ends |
+| 50–60 | Cron, if there is time | Explain the fields and write `*` and lists first |
+
+| Operation | Cost | Why |
+|---|---|---|
+| Add or take a task | O(log n) | For `n` waiting tasks |
+| Cancel | O(1) | It is only marked, and skipped when it reaches the top |
+
+---
+
+## 6. Practise, Then Compare
 1. Start a 60 to 90 minute timer and write your own version in `my_solution.py`, using [the template](../../../templates/lld_template.py).
 2. Only then open [solution.py](./solution.py) and compare. Its checks at the bottom show the edge cases to cover.
 
@@ -33,7 +61,7 @@ python3 lld/04_machine_coding/09_task_scheduler/solution.py
 
 ---
 
-## 5. Follow-Up Interview Questions
+## 7. Follow-Up Interview Questions
 1. **How does a sleeping worker notice an earlier task?**
    It waits on a condition with a timeout equal to the time until the earliest task. Adding a task notifies it, and it looks at the top of the heap again.
 2. **The process was down for an hour. What happens to missed runs?**
@@ -45,7 +73,7 @@ python3 lld/04_machine_coding/09_task_scheduler/solution.py
 
 ---
 
-## 6. Diagrams
+## 8. Diagrams
 Draw these yourself first, then compare. [How to draw them](../../../interview_kit/drawing_guide.md).
 
 ### Classes

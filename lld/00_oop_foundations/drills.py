@@ -42,7 +42,9 @@ class Money:
         # bool is a kind of int in Python, so True would pass as 1 cent
         if not isinstance(self.cents, int) or isinstance(self.cents, bool) or self.cents < 0:
             raise InvalidAmountError("cents must be a whole number, zero or more")
-        if len(self.currency) != 3 or not self.currency.isupper():
+        # isupper() alone accepts "US$", because it ignores characters that have no case
+        code = self.currency
+        if not (isinstance(code, str) and len(code) == 3 and code.isascii() and code.isalpha() and code.isupper()):
             raise InvalidAmountError("currency must be a code such as USD")
 
     def __add__(self, other: Money) -> Money:
@@ -151,7 +153,10 @@ class TransferService:
             self._notifier.send(recipient, message)
         except Exception as error:  # the money has moved: a failed email must not look like a failed transfer
             if self._on_error is not None:
-                self._on_error(error)
+                try:
+                    self._on_error(error)
+                except Exception:  # a broken error handler must not undo that either
+                    pass
 
 
 # --- 4. Inheritance or composition -------------------------------------------
@@ -210,7 +215,8 @@ if __name__ == "__main__":
     rejects(FrozenInstanceError, lambda: setattr(Money(1, "USD"), "cents", 5))
     for bad in (-1, 1.5, True, float("nan")):
         rejects(InvalidAmountError, lambda: Money(bad, "USD"))  # type: ignore[arg-type]
-    rejects(InvalidAmountError, lambda: Money(1, "usd"))
+    for code in ("usd", "US$", "A B", "USDX", None):
+        rejects(InvalidAmountError, lambda: Money(1, code))  # type: ignore[arg-type]
 
     # Entity: same id means same account, even when the balance differs
     alice = BankAccount("a1", "Alice", Money(50_000, "USD"))
@@ -244,6 +250,12 @@ if __name__ == "__main__":
     errors: list[Exception] = []
     TransferService(BrokenNotifier(), errors.append).transfer(bob, alice, Money(5_000, "USD"))
     assert (alice.balance.cents, bob.balance.cents) == (40_000, 20_000) and len(errors) == 2
+
+    def broken_handler(error: Exception) -> None:
+        raise RuntimeError("the logger is down too")
+
+    TransferService(BrokenNotifier(), broken_handler).transfer(alice, bob, Money(5_000, "USD"))
+    assert (alice.balance.cents, bob.balance.cents) == (35_000, 25_000)
 
     # Inheriting from dict leaves a hole. Composition does not
     leaky = LowerKeysByInheritance()

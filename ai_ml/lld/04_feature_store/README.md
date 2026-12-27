@@ -31,7 +31,26 @@
 
 ---
 
-## 5. Interviewer Follow-ups
+## 5. Build Order and Costs
+A plan for 60 minutes. Get the first three rows running before you add more.
+
+| Minutes | Build | Say or ask |
+|---|---|---|
+| 0–10 | `FeatureEvent` with its two times | Draw Monday's event that arrives on Wednesday |
+| 10–25 | `OfflineStore.as_of()` | Search by event time, then check that it was known |
+| 25–35 | `OnlineStore` | An older event never replaces a newer value |
+| 35–45 | One `ingest()` for both | Two write paths would drift apart |
+| 45–60 | Training set, and the replay test | Serving and training must give the same numbers |
+
+| Operation | Cost | Why |
+|---|---|---|
+| Online read | O(features) | One lookup for each feature |
+| Point-in-time lookup | O(log h + late) | `h` events of one entity, then a step back for each late one |
+| Ingest | O(h) at worst | A late event is inserted in the middle of a list |
+
+---
+
+## 6. Interviewer Follow-ups
 1. **Why are both `event_time` and `available_time` needed?**
    `event_time` picks the latest value before the label. `available_time` checks that you already knew it. An event from Monday that arrived on Wednesday must not be used for a prediction made on Tuesday.
 2. **How would you do this join on 10B rows?**
@@ -43,7 +62,7 @@
 
 ---
 
-## 6. Solution
+## 7. Solution
 Try it yourself first, then compare with [solution.py](./solution.py).
 
 ```bash
@@ -52,7 +71,7 @@ python3 ai_ml/lld/04_feature_store/solution.py
 
 ---
 
-## 7. Diagrams
+## 8. Diagrams
 Draw these yourself first, then compare. [How to draw them](../../../interview_kit/drawing_guide.md).
 
 ### Classes

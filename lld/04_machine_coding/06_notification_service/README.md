@@ -23,7 +23,35 @@
 
 ---
 
-## 4. Practise, Then Compare
+## 4. Edge Cases to Cover
+- A user opted out of one channel: the other channels still send.
+- One provider fails with an unexpected error: the other channels are not affected.
+- Two calls with the same key together: the second hears "in progress", not "sent".
+- The same key with a different text is a conflict, and nothing is sent.
+- A bad address is not tried again. A timeout is, with a longer wait each time.
+- A missing template value fails before the first message leaves.
+
+---
+
+## 5. Build Order and Costs
+A plan for 60 minutes. Get the first three rows running before you add more.
+
+| Minutes | Build | Say or ask |
+|---|---|---|
+| 0–10 | `Channel`, `Status`, `User`, `Provider` | Ask: is at least once acceptable, and which messages are urgent? |
+| 10–25 | `notify()` with templates and opt-outs | Build the text first, then send |
+| 25–40 | `RetryingProvider`, `RateLimitedProvider` | Both look like a provider, so they can be stacked |
+| 40–50 | Idempotency keys | Claim the key before the call, not after it |
+| 50–60 | Tests with a fake provider, questions | Then describe queues for large volumes |
+
+| Operation | Cost | Why |
+|---|---|---|
+| Notify | O(channels) | Plus the network time and the waits between tries |
+| Memory for keys | O(keys) | Needs an expiry in production |
+
+---
+
+## 6. Practise, Then Compare
 1. Start a 60 to 90 minute timer and write your own version in `my_solution.py`, using [the template](../../../templates/lld_template.py).
 2. Only then open [solution.py](./solution.py) and compare. Its checks at the bottom show the edge cases to cover.
 
@@ -33,7 +61,7 @@ python3 lld/04_machine_coding/06_notification_service/solution.py
 
 ---
 
-## 5. Follow-Up Interview Questions
+## 7. Follow-Up Interview Questions
 1. **Does the idempotency key guarantee that a message is sent only once?**
    It stops two calls with the same key from both sending, and it refuses the key for a different message. It cannot cover a provider that sent the message and then timed out, because the retry sends again. Pass the key to the provider if it supports one.
 2. **In which order should you wrap retry and rate limit?**
@@ -45,7 +73,7 @@ python3 lld/04_machine_coding/06_notification_service/solution.py
 
 ---
 
-## 6. Diagrams
+## 8. Diagrams
 Draw these yourself first, then compare. [How to draw them](../../../interview_kit/drawing_guide.md).
 
 ### Classes

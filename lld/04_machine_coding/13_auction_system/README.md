@@ -23,7 +23,35 @@
 
 ---
 
-## 4. Practise, Then Compare
+## 4. Edge Cases to Cover
+- Many bids at once: every accepted bid is higher than the one before it.
+- The background timer is late: a late bid is still refused, because each bid checks the time.
+- A bid in the last 30 seconds adds time. A bid with 31 seconds left does not.
+- The seller cannot bid, and a bid below the minimum step is refused.
+- Closing twice gives one result and one message.
+- The highest bid is under the reserve price: there is no winner.
+
+---
+
+## 5. Build Order and Costs
+A plan for 60 minutes. Get the first three rows running before you add more.
+
+| Minutes | Build | Say or ask |
+|---|---|---|
+| 0–10 | `Bid`, `AuctionRules`, amounts as integers | Ask: is there a reserve price, and is it visible? |
+| 10–30 | `place_bid()` under the auction's lock | Time, bidder and amount in one step |
+| 30–40 | `close_due()` | Safe to run twice |
+| 40–50 | Extra time for late bids | A rule object, so another shop can use other numbers |
+| 50–60 | Observers and the many-bids test | Tell people after the lock is released |
+
+| Operation | Cost | Why |
+|---|---|---|
+| Place a bid | O(1 + observers) | Only this auction is locked |
+| Close due auctions | O(auctions + closed × observers) | A heap by end time would avoid the scan |
+
+---
+
+## 6. Practise, Then Compare
 1. Start a 60 to 90 minute timer and write your own version in `my_solution.py`, using [the template](../../../templates/lld_template.py).
 2. Only then open [solution.py](./solution.py) and compare. Its checks at the bottom show the edge cases to cover.
 
@@ -33,7 +61,7 @@ python3 lld/04_machine_coding/13_auction_system/solution.py
 
 ---
 
-## 5. Follow-Up Interview Questions
+## 7. Follow-Up Interview Questions
 1. **Two equal bids arrive together. Who wins?**
    The one that takes the lock first. The second is then below the minimum and is rejected. In a distributed system, one owner per auction must decide the order; do not compare clocks from two machines.
 2. **Why check the time inside `place_bid` when a timer closes auctions?**
@@ -45,7 +73,7 @@ python3 lld/04_machine_coding/13_auction_system/solution.py
 
 ---
 
-## 6. Diagrams
+## 8. Diagrams
 Draw these yourself first, then compare. [How to draw them](../../../interview_kit/drawing_guide.md).
 
 ### Classes

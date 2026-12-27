@@ -23,7 +23,36 @@
 
 ---
 
-## 4. Practise, Then Compare
+## 4. Edge Cases to Cover
+- Two groups each get all messages. Inside one group, no message goes to two members.
+- A message fails three times: it goes to the dead letters and the next one continues.
+- Message 5 is still running and 6 is done: the saved position stays before 5.
+- A slow group does not slow down publishing.
+- A new group can start from the beginning or from now. An old one continues where it was.
+- Close finishes the waiting messages and refuses new ones.
+
+---
+
+## 5. Build Order and Costs
+A plan for 60 minutes. Get the first three rows running before you add more.
+
+| Minutes | Build | Say or ask |
+|---|---|---|
+| 0–10 | `Message`, topic as a list | Ask: must order be kept, and may a message repeat? |
+| 10–25 | `publish()` and one position per group | The log is shared, only positions differ |
+| 25–40 | A worker per member | Take under the lock, run the handler outside it |
+| 40–50 | Retries and dead letters | One bad message must not block a group |
+| 50–60 | Lag, close, questions | Lag is the number to alert on |
+
+| Operation | Cost | Why |
+|---|---|---|
+| Publish | O(1 + waiting workers) | Add to the list and wake every waiting worker |
+| Finish a message | O(1 + waiting workers) on average | The position moves past each message once, then the others are woken |
+| Memory | O(all messages) for the log | This version never deletes. Dead letters come on top, for each group. Say how you would delete |
+
+---
+
+## 6. Practise, Then Compare
 1. Start a 60 to 90 minute timer and write your own version in `my_solution.py`, using [the template](../../../templates/lld_template.py).
 2. Only then open [solution.py](./solution.py) and compare. Its checks at the bottom show the edge cases to cover.
 
@@ -33,7 +62,7 @@ python3 lld/04_machine_coding/15_pub_sub/solution.py
 
 ---
 
-## 5. Follow-Up Interview Questions
+## 7. Follow-Up Interview Questions
 1. **Which delivery guarantee is this?**
    At least once: a message counts as done only after the handler returns, so a crash in between can repeat it. Handlers must be idempotent. Marking it done first would be at most once.
 2. **Why is order not guaranteed inside a group?**
@@ -45,7 +74,7 @@ python3 lld/04_machine_coding/15_pub_sub/solution.py
 
 ---
 
-## 6. Diagrams
+## 8. Diagrams
 Draw these yourself first, then compare. [How to draw them](../../../interview_kit/drawing_guide.md).
 
 ### Classes

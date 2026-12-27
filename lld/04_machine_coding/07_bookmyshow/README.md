@@ -24,7 +24,36 @@
 
 ---
 
-## 4. Practise, Then Compare
+## 4. Edge Cases to Cover
+- Many users want one seat: exactly one gets it.
+- One seat of three is taken: the user gets none of them.
+- A hold runs out while payment is running: the seats stay, because the state is `PAYING`.
+- The gateway does not answer: no second charge, no freed seats, until `resolve_payment()`.
+- The gateway reports the same result twice: nothing changes the second time.
+- Cancelling an old booking never frees a seat that somebody else has taken since.
+
+---
+
+## 5. Build Order and Costs
+A plan for 60 minutes. Get the first three rows running before you add more.
+
+| Minutes | Build | Say or ask |
+|---|---|---|
+| 0–10 | `Show`, `Booking`, `BookingState` | Ask: how long is a hold, and may users pick seats? |
+| 10–25 | `hold()`: all seats or none | Check and take under the show's lock |
+| 25–40 | `confirm()` with payment outside the lock | `PAYING` freezes the expiry |
+| 40–50 | Declined, timeout and `resolve_payment()` | No answer does not mean no payment |
+| 50–60 | The one-seat race, then pricing | Then move the same idea to a database |
+
+| Operation | Cost | Why |
+|---|---|---|
+| Hold | O(k) on average | For `k` wanted seats, under one show's lock. It may also free the seats of old holds it meets |
+| Seat map | O(n log n) | All `n` seats of the show, sorted |
+| Search | O(shows + m log m) | It reads every show and sorts the `m` matches. A real system uses an index by city, film and date |
+
+---
+
+## 6. Practise, Then Compare
 1. Start a 60 to 90 minute timer and write your own version in `my_solution.py`, using [the template](../../../templates/lld_template.py).
 2. Only then open [solution.py](./solution.py) and compare. Its checks at the bottom show the edge cases to cover.
 
@@ -34,7 +63,7 @@ python3 lld/04_machine_coding/07_bookmyshow/solution.py
 
 ---
 
-## 5. Follow-Up Interview Questions
+## 7. Follow-Up Interview Questions
 1. **The payment gateway times out. Do you free the seats?**
    No. The customer may have been charged. The booking moves to `PAYMENT_UNKNOWN`, keeps its seats, and refuses a second charge until `resolve_payment()` records the real result.
 2. **Why one lock per show and not one per seat?**
@@ -46,7 +75,7 @@ python3 lld/04_machine_coding/07_bookmyshow/solution.py
 
 ---
 
-## 6. Diagrams
+## 8. Diagrams
 Draw these yourself first, then compare. [How to draw them](../../../interview_kit/drawing_guide.md).
 
 ### Classes

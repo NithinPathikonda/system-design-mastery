@@ -23,7 +23,35 @@
 
 ---
 
-## 4. Practise, Then Compare
+## 4. Edge Cases to Cover
+- Reading a key protects it: with room for two, `put A, put B, get A, put C` removes B.
+- Updating a key counts as a use and never evicts anything.
+- LFU with equal counts removes the one used longest ago.
+- Capacity 0, 1.5 or `NaN` is refused. With `NaN`, no comparison is ever true and the cache would grow for ever.
+- `None` as a key is evicted like any other key.
+- A stored `None` looks the same as "not found" here. Say so, and offer a default value or an exception.
+
+---
+
+## 5. Build Order and Costs
+A plan for 60 minutes. Get the first three rows running before you add more.
+
+| Minutes | Build | Say or ask |
+|---|---|---|
+| 0–5 | Ask about threads, expiry and the size limit | Is the limit a number of items or bytes? |
+| 5–20 | Doubly linked list with two dummy ends | The dummies remove every special case for first and last |
+| 20–35 | `LRUCache`: map plus list | The map finds the node, the list knows the order |
+| 35–50 | `LFUCache`: one list per count, `min_freq` | A new key always sets the minimum back to 1 |
+| 50–60 | Compare with a slow, simple version on random calls | This finds the pointer mistakes you cannot see |
+
+| Operation | Cost | Why |
+|---|---|---|
+| `get` and `put` | O(1) | In both caches, also when something is evicted |
+| Memory | O(capacity) | One node and one map entry per item |
+
+---
+
+## 6. Practise, Then Compare
 1. Start a 60 to 90 minute timer and write your own version in `my_solution.py`, using [the template](../../../templates/lld_template.py).
 2. Only then open [solution.py](./solution.py) and compare. Its checks at the bottom show the edge cases to cover.
 
@@ -33,7 +61,7 @@ python3 lld/04_machine_coding/04_lru_lfu_cache/solution.py
 
 ---
 
-## 5. Follow-Up Interview Questions
+## 7. Follow-Up Interview Questions
 1. **Why does `get` need the lock?**
    It moves the item to the front of the list, so it writes. Two unprotected calls could break the links.
 2. **How do you keep `min_freq` right in O(1)?**
@@ -45,7 +73,7 @@ python3 lld/04_machine_coding/04_lru_lfu_cache/solution.py
 
 ---
 
-## 6. Diagrams
+## 8. Diagrams
 Draw these yourself first, then compare. [How to draw them](../../../interview_kit/drawing_guide.md).
 
 ### Classes

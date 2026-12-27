@@ -67,7 +67,7 @@ Ask two questions before inheriting: is the child **always** usable where the pa
 | `_name` | A convention: "internal, please do not touch" |
 | `__name` | Renamed to `_Class__name` to avoid clashes in child classes. It is not security |
 | `@property` | Reads like a field but runs code. Keep it cheap and without side effects |
-| `@classmethod` | Receives the class. Good for other ways to create it: `Money.from_text("5.00")` |
+| `@classmethod` | Receives the class. Good for other ways to create it, such as `date.fromisoformat("2026-12-28")` |
 | `@staticmethod` | A helper that needs neither the object nor the class |
 | `__eq__` without `__hash__` | Python sets `__hash__` to `None`, so the object cannot be a dict key |
 | Method order (MRO) | `super()` calls the **next class in the order**, which may not be the direct parent |

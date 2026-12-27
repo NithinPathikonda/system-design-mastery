@@ -31,7 +31,25 @@
 
 ---
 
-## 5. Interviewer Follow-ups
+## 5. Build Order and Costs
+A plan for 60 minutes. Get the first three rows running before you add more.
+
+| Minutes | Build | Say or ask |
+|---|---|---|
+| 0–10 | `submit()` that returns a future | Ask: what is the latency target, and how large can a batch be? |
+| 10–30 | One worker: wait for "full" or "too old" | The clock starts with the oldest request |
+| 30–40 | Limited queue, expiry, cancel | Refuse early instead of answering too late |
+| 40–50 | Split the batch after an error | Only the bad request fails |
+| 50–60 | Close, and a test with 200 callers | Count the model calls: they must be far fewer than 200 |
+
+| Operation | Cost | Why |
+|---|---|---|
+| Submit | O(1) | Add to a queue and wake the worker |
+| One bad input in a batch of `b` | O(log b) extra levels | Up to about `2 × log₂ b` extra model calls |
+
+---
+
+## 6. Interviewer Follow-ups
 1. **How do you choose `max_wait` from a latency target?**
    Take the latency target, subtract the model time for a full batch and other overhead, and use only part of what is left. Then measure p99. With little traffic, most requests pay the full wait, so keep it small.
 2. **Bisecting re-runs good inputs. When is that not acceptable?**
@@ -43,7 +61,7 @@
 
 ---
 
-## 6. Solution
+## 7. Solution
 Try it yourself first, then compare with [solution.py](./solution.py).
 
 ```bash
@@ -52,7 +70,7 @@ python3 ai_ml/lld/02_inference_batcher/solution.py
 
 ---
 
-## 7. Diagrams
+## 8. Diagrams
 Draw these yourself first, then compare. [How to draw them](../../../interview_kit/drawing_guide.md).
 
 ### Classes

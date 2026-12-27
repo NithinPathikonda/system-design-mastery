@@ -33,7 +33,25 @@
 
 ---
 
-## 5. Interviewer Follow-ups
+## 5. Build Order and Costs
+A plan for 60 minutes. Get the first three rows running before you add more.
+
+| Minutes | Build | Say or ask |
+|---|---|---|
+| 0–10 | `EvalCase`, `Scorer`, results | Ask: what decides that a release is stopped? |
+| 10–25 | Two simple scorers and the run loop | Exact rules first, a model as judge last |
+| 25–35 | Limited threads, results in order | An error is a result too, not a zero |
+| 35–50 | Compare two reports by group | Fail if a group gets worse, even if the average is better |
+| 50–60 | Confidence interval with a fixed seed | Compare the same case in both versions |
+
+| Operation | Cost | Why |
+|---|---|---|
+| Run | O(cases × scorers) scoring, plus a summary per tag | Time is mostly model calls, divided by the number of threads. The summary reads all cases once for each tag |
+| Compare | O(r × cases + r log r) | `r` resamples, which are then sorted. For each scorer and group, with *1,000* resamples by default |
+
+---
+
+## 6. Interviewer Follow-ups
 1. **How do you check that the LLM judge can be trusted?**
    Have people label a sample and measure how often the judge agrees, beyond chance (for example Cohen's kappa). Repeat it when the judge model or its prompt changes.
 2. **The judge prefers the first answer it sees. What do you do?**
@@ -45,7 +63,7 @@
 
 ---
 
-## 6. Solution
+## 7. Solution
 Try it yourself first, then compare with [solution.py](./solution.py).
 
 ```bash
@@ -54,7 +72,7 @@ python3 ai_ml/lld/08_llm_eval_harness/solution.py
 
 ---
 
-## 7. Diagrams
+## 8. Diagrams
 Draw these yourself first, then compare. [How to draw them](../../../interview_kit/drawing_guide.md).
 
 ### Classes
