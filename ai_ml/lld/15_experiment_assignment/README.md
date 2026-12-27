@@ -55,3 +55,77 @@ Try it yourself first, then compare with [solution.py](./solution.py).
 ```bash
 python3 ai_ml/lld/15_experiment_assignment/solution.py
 ```
+
+---
+
+## 7. Diagrams
+Draw these yourself first, then compare. [How to draw them](../../../interview_kit/drawing_guide.md).
+
+### Classes
+```mermaid
+classDiagram
+    class ExperimentEngine {
+        +create_layer(layer_id, salt)
+        +create_experiment(experiment_id, layer_id, layer_range, variants, salt, targeting)
+        +update_traffic_range(experiment_id, new_range)
+        +pause_experiment(experiment_id)
+        +resume_experiment(experiment_id)
+        +conclude_experiment(experiment_id, winner_variant)
+        +assign(experiment_id, user) Assignment
+        +assign_layer(layer_id, user) Optional
+        +log_exposure(assignment, idempotency_key) ExposureReceipt
+        +reconcile_exposure(exposure_id, event_ack_id) Optional
+    }
+    class _LayerState {
+        +str layer_id
+        +str layer_salt
+    }
+    class _ExperimentConfig {
+        +str experiment_id
+        +str exp_salt
+        +BucketRange layer_range
+        +ExperimentState state
+        +str winner_variant
+    }
+    class BucketRange {
+        +int start
+        +int end
+        +contains(bucket) bool
+        +overlaps(other) bool
+    }
+    class VariantSpec {
+        +str name
+        +int weight_bps
+    }
+    class Assignment {
+        +str experiment_id
+        +str layer_id
+        +str unit_id
+        +str variant
+        +str reason
+    }
+    class ExposureLogger {
+        <<interface>>
+        +record(exposure_id, assignment) ExposureResponse
+    }
+    ExperimentEngine "1" *-- "many" _LayerState
+    _LayerState "1" *-- "many" _ExperimentConfig : disjoint ranges
+    _ExperimentConfig --> BucketRange
+    _ExperimentConfig "1" *-- "many" VariantSpec
+    ExperimentEngine --> ExposureLogger
+    ExperimentEngine ..> Assignment : returns
+```
+
+### Experiment lifecycle states
+```mermaid
+stateDiagram-v2
+    [*] --> RUNNING: create_experiment()
+    RUNNING --> PAUSED: pause_experiment()
+    PAUSED --> RUNNING: resume_experiment()
+    RUNNING --> CONCLUDED: conclude_experiment()
+    PAUSED --> CONCLUDED: conclude_experiment()
+    CONCLUDED --> [*]
+```
+
+**Say while drawing:** Experiments inside one `_LayerState` own disjoint `BucketRange` slices checked via `overlaps()`, while separate layers hash with distinct `layer_salt` values for orthogonal assignment. Exposure logging runs `ExposureLogger.record()` outside locks with idempotency keys and `reconcile_exposure()` for timeouts so metrics stay free of duplicate or dropped exposure events.
+

@@ -49,3 +49,83 @@ Try it yourself first, then compare with [solution.py](./solution.py).
 ```bash
 python3 ai_ml/lld/04_feature_store/solution.py
 ```
+
+---
+
+## 7. Diagrams
+Draw these yourself first, then compare. [How to draw them](../../../interview_kit/drawing_guide.md).
+
+### Classes
+```mermaid
+classDiagram
+    class FeatureStore {
+        +register(definition)
+        +ingest(event)
+        +get_online(entity_id, features, now) Dict
+        +build_training_set(labels, features) List
+    }
+    class OnlineStore {
+        +put(event) bool
+        +get(feature, entity_id) FeatureEvent
+    }
+    class OfflineStore {
+        +append(event)
+        +as_of(feature, entity_id, at, ttl_s) FeatureEvent
+    }
+    class FeatureDefinition {
+        +str name
+        +float ttl_s
+        +Value default
+    }
+    class FeatureEvent {
+        +str feature
+        +str entity_id
+        +Value value
+        +float event_time
+        +float available_time
+    }
+    class LabelRow {
+        +str entity_id
+        +float timestamp
+        +Value label
+    }
+    class TrainingRow {
+        +str entity_id
+        +float timestamp
+        +Mapping features
+        +Value label
+    }
+    FeatureStore "1" *-- "1" OnlineStore
+    FeatureStore "1" *-- "1" OfflineStore
+    FeatureStore "1" *-- "many" FeatureDefinition
+    OnlineStore ..> FeatureEvent
+    OfflineStore ..> FeatureEvent
+    FeatureStore ..> LabelRow
+    FeatureStore ..> TrainingRow
+```
+
+### Point-in-time ingest and training lookup
+```mermaid
+sequenceDiagram
+    actor P as Producer
+    participant FS as FeatureStore
+    participant On as OnlineStore
+    participant Off as OfflineStore
+    actor Tr as Trainer
+    P->>FS: ingest(event)
+    alt available_time < event_time
+        FS--xP: InvalidTimestampError
+    else Valid timestamps
+        Note over FS: Under RLock update both stores atomically
+        FS->>Off: append(event)
+        FS->>On: put(event) keeping newer event_time only
+    end
+    Tr->>FS: build_training_set(labels, features)
+    FS->>Off: as_of(feature, entity_id, at, ttl_s)
+    Note over Off: Binary search event_time <= at, require available_time <= at and within ttl_s
+    Off-->>FS: Matching FeatureEvent or None
+    FS-->>Tr: TrainingRow with value or default
+```
+
+**Say while drawing:** One `ingest()` call updates both `OfflineStore` and `OnlineStore` under a shared lock so training and serving read the same definitions and TTL rules. Checking `available_time <= at` in `as_of()` stops late-arriving backfill events from leaking future information into historical training rows.
+

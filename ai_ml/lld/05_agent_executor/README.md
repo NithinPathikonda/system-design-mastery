@@ -52,3 +52,70 @@ Try it yourself first, then compare with [solution.py](./solution.py).
 ```bash
 python3 ai_ml/lld/05_agent_executor/solution.py
 ```
+
+---
+
+## 7. Diagrams
+Draw these yourself first, then compare. [How to draw them](../../../interview_kit/drawing_guide.md).
+
+### Classes
+```mermaid
+classDiagram
+    class AgentExecutor {
+        +run(user_prompt, run_id) RunResult
+        +get_run(run_id) RunResult
+    }
+    class AgentModel {
+        <<interface>>
+        +next_step(messages, tools) ModelResponse
+    }
+    class ToolRegistry {
+        +register(spec)
+        +get(name) ToolSpec
+        +list_tools() Tuple
+        +validate_arguments(spec, raw_args) Dict
+    }
+    class ToolSpec {
+        +str name
+        +str description
+        +bool has_side_effects
+    }
+    class IdempotencyStore {
+        +begin(key) Tuple
+        +finish(key, result)
+    }
+    class RunLimits {
+        +int max_steps
+        +int max_tokens
+        +float max_duration_s
+    }
+    class RunResult {
+        +str run_id
+        +RunState state
+        +str answer
+        +int steps_taken
+        +int tokens_used
+    }
+    AgentExecutor --> AgentModel
+    AgentExecutor --> ToolRegistry
+    AgentExecutor --> IdempotencyStore
+    AgentExecutor --> RunLimits
+    ToolRegistry "1" *-- "many" ToolSpec
+    AgentExecutor ..> RunResult : returns
+```
+
+### Run lifecycle states
+```mermaid
+stateDiagram-v2
+    [*] --> PENDING: run()
+    PENDING --> RUNNING: enter step loop
+    RUNNING --> COMPLETED: final_answer returned
+    RUNNING --> LIMIT_EXCEEDED: max_steps, max_tokens or max_duration_s hit
+    RUNNING --> FAILED: model or tool error
+    COMPLETED --> [*]
+    LIMIT_EXCEEDED --> [*]
+    FAILED --> [*]
+```
+
+**Say while drawing:** Before every `next_step()` and tool call, `AgentExecutor` enforces `RunLimits` and releases locks before invoking external model or tool handlers. Side-effecting tools pass through `IdempotencyStore` via `begin()` and `finish()`, so duplicate keys replay the cached `ToolResult` instead of executing twice.
+

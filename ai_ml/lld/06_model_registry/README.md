@@ -51,3 +51,74 @@ Try it yourself first, then compare with [solution.py](./solution.py).
 ```bash
 python3 ai_ml/lld/06_model_registry/solution.py
 ```
+
+---
+
+## 7. Diagrams
+Draw these yourself first, then compare. [How to draw them](../../../interview_kit/drawing_guide.md).
+
+### Classes
+```mermaid
+classDiagram
+    class ModelRegistry {
+        +register(model_name, version, artifact_uri, metrics, lineage) VersionRecord
+        +start_canary(model_name, version, percentage, salt) VersionRecord
+        +promote_canary(model_name, expected_version) VersionRecord
+        +rollback_canary(model_name, reason, expected_version) VersionRecord
+        +route(model_name, user_id) RouteDecision
+        +record_canary_outcome(model_name, version, latency_ms, failed) Optional
+    }
+    class VersionRecord {
+        +ModelVersion spec
+        +ModelStage stage
+    }
+    class ModelVersion {
+        +str model_name
+        +str version
+        +str artifact_uri
+        +Lineage lineage
+    }
+    class TrafficSplitStrategy {
+        <<interface>>
+        +in_canary(user_id, salt, percentage) bool
+    }
+    class HashBucketSplit {
+        +in_canary(user_id, salt, percentage) bool
+    }
+    class GuardrailPolicy {
+        <<interface>>
+        +check_breach(telemetry) Optional
+    }
+    class ThresholdGuardrail {
+        +check_breach(telemetry) Optional
+    }
+    class CanaryTelemetry {
+        +int requests
+        +int errors
+        +float max_latency_ms
+        +error_rate() float
+        +avg_latency_ms() float
+    }
+    ModelRegistry "1" *-- "many" VersionRecord
+    VersionRecord --> ModelVersion
+    ModelRegistry --> TrafficSplitStrategy
+    TrafficSplitStrategy <|.. HashBucketSplit
+    ModelRegistry --> GuardrailPolicy
+    GuardrailPolicy <|.. ThresholdGuardrail
+    GuardrailPolicy ..> CanaryTelemetry : inspects
+```
+
+### Model version stages
+```mermaid
+stateDiagram-v2
+    [*] --> STAGING: register()
+    STAGING --> CANARY: start_canary()
+    STAGING --> ARCHIVED: archive_staging()
+    CANARY --> PRODUCTION: promote_canary()
+    CANARY --> ARCHIVED: rollback_canary() or check_breach()
+    PRODUCTION --> ARCHIVED: replaced by promoted canary
+    ARCHIVED --> [*]
+```
+
+**Say while drawing:** Every model has at most one `CANARY` and one `PRODUCTION` version at a time, enforced inside `ModelRegistry`'s lock. `HashBucketSplit` keeps a user sticky to the same version across requests, and `record_canary_outcome()` rolls back automatically the moment `GuardrailPolicy` detects an error-rate or latency breach.
+

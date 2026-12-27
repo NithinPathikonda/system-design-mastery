@@ -49,3 +49,60 @@ Try it yourself first, then compare with [solution.py](./solution.py).
 ```bash
 python3 ai_ml/lld/01_vector_index/solution.py
 ```
+
+---
+
+## 7. Diagrams
+Draw these yourself first, then compare. [How to draw them](../../../interview_kit/drawing_guide.md).
+
+### Classes
+```mermaid
+classDiagram
+    class VectorIndex {
+        <<interface>>
+        +add(item_id, vector, metadata)
+        +delete(item_id) bool
+        +search(query, k, where) List
+    }
+    class ExactIndex {
+        +add(item_id, vector, metadata)
+        +delete(item_id) bool
+        +search(query, k, where) List
+    }
+    class HNSWIndex {
+        +add(item_id, vector, metadata)
+        +delete(item_id) bool
+        +search(query, k, where) List
+    }
+    class _Node {
+        +str item_id
+        +Vector vector
+        +Metadata metadata
+        +List neighbors
+        +bool deleted
+    }
+    class SearchHit {
+        +str item_id
+        +float score
+    }
+    VectorIndex <|.. ExactIndex
+    VectorIndex <|.. HNSWIndex
+    HNSWIndex "1" *-- "many" _Node : layered graph
+    VectorIndex ..> SearchHit : returns
+```
+
+### Filtered HNSW search
+```mermaid
+flowchart TD
+    Q["search(query, k, where)"] --> N["normalize(query, dim) to unit length"]
+    N --> Top["Greedy walk on upper layers from entry point"]
+    Top --> L0["Layer 0 beam search via _beam() with width max ef_search, k"]
+    L0 --> Skip{"Node marked deleted or fails where?"}
+    Skip -->|yes| Hop["Keep traversing its neighbors; omit from result heap"]
+    Skip -->|no| Keep["Add dot() similarity to top-k candidates"]
+    Hop --> L0
+    Keep --> Out["Return top k SearchHit items sorted by score"]
+```
+
+**Say while drawing:** Both `ExactIndex` and `HNSWIndex` sit behind `VectorIndex` so recall is measured directly against brute force. Deleted `_Node` entries stay in the graph as tombstones so neighbor paths stay connected, and the `where` predicate filters output candidates without halting graph traversal.
+

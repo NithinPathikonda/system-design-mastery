@@ -51,3 +51,67 @@ Try it yourself first, then compare with [solution.py](./solution.py).
 ```bash
 python3 ai_ml/lld/03_llm_gateway/solution.py
 ```
+
+---
+
+## 7. Diagrams
+Draw these yourself first, then compare. [How to draw them](../../../interview_kit/drawing_guide.md).
+
+### Classes
+```mermaid
+classDiagram
+    class LLMGateway {
+        +complete(request) LLMResponse
+    }
+    class RoutingStrategy {
+        <<interface>>
+        +order(request, providers) List
+    }
+    class PriorityRouting {
+        +order(request, providers) List
+    }
+    class CheapestFirstRouting {
+        +order(request, providers) List
+    }
+    class LLMProvider {
+        <<interface>>
+        +str name
+        +float cost_per_1k_tokens
+        +complete(request) Completion
+    }
+    class CircuitBreaker {
+        +state() CircuitState
+        +try_acquire() bool
+        +record_success()
+        +record_failure()
+    }
+    class TokenBudget {
+        +reserve(tenant_id, tokens)
+        +settle(tenant_id, reserved, actual)
+        +committed(tenant_id) int
+    }
+    class ResponseCache {
+        +get(request) LLMResponse
+        +put(request, response)
+    }
+    LLMGateway --> RoutingStrategy
+    RoutingStrategy <|.. PriorityRouting
+    RoutingStrategy <|.. CheapestFirstRouting
+    LLMGateway "1" o-- "many" LLMProvider
+    LLMGateway "1" *-- "many" CircuitBreaker : one per provider
+    LLMGateway --> TokenBudget
+    LLMGateway --> ResponseCache
+```
+
+### Circuit breaker states
+```mermaid
+stateDiagram-v2
+    [*] --> CLOSED
+    CLOSED --> OPEN: record_failure() reaches threshold
+    OPEN --> HALF_OPEN: try_acquire() after cooldown
+    HALF_OPEN --> CLOSED: record_success()
+    HALF_OPEN --> OPEN: record_failure()
+```
+
+**Say while drawing:** `LLMGateway` checks `ResponseCache` first, reserves worst-case tokens atomically in `TokenBudget`, and releases all locks before calling any `LLMProvider`. Each provider has its own `CircuitBreaker` so a failing primary opens and falls through to backups, and `settle()` always runs in a `finally` block so failed calls never leak tenant quota.
+

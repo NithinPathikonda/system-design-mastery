@@ -49,3 +49,55 @@ Try it yourself first, then compare with [solution.py](./solution.py).
 ```bash
 python3 ai_ml/lld/02_inference_batcher/solution.py
 ```
+
+---
+
+## 7. Diagrams
+Draw these yourself first, then compare. [How to draw them](../../../interview_kit/drawing_guide.md).
+
+### Classes
+```mermaid
+classDiagram
+    class DynamicBatcher {
+        +submit(payload, timeout_s) Future
+        +close()
+    }
+    class BatchConfig {
+        +int max_batch_size
+        +float max_wait_s
+        +int max_queue_size
+    }
+    class _Request {
+        +In payload
+        +float enqueued_at
+        +float expires_at
+        +Future future
+    }
+    DynamicBatcher --> BatchConfig
+    DynamicBatcher "1" *-- "many" _Request : bounded queue
+```
+
+### Submitting and executing a batch
+```mermaid
+sequenceDiagram
+    actor C as Caller
+    participant B as DynamicBatcher
+    participant W as Worker thread
+    participant M as Batch model
+    C->>B: submit(payload, timeout_s)
+    Note over B: Acquire Condition; reject if closed or queue full; append _Request and notify
+    B-->>C: Future
+    W->>B: _next_batch()
+    Note over B: Wait until max_batch_size reached or max_wait_s elapsed; drop expired items with RequestExpiredError; release Condition
+    W->>M: Run model outside lock
+    alt Model returns matching list
+        M-->>W: outputs
+        W-->>C: Resolve each Future independently
+    else Wrong output count or model raises
+        M--xW: Error or length mismatch
+        W--xC: Fail every Future in batch with exception or ModelContractError
+    end
+```
+
+**Say while drawing:** Callers block only on their own `Future`, while the worker holds the `Condition` just long enough to pull a batch and drop expired items. The model always runs outside the lock so new requests keep queuing during inference, and a mismatched output length fails the whole batch cleanly instead of silently misassigning answers.
+

@@ -55,3 +55,90 @@ Try it yourself first, then compare with [solution.py](./solution.py).
 ```bash
 python3 ai_ml/lld/16_prompt_registry/solution.py
 ```
+
+---
+
+## 7. Diagrams
+Draw these yourself first, then compare. [How to draw them](../../../interview_kit/drawing_guide.md).
+
+### Classes
+```mermaid
+classDiagram
+    class PromptRegistry {
+        +register_version(name, template, model_hint, created_by, idempotency_key) PromptVersion
+        +get_version(name) PromptVersion
+        +render(name, variables) str
+        +promote(name, version, alias, require_eval_gate, idempotency_key) PromotionRecord
+        +reconcile_promotion(gate_id, completed_gate) Optional
+        +rollback(name, alias) PromotionRecord
+        +add_audit_listener(listener)
+    }
+    class _PromptFamily {
+        +str name
+        +int next_version
+    }
+    class PromptVersion {
+        +str name
+        +int version
+        +str template
+        +frozenset required_vars
+        +str sha256
+        +str model_hint
+    }
+    class EvalGate {
+        <<interface>>
+        +evaluate(gate_id, prompt, target_alias) EvalGateResponse
+    }
+    class PromotionRecord {
+        +str gate_id
+        +str name
+        +str alias
+        +int from_version
+        +int to_version
+        +float eval_score
+    }
+    class _UnknownPromotion {
+        +str gate_id
+        +str name
+        +int version
+        +str alias
+        +int seen_changes
+    }
+    PromptRegistry "1" *-- "many" _PromptFamily
+    _PromptFamily "1" *-- "many" PromptVersion : immutable versions
+    PromptRegistry --> EvalGate
+    PromptRegistry "1" *-- "many" _UnknownPromotion
+    PromptRegistry ..> PromotionRecord : returns
+```
+
+### Gated alias promotion with race protection and reconciliation
+```mermaid
+sequenceDiagram
+    actor C as Caller
+    participant R as PromptRegistry
+    participant G as EvalGate
+    C->>R: promote(name, version, alias, require_eval_gate, idempotency_key)
+    Note over R: Under lock snapshot alias_changes counter and reserve idempotency slot; unlock
+    R->>G: evaluate(gate_id, prompt, target_alias)
+    alt Gate passes and alias_changes unchanged
+        G-->>R: EvalGateResponse passed
+        Note over R: Under lock point alias to version, push alias_history, unlock and notify listeners
+        R-->>C: PromotionRecord
+    else Alias moved concurrently during eval
+        G-->>R: EvalGateResponse passed
+        Note over R: _reject_if_moved_locked detects stale seen_changes; refuses to clobber newer alias
+        R--xC: InvalidStateError
+    else Gate fails
+        G-->>R: passed false
+        R--xC: EvalGateFailedError; alias stays unchanged
+    else Gate times out
+        G--xR: Timeout
+        Note over R: Save _UnknownPromotion with seen_changes
+        R--xC: EvalGateOutcomeUnknownError
+        C->>R: reconcile_promotion(gate_id, completed_gate)
+        Note over R: Apply promotion only if alias_changes still matches seen_changes
+    end
+```
+
+**Say while drawing:** Prompt versions inside `_PromptFamily` are immutable, while aliases like `prod` move atomically and push onto `alias_history` for instant `rollback()`. Snapshotting `alias_changes` before releasing the lock to call `EvalGate.evaluate()` guarantees that neither a slow promotion nor a late `reconcile_promotion()` can clobber a newer rollback or promotion.
+
