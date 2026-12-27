@@ -3,6 +3,15 @@
 
 ---
 
+## The idea
+- **Hard part**: keeping directory trees, byte quotas, and path moves consistent so a folder can never be moved inside itself or exceed the storage limit.
+- **Picture it**: nested cardboard moving boxes on a scale. You cannot place a box inside one of its own inner boxes, and the scale tells you at once if adding a heavy book breaks the weight limit.
+- **Key idea**: represent files and folders as a *Composite tree* normalized from `/`, check path cycles and the global byte quota under one lock, and run search filters and watchers outside the lock.
+- **Why the simple way fails**: moving `/a` into `/a/b` without a prefix check creates an unreachable loop that still consumes 500 KB of quota forever, and checking quota after writing leaks partial directories.
+- **Remember**: "Normalize paths first, check cycles and quotas atomically before mutating the tree, and run search filters and watchers outside the lock."
+
+---
+
 ## 1. Functional Requirements (FR)
 - Hierarchical tree of directories and files rooted at `/` with POSIX-style path normalization (`.`, `..`, repeated slashes, root clamping).
 - Core operations: `mkdir(path, parents=False, exist_ok=False)`, `write_file(path, data, append=False, idempotency_key=None)`, `read_file(path)`, `ls(path)`, `stat(path)`, `delete(path, recursive=False)`, and `move(src, dst)`.
@@ -39,7 +48,29 @@
 
 ---
 
-## 5. Follow-Up Interview Questions
+## 5. Build Order and Costs
+A plan for 60 minutes. Get the first three rows running before you add more.
+
+| Minutes | Build | Say or ask |
+|---|---|---|
+| 0–10 | `_FileNode`, `_DirNode`, `_normalize_path()` | Ask: how should `..` at `/` and relative paths be handled? |
+| 10–25 | `mkdir()`, `write_file()`, `read_file()`, `ls()`, `stat()` | Validate quota before creating missing parent directories |
+| 25–40 | `delete()` (recursive byte reclaim) and cycle-safe `move()` | Reject `dst.startswith(src + "/")` so a folder cannot move inside itself |
+| 40–50 | `SearchFilter` specifications and lock-free `search()` | Snapshot `FileStat` entries under lock, then run filters outside |
+| 50–60 | Prefix `watch()`, idempotent `write_file()`, concurrency tests | Test concurrent quota exhaustion and crashing watchers |
+
+| Operation | Cost | Why |
+|---|---|---|
+| `mkdir()` or `write_file()` | O(depth + bytes + watchers) | Walks path segments, copies content on append, checks global quota in `O(1)`, and scans `_watchers` |
+| `read_file()` or `stat()` | O(depth) | Walks path segments under lock; `bytes` is immutable so `read_file()` needs no copy |
+| `ls()` | O(depth + c log c) | Sorts the directory's `c` child names |
+| `delete()` or `move()` | O(depth + subtree + watchers) | Both call `_subtree_bytes()` on the target subtree for byte accounting or `FSEvent.size` |
+| `search()` | O(depth + subtree log subtree) | Snapshots and sorts child names per visited directory under lock, filters outside lock, then sorts matching paths |
+| Memory | O(nodes + total_bytes + idempotency_keys) | Tree nodes, file contents, and stored idempotency records |
+
+---
+
+## 6. Follow-Up Interview Questions
 1. **Why must `search()` snapshot `FileStat` entries before running user predicates?**
    A user-supplied filter can be slow, raise an exception, or call back into `read_file()` / `stat()` on the same filesystem. Running it outside the lock prevents re-entrant deadlocks and avoids blocking concurrent writers during a large scan.
 2. **How do you scale concurrency beyond a single coarse filesystem lock?**
@@ -51,7 +82,7 @@
 
 ---
 
-## 6. Practise, Then Compare
+## 7. Practise, Then Compare
 1. Start a 60 to 90 minute timer and write your own version in `my_solution.py`, using [the template](../../../templates/lld_template.py).
 2. Only then open [solution.py](./solution.py) and compare. Its checks at the bottom show the edge cases to cover.
 
@@ -61,7 +92,7 @@ python3 lld/04_machine_coding/18_file_system/solution.py
 
 ---
 
-## 7. Diagrams
+## 8. Diagrams
 Draw these yourself first, then compare. [How to draw them](../../../interview_kit/drawing_guide.md).
 
 ### Classes
