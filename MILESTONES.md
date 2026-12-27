@@ -195,8 +195,8 @@ Add it above section 1 of each `design.md`. Do not add it to the README, because
 #### M15: Practise the intuition
 | Claude | Antigravity |
 |---|---|
-| [ ] P0 `interview_kit/intuition_drills.md`: 40 drills of the form "one requirement changes, what breaks first, and what do you change?" (15 LLD, 15 HLD, 10 AI/ML) | [ ] P0 Answer all 40 drills before reading the answers, then report every answer that differs or is unclear |
-| [ ] P0 Link the drills in the study plan, the README and the tracker | [ ] P0 Check that all 39 designs and 46 problems have an idea that fits their own page |
+| [x] P0 `interview_kit/intuition_drills.md`: 40 drills of the form "one requirement changes, what breaks first, and what do you change?" (15 LLD, 15 HLD, 10 AI/ML) | [ ] P0 Answer all 40 drills before reading the answers, then report every answer that differs or is unclear |
+| [x] P0 Link the drills in the study plan, the README and the tracker | [ ] P0 Check that all 39 designs and 46 problems have an idea that fits their own page |
 | [ ] P0 Make a missing "The idea" fail `tools/check.py --strict` | |
 
 **Gate 12**: all checks pass 3 times, all diagrams render, and both tools have no open findings. Then ask Nithin before merging to `main`.

@@ -45,7 +45,7 @@
 ## 📅 Start Here
 👉 **[Study plan with dates, starting Monday 28 December 2026](./STUDY_PLAN.md)**
 
-**Interview kit:** [when to use what](./interview_kit/when_to_use_what.md) · [question bank](./interview_kit/question_bank.md) · [mock interviews](./interview_kit/mock_interviews.md) · [behavioural guide](./interview_kit/behavioural_guide.md) · [LLD guide](./interview_kit/lld_interview_guide.md) · [how to draw](./interview_kit/drawing_guide.md) · [cheat sheets](./interview_kit/one_page_cheatsheets.md)
+**Interview kit:** [when to use what](./interview_kit/when_to_use_what.md) · [question bank](./interview_kit/question_bank.md) · [intuition drills](./interview_kit/intuition_drills.md) · [mock interviews](./interview_kit/mock_interviews.md) · [behavioural guide](./interview_kit/behavioural_guide.md) · [LLD guide](./interview_kit/lld_interview_guide.md) · [how to draw](./interview_kit/drawing_guide.md) · [cheat sheets](./interview_kit/one_page_cheatsheets.md)
 
 Short of time? [P0-only path](./STUDY_PLAN.md#short-path-p0-only). Progress on content: [milestones](./MILESTONES.md)
 
