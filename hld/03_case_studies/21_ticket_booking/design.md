@@ -1,5 +1,14 @@
 # System Design: Event Ticket Booking (Ticketmaster)
 
+## The idea
+- **Hard part**: selling 50,000 seats to 500,000 fans arriving at the same second without crashing the database or double-selling a seat.
+- **Picture it**: a museum with timed entry and a floor map outside the lobby. The gate admits a small batch each minute with stamped passes; inside, the clerk marks your seats "paying" so no cleaner releases them while your card runs.
+- **Key idea**: *edge virtual waiting room* plus *ordered row-locked holds*. Signed `admission_token`s pace *2,000 buyers/s* to PostgreSQL, `ORDER BY seat_id FOR UPDATE` prevents deadlocks, `PAYMENT_PENDING` freezes hold expiry before calling the PSP, and a cached bitset serves seat maps.
+- **Why the simple way fails**: letting 500,000 users fetch a *100 KB* seat map directly from the DB dumps 50 GB in seconds and crashes checkout. Without `PAYMENT_PENDING`, an *8-minute* hold expires mid-payment and double-sells the seats.
+- **Remember**: "Pace the T=0 burst at the edge, lock seats in `seat_id` order, and freeze expiry in `PAYMENT_PENDING` before calling the PSP."
+
+---
+
 ## 1. Requirements & Scope
 - **Functional**: browse events and live interactive seat maps; enter a virtual waiting room for high-demand on-sales; select specific seats (up to *6* per order) or request "best available" seats; hold selected seats for a fixed window (*8 minutes*) while paying; confirm booking and issue QR tickets; cancel or refund per event policy.
 - **Non-functional**: strong consistency on seat allocation (**zero double-bookings**); eventual consistency (*1–2 s* lag acceptable) on seat-map display; survive *500,000* concurrent waiting-room users for a single stadium on-sale without degrading other events; hold API P99 < 300 ms for admitted buyers; 99.95% checkout availability.

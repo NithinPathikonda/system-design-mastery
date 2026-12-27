@@ -1,5 +1,14 @@
 # System Design: Email Service (Gmail)
 
+## The idea
+- **Hard part**: handling 6B incoming emails/day and 900 TB/day of content while never losing accepted mail and opening inboxes under 300 ms.
+- **Picture it**: a dry-cleaning shop with small claim stubs and back-room garment racks. Your stub sits in a fast drawer while coats hang in storage. The clerk signs your receipt (`250`) only after hanging the coat, and waits 10 seconds before shipping in case you cancel.
+- **Key idea**: *split metadata from content*. Shard small mailbox rows (3 TB/day) by `user_id` and store bodies/attachments (900 TB/day) in object storage; reply `250` only after durable writes, dedup by `delivery_key`, and isolate outbound queues per domain.
+- **Why the simple way fails**: storing 900 TB/day of content in the mailbox DB bloats it 300× (to 903 TB/day). Answering `250` early loses mail on crash, and one queue lets one slow domain block 11,600 sent emails/s.
+- **Remember**: "Store bodies in object storage, shard mailboxes and search by `user_id`, and never send `250` before durable writes."
+
+---
+
 ## 1. Requirements & Scope
 - **Functional**: send, receive, reply and forward; attachments up to *25 MB*; labels, read/unread, conversations; search in your own mail; filter spam; keep several devices in sync; undo a send for *10 s*.
 - **Non-functional**: an accepted message is **never lost**; opening the inbox P99 *< 300 ms*; mail within the service arrives in *< 5 s*, and mail to others depends on their server; new mail is searchable within *30 s*; 99.99% availability for reading.

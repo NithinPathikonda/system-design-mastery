@@ -1,5 +1,14 @@
 # System Design: Proximity Service (Yelp / Nearby Places)
 
+## The idea
+- **Hard part**: searching 200M places within any radius in under 150 ms without missing a shop right across a grid border.
+- **Picture it**: a huge outdoor festival ground divided into numbered square sectors. Every gate keeps a full directory because stalls rarely move. You check your sector plus the eight touching sectors, then measure exact distance so a stall ten metres over the line is never missed.
+- **Key idea**: *Geohash cell caching* over *regional PostGIS read replicas*. At ~1.2 writes/s and ~15–20 GB total index, each region keeps the index in RAM, fetches 9 cells (centre + 8 neighbours), and filters by Haversine distance.
+- **Why the simple way fails**: checking distance against all 200M places at 17,400 peak searches/s takes 3.48 trillion distance checks/s. Checking only one Geohash cell misses a cafe 10 metres away across a border.
+- **Remember**: "Replicate the ~20 GB index regionally, cache Geohash cells, read 9 cells, and filter by exact distance."
+
+---
+
 ## 1. Requirements & Scope
 - **Functional**: search businesses within a given `(lat, lon, radius_m)` (from *500 m* to *20 km*) with optional category/open-now filters, sorted by distance or rating; view business details; allow business owners to create, update, or delete listings.
 - **Non-functional**: search P99 < 150 ms; 99.95% search availability; newly added or edited businesses appear in search within *5 minutes* (eventual consistency is acceptable for discovery).

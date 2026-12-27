@@ -1,5 +1,14 @@
 # System Design: Online Code Judge (LeetCode / Codeforces)
 
+## The idea
+- **Hard part**: running untrusted code safely and fairly at 555 contest submissions/s without sandbox escapes or noisy neighbours skewing runtimes.
+- **Picture it**: a sealed crash-test bay for unknown engines. Each engine runs alone in a locked fireproof booth with a fuel cap, stopwatch, and no outside pipes; the inspector feeds fuel through a hatch and sweeps the booth clean after.
+- **Key idea**: *priority-queued microVM sandboxes* on dedicated pinned cores. Pre-warmed contest workers read the 100 GB test corpus from local NVMe, compile and run in Firecracker/gVisor + seccomp + cgroups v2 with piped stdin/stdout, and fence verdicts with `attempt`.
+- **Why the simple way fails**: running 555 peak submissions/s (*2 s* each = 1,110 cores) on web API servers crashes intake, and fetching *20 MB* suites per run wastes 11.1 GB/s from object storage. Shared-kernel containers risk host escape.
+- **Remember**: "Use priority queues, isolate compile and run in no-network microVMs on pinned cores, and cache tests on local NVMe."
+
+---
+
 ## 1. Requirements & Scope
 - **Functional**: browse problems; submit code in multiple languages (C++, Python, Java, Go) for full judging or run against custom sample inputs; compile and execute code against hidden test suites; return verdicts (`ACCEPTED`, `WRONG_ANSWER`, `TIME_LIMIT_EXCEEDED`, `MEMORY_LIMIT_EXCEEDED`, `RUNTIME_ERROR`, `COMPILE_ERROR`) with runtime/memory metrics; host timed coding contests with a live leaderboard.
 - **Non-functional**: **strict security isolation** (untrusted code must never escape the sandbox, read hidden test files of other problems, or touch the network); deterministic runtime/memory verdicts; P95 verdict turnaround < 5 s in normal traffic and < 15 s during contest peaks; zero lost submissions across worker crashes; 99.95% submission intake availability.
