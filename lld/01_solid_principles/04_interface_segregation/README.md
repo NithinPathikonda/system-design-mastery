@@ -3,7 +3,9 @@
 ## 1. In one minute
 Formulated by Robert C. Martin (1996, *Agile Software Development* / *Clean Architecture*), ISP states: **clients should not be forced to depend upon methods they do not use**. Instead of one "fat" interface (`Machine` with `print_doc`, `scan_doc`, and `fax_doc`) that forces a `SimplePrinter` to stub out `scan_doc` and `fax_doc` with `NotImplementedError`, split interfaces along **client roles** (`Printer`, `Scanner`, `FaxSender`) and compose them only when a caller needs more than one.
 
-**Picture it**: Imagine giving a simple bedside lamp a giant TV remote full of volume and channel buttons—the giant remote is a fat interface, the lamp is a simple class forced to carry dead buttons, and separate small remotes for power and sound are segregated role interfaces. Each appliance only accepts the small remotes it genuinely supports, while a television can support several at once. The picture stops if you take it too far: just as juggling ten one-button remotes makes a living room harder to use, splitting closely related methods into dozens of tiny interfaces adds clutter when callers always need them together.
+**Picture it**: Imagine giving a simple bedside lamp a giant TV remote full of volume and channel buttons—the giant remote is a fat interface, the lamp is a simple class forced to carry dead buttons, and separate small remotes for power and sound are segregated role interfaces. Each appliance only accepts the small remotes it genuinely supports, while a television can support several at once.
+
+**Where the picture stops**: if you take it too far. Just as juggling ten one-button remotes makes a living room harder to use, splitting closely related methods into dozens of tiny interfaces adds clutter when callers always need them together.
 
 ---
 

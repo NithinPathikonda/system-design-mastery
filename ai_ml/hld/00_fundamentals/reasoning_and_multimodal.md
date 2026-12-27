@@ -3,7 +3,9 @@
 ## In one minute
 Standard LLMs spend fixed compute per token and read only text. **Reasoning models** trade extra inference time and money for accuracy by generating hidden "thinking" tokens before answering, controlled via **thinking budgets**. **Multimodal models** turn images and audio directly into tokens inside the same context window. In SDE-III system design, both come down to managing **token explosions**, **time-to-first-visible-answer**, and **routing** so only hard requests pay the heavy cost.
 
-**Picture it**: Think of an accountant billed by the page who fills scratch paper before giving a final answer and transcribes every photo or voice memo into small notebook squares before working on it. The scratch pages are hidden thinking tokens (you still wait and pay for them), capping pages and routing easy questions to a faster desk is a thinking budget with routing, and breaking photos or audio into many notebook squares is multimodal tokenization. The picture stops at self-restraint and boundaries: unlike a careful human, a reasoning model can overthink simple questions unless capped, and words inside an uploaded screenshot or recording enter the same token stream as typed text, carrying the same prompt-injection risks.
+**Picture it**: Think of an accountant billed by the page who fills scratch paper before giving a final answer and transcribes every photo or voice memo into small notebook squares before working on it. The scratch pages are hidden thinking tokens (you still wait and pay for them), capping pages and routing easy questions to a faster desk is a thinking budget with routing, and breaking photos or audio into many notebook squares is multimodal tokenization.
+
+**Where the picture stops**: at self-restraint and boundaries. Unlike a careful human, a reasoning model can overthink simple questions unless capped, and words inside an uploaded screenshot or recording enter the same token stream as typed text, carrying the same prompt-injection risks.
 
 ## How it works
 ### Reasoning models and thinking budgets

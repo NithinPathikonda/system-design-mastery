@@ -160,12 +160,12 @@ Add a **Picture it** line to "In one minute".
 
 | Claude (18 pages) | Antigravity (19 pages) |
 |---|---|
-| [x] P0 `lld/00_oop_foundations` | [ ] P0 SOLID: `03_liskov_substitution`, `04_interface_segregation` |
-| [x] P0 `hld/01_fundamentals`: 01 CAP, 02 sharding, 03 caching, 04 replication | [ ] P0 `lld/03_concurrency`: 02 producer-consumer, 03 thread pool |
-| [x] P0 `hld/01_fundamentals`: 05 networking, 06 databases, 07 load balancing | [ ] P0 `lld/02_design_patterns`: 02 factory, 03 observer, 04 decorator, 05 state, 07 builder, 08 adapter and facade |
-| [x] P0 `hld/02_building_blocks`: 02 cache, 03 lock, 05 queue, 07 search index | [ ] P0 AI guides: `llm_basics`, `embeddings_and_search`, `classic_ml_basics`, `evaluation` |
-| [x] P1 `hld/01_fundamentals`: 11 transactions, 12 resilience, 13 consensus | [ ] P1 AI guides: `agents_and_mcp`, `reasoning_and_multimodal`, `fine_tuning` |
-| [x] P1 `hld/01_fundamentals`: 14 events, 15 streams, 18 probabilistic structures | [ ] P1 `lld/03_concurrency`: 04 read-write lock, 05 asyncio and threads |
+| [x] P0 `lld/00_oop_foundations` | [x] P0 SOLID: `03_liskov_substitution`, `04_interface_segregation` |
+| [x] P0 `hld/01_fundamentals`: 01 CAP, 02 sharding, 03 caching, 04 replication | [x] P0 `lld/03_concurrency`: 02 producer-consumer, 03 thread pool |
+| [x] P0 `hld/01_fundamentals`: 05 networking, 06 databases, 07 load balancing | [x] P0 `lld/02_design_patterns`: 02 factory, 03 observer, 04 decorator, 05 state, 07 builder, 08 adapter and facade |
+| [x] P0 `hld/02_building_blocks`: 02 cache, 03 lock, 05 queue, 07 search index | [x] P0 AI guides: `llm_basics`, `embeddings_and_search`, `classic_ml_basics`, `evaluation` |
+| [x] P1 `hld/01_fundamentals`: 11 transactions, 12 resilience, 13 consensus | [x] P1 AI guides: `agents_and_mcp`, `reasoning_and_multimodal`, `fine_tuning` |
+| [x] P1 `hld/01_fundamentals`: 14 events, 15 streams, 18 probabilistic structures | [x] P1 `lld/03_concurrency`: 04 read-write lock, 05 asyncio and threads |
 
 **Gate 9**: each tool reviews the other's pictures. Main question: does the picture teach something wrong?
 

@@ -3,7 +3,9 @@
 ## 1. In one minute
 The Builder pattern constructs a complex, immutable object step by step, then validates every required field and cross-field rule in one `build()` call before returning the finished object. Instead of a 10-argument constructor where positional arguments get swapped—or a half-initialized mutable object with setters—you get readable assembly and an object that is valid and frozen from the moment it exists.
 
-**Picture it**: Think of drafting a house blueprint step by step—rooms, roof, wiring, and an optional garage—before an inspector checks every safety rule and stamps the final plan as locked for construction. The editable draft is the builder, each choice is a step method, the inspection stamp is `build()`, and the approved plan is the immutable finished object. The picture stops when you reuse the draft: unlike a one-off paper blueprint, reusing a software builder across objects can accidentally carry old settings forward, and for small objects with only two or three fields a plain constructor is cleaner.
+**Picture it**: Think of drafting a house blueprint step by step—rooms, roof, wiring, and an optional garage—before an inspector checks every safety rule and stamps the final plan as locked for construction. The editable draft is the builder, each choice is a step method, the inspection stamp is `build()`, and the approved plan is the immutable finished object.
+
+**Where the picture stops**: when you reuse the draft. Unlike a one-off paper blueprint, reusing a software builder across objects can accidentally carry old settings forward, and for small objects with only two or three fields a plain constructor is cleaner.
 
 ---
 

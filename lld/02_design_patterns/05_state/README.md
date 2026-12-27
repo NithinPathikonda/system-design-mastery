@@ -3,7 +3,9 @@
 ## 1. In one minute
 The State pattern turns each lifecycle state of an object (`CREATED`, `PAID`, `SHIPPED`, `DELIVERED`, `CANCELLED`) into its own class so the object's behavior changes automatically as its state changes. Instead of scattering `if self.status == "PAID": ... elif self.status == "SHIPPED": ...` across every method, each state class defines only the actions legal in that state and rejects everything else with a clear domain error.
 
-**Picture it**: Think of a car's gearshift: pressing the accelerator or trying to open the trunk behaves differently in Park, Drive, and Reverse, and the car blocks unsafe jumps like shifting from Drive straight into Reverse. The car is the context object, driver actions are method calls, and each gear is a state class that defines only what is legal right now and which gear comes next. The picture stops with simple workflows: a car's gearbox justifies dedicated mechanics, whereas in code with only two flags and a few checks, a separate class per state adds unnecessary boilerplate—and unlike one driver at a wheel, concurrent software still needs locks around state transitions.
+**Picture it**: Think of a car's gearshift: pressing the accelerator or trying to open the trunk behaves differently in Park, Drive, and Reverse, and a modern car blocks unsafe jumps, such as shifting into Reverse at high speed. The car is the context object, driver actions are method calls, and each gear is a state class that defines only what is legal right now and which gear comes next.
+
+**Where the picture stops**: with simple workflows. A car's gearbox justifies dedicated mechanics, whereas in code with only two flags and a few checks, a separate class per state adds unnecessary boilerplate—and unlike one driver at a wheel, concurrent software still needs locks around state transitions.
 
 ---
 

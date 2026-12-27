@@ -3,7 +3,9 @@
 ## 1. In one minute
 A Read-Write Lock separates **shared read access** from **exclusive write access**: any number of reader threads can enter at the same time (boosting throughput for read-heavy data), while a writer thread requires **exclusive access** (zero active readers and zero other writers). Because Python's standard library `threading` module does not ship an `RWLock`, building a **writer-preference** RWLock cleanly with `Lock` and `Condition` is a frequent SDE-III concurrency question.
 
-**Picture it**: Think of a team whiteboard in a hallway: any number of people can read it together without getting in each other's way, but someone who wants to erase and rewrite it needs the board to themselves so nobody sees half-finished edits. The readers hold the shared read lock, the editor holds the exclusive write lock, and pausing newly arriving readers when an editor is waiting is writer preference so the editor is not starved forever. The picture stops at switching roles: a person reading a whiteboard can step up with a marker, whereas a thread holding a read lock cannot safely upgrade in place to a write lock—if two readers both try to upgrade while waiting for each other to release, they deadlock.
+**Picture it**: Think of a team whiteboard in a hallway: any number of people can read it together without getting in each other's way, but someone who wants to erase and rewrite it needs the board to themselves so nobody sees half-finished edits. The readers hold the shared read lock, the editor holds the exclusive write lock, and pausing newly arriving readers when an editor is waiting is writer preference so the editor is not starved forever.
+
+**Where the picture stops**: at switching roles. A person reading a whiteboard can step up with a marker, whereas a thread holding a read lock cannot safely upgrade in place to a write lock—if two readers both try to upgrade while waiting for each other to release, they deadlock.
 
 ---
 
