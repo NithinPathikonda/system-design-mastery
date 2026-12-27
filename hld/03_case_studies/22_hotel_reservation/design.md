@@ -1,5 +1,14 @@
 # System Design: Hotel Reservation System (Booking.com)
 
+## The idea
+- **Hard part**: handling 200 searches for every booking across 912.5M room-night rows while guaranteeing multi-night stays never exceed a hotel's room limit.
+- **Picture it**: a bike-rental shop that books by bike size (small, medium, large) instead of reserving bike #7. For a 3-day trip, the clerk checks medium bikes across Monday, Tuesday, and Wednesday in date order, and assigns a real bike at pickup.
+- **Key idea**: *fungible room-type counts* per `(hotel_id, room_type_id, stay_date)` sharded by `hotel_id` so multi-night holds and edits lock in `stay_date ASC` order inside one SQL transaction, while OpenSearch + Redis serve 200:1 search via outbox updates.
+- **Why the simple way fails**: running 5,800 peak searches/s directly on 912.5M SQL rows swamps a booking DB sized for 60 peak bookings/s. Assigning physical room numbers early rejects a Mon–Fri stay even when Room 201 is free Mon–Wed and Room 202 Wed–Fri.
+- **Remember**: "Count fungible room types per night, shard by `hotel_id` for single-shard ACID stays, and split search into OpenSearch plus Redis."
+
+---
+
 ## 1. Requirements & Scope
 - **Functional**: search hotels by city/geo-bounding box, `[check_in, check_out)` dates, guest count, and filters (price, rating, amenities); view room types and nightly rates; lock a price quote and create/modify/cancel a multi-night reservation; support hotel-configured overbooking limits (e.g., *10%* above physical room count) and partner/hotelier inventory updates.
 - **Non-functional**: strong consistency on room-type inventory (**never exceed `effective_cap` on any night of a stay**); eventual consistency (*a few seconds* lag acceptable) for search results and calendar pricing; search P99 < 250 ms; booking P99 < 500 ms; 99.95% booking availability.
