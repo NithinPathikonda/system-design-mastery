@@ -3,6 +3,15 @@
 
 ---
 
+## The idea
+- **Hard part**: fitting long chats inside a fixed token budget while summarizing old messages asynchronously without blocking or losing new messages that arrive mid-summary.
+- **Picture it**: a courtroom stenographer keeping recent verbatim transcript pages beside a running summary of earlier testimony. While an assistant summarizes pages 1 through 40, the stenographer keeps typing page 41 and only removes pages up to 40 once the summary returns.
+- **Key idea**: assemble `[SYSTEM, SUMMARY, newest fitting turns]` within `max_context - reserved_output`, run `Summarizer` outside per-conversation locks, and trim only turns with `seq <= through_seq` using a monotonic watermark.
+- **Why the simple way fails**: clearing the whole turn list after a 3-second summarizer call deletes turns 41 and 42 that arrived while the summary was running, and a timeout wipes the conversation if you drop turns early.
+- **Remember**: "Summarize old turns outside the lock using a monotonic `through_seq` watermark, and trim original turns only after the summary commits."
+
+---
+
 ## 1. Functional Requirements (FR)
 - Manage multi-turn chat histories scoped by `(tenant_id, conversation_id)` with a pinned immutable system prompt.
 - Append turns idempotently using `message_id` (safe retries, conflict rejection on mismatched payload).
@@ -37,7 +46,28 @@
 
 ---
 
-## 5. Interviewer Follow-ups
+## 5. Build Order and Costs
+A plan for 60 minutes. Get the first three rows running before you add more.
+
+| Minutes | Build | Say or ask |
+|---|---|---|
+| 0–10 | `Turn`, `ContextMessage`, `ContextWindow`, `_Conversation` with per-conversation `lock` | Ask: must the system prompt always fit, and should new turns keep arriving during compaction? |
+| 10–25 | `create_conversation()`, idempotent `append_turn()`, and `build_context()` | Keep `[SYSTEM, SUMMARY, recent turns]` in prefix-cache-friendly order |
+| 25–40 | `compact_history()` snapshotting up to `through_seq` and calling `Summarizer` outside locks | Trim only turns with `seq <= through_seq` when committing |
+| 40–50 | Watermark guard (`through_seq > summarized_through_seq`) and `reconcile_summary()` | Reset `conv.summarizing = False` on timeout so later compactions are never wedged |
+| 50–60 | Cross-tenant isolation, idempotent compaction, concurrency and timeout tests | Verify turns appended mid-summary survive and older summaries never overwrite newer ones |
+
+| Operation | Cost | Why |
+|---|---|---|
+| `create_conversation()` / `append_turn()` | O(len(text)) | Runs `token_counter()` outside locks, then O(1) amortized dict/list update under lock |
+| `build_context()` | O(K) (worst-case O(T)) | Walks `conv.turns` backward until `K` turns fill the token budget, then reverses them |
+| `compact_history()` | O(C + T_after + len(summary)) + summarizer I/O | Copies `C` older turns under lock, summarizes outside locks, and filters `T_after` turns by `seq > through_seq` on commit |
+| `reconcile_summary()` | O(T_after + len(summary)) | Re-counts summary tokens outside lock and filters `T_after` turns if `through_seq` is newer (`O(1)` on `None`/failed) |
+| Memory | O(conversations + active_turns + seen_messages + compaction_idem) | Compacted turns are trimmed, while `seen_messages` and `_idem` stay in memory |
+
+---
+
+## 6. Interviewer Follow-ups
 1. **Why keep the pinned system prompt and running summary *before* recent turns in the context window?**
    Serving systems can reuse work for a prompt start that did not change. The system prompt never changes and the summary changes only when history is compacted, so new turns at the end keep the start reusable.
 2. **What happens if a new user message arrives while a background summarization job is still running?**
@@ -49,7 +79,7 @@
 
 ---
 
-## 6. Solution
+## 7. Solution
 Try it yourself first, then compare with [solution.py](./solution.py).
 
 ```bash
@@ -58,7 +88,7 @@ python3 ai_ml/lld/11_conversation_memory/solution.py
 
 ---
 
-## 7. Diagrams
+## 8. Diagrams
 Draw these yourself first, then compare. [How to draw them](../../../interview_kit/drawing_guide.md).
 
 ### Classes
