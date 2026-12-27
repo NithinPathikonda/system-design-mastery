@@ -53,22 +53,25 @@ sequenceDiagram
     participant S as Document server (owner)
     participant Log as Operation log
     actor B as Editor B
-    A->>S: submit op (base_rev=10, client_op_id)
-    Note over S: check write permission; dedup client_op_id
-    Note over S: transform op against ops 11..current_rev (OT)
-    S->>Log: append transformed op at rev 12
-    alt log write fails or owner crashes
-        Log--xS: error / crash
-        S--xA: no ack (reconnect, new owner replays log, A resends same client_op_id)
+    A->>S: op (base_version=10, client_op_id, changes)
+    Note over S: check write permission
+    Note over S: latest is 11, so transform the op against version 11
+    S->>Log: append as version 12, before any ack
+    alt owner crashes or the write fails
+        Log--xS: error / no answer
+        Note over A,S: no ack: reconnect, a new owner replays the log, A resends the same client_op_id
+    else client_op_id is already in the log
+        Log-->>S: version it already has
+        S-->>A: ack (original version)
     else appended
-        Log-->>S: persisted rev 12
-        S-->>A: ack rev 12
-        S->>B: broadcast op rev 12 over WebSocket
-        Note over B: transform local pending ops against rev 12 and apply
+        Log-->>S: saved
+        S-->>A: ack (version 12)
+        S->>B: broadcast op version 12
+        Note over B: transform it against own unconfirmed edits, then apply
     end
 ```
 
-**Say while drawing:** One document owner assigns a single total order to every edit; clients keep an optimistic local view and reconcile with the server's ordered revision log on ack or reconnect.
+**Say while drawing:** One owner per document gives every edit a single order. It writes to the log before acknowledging, and the unique `client_op_id` makes a resend after a crash return the original version instead of applying the edit twice.
 
 ---
 

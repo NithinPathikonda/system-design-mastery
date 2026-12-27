@@ -52,25 +52,29 @@ graph TD
 ```mermaid
 sequenceDiagram
     actor U as Uploader
+    participant API as Video API + Metadata DB
     participant Raw as Raw object storage
     participant Q as Task queue
     participant W as Transcode workers
-    participant Meta as Metadata DB / Segments
-    U->>Raw: resumable upload via signed URL
-    Raw--)Q: upload complete -> split into chunk tasks
-    Q->>W: lease chunk task (video_id, chunk_id, profile)
-    alt worker completes chunk
-        W->>Meta: write encoded segment + mark chunk ready
-        Note over Meta: when all chunks ready, publish HLS/DASH manifest
-    else worker dies mid-chunk
-        W--xQ: lease expires
-        Q->>W: redeliver chunk to another worker (idempotent overwrite)
-    else corrupt or hostile file
-        W--xMeta: sandbox error after max retries -> mark FAILED
+    participant Out as Segments and manifests
+    U->>API: POST /v1/uploads (title, size)
+    API-->>U: video_id + signed part_urls
+    U->>Raw: upload the parts (resend only missing ones)
+    U->>API: POST /v1/uploads/{id}/complete
+    Raw--)Q: check the file, split it, add one task per segment and rendition
+    Q->>W: lease a task (video_id, segment_no, rendition)
+    alt task succeeds
+        W->>Out: write the segment under a name built from the task
+        W->>API: mark the task done
+        Note over API,Out: when a rendition is complete, publish it (low resolution first)
+    else worker dies
+        Note over Q,W: the lease expires and another worker redoes the task, overwriting the same name
+    else file is corrupt or hostile
+        W->>API: mark the video failed after a few attempts
     end
 ```
 
-**Say while drawing:** Uploading goes straight to object storage via signed URLs, and splitting into leased chunks lets workers transcode in parallel and recover cleanly from mid-chunk crashes.
+**Say while drawing:** Video bytes go straight to object storage through signed URLs. Small leased tasks run in parallel, and because the output name comes from the task, repeating one after a crash is harmless.
 
 ---
 

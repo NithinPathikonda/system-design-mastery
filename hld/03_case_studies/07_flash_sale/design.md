@@ -54,30 +54,31 @@ sequenceDiagram
     participant WR as Waiting room
     participant API as Claim service
     participant R as Redis (stock + buyers)
-    participant Q as Reservation queue / Worker
-    U->>WR: join sale queue
-    WR-->>U: signed admission token
-    U->>API: claim(sale_id, user_id, token)
-    API->>R: atomic Lua (check buyer set + stock > 0, decr stock, add buyer)
-    alt sold out or duplicate buyer
-        R-->>API: rejected
-        API--xU: 409 Sold out / already claimed
-    else stock reserved
-        R-->>API: reservation_id
-        API->>Q: publish reservation event
-        alt queue publish fails after retries
-            Q--xAPI: publish error
-            API->>R: compensate (incr stock, remove buyer)
-            API--xU: 503 try again
-        else enqueued
-            Q-->>API: ack
-            API-->>U: 202 processing (poll order status)
-            Note over Q: worker creates DB order + takes payment; expiry job returns unpaid stock
+    participant W as Queue + order workers
+    participant DB as Orders and stock DB
+    U->>WR: wait for a turn
+    WR-->>U: signed, short-lived admission token
+    U->>API: POST /v1/sales/{id}/claim + token
+    API->>R: one Lua script: check buyer, check stock, decrement, add buyer
+    alt sold out or already claimed
+        R-->>API: 0 or -1
+        API-->>U: 409
+    else unit claimed
+        R-->>API: 1
+        API->>W: publish reservation event
+        break publish still fails after retries
+            API->>R: undo: return the unit, remove the buyer
+            API-->>U: error, try again
         end
+        API-->>U: 202 reservation_id (being confirmed, not promised)
+        W->>DB: one transaction: take 1 from remaining if above 0 + insert HELD
+        U->>API: GET /v1/reservations/{id}
+        API-->>U: held with expires_at, or sold_out
+        Note over U,DB: pay only after held. Expiry job: HELD to EXPIRED, unit back to the DB, then Redis
     end
 ```
 
-**Say while drawing:** The waiting room absorbs the 500k/s spike, Redis enforces one-per-user and stock count in a single atomic script, and unpaid holds are returned by the expiry sweep.
+**Say while drawing:** The waiting room absorbs the spike and one Lua script makes the claim atomic. Redis is only the gate: the database decides who holds a unit, so the claim returns `202`, not a promise.
 
 ---
 

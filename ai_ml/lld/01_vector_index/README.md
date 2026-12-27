@@ -95,13 +95,15 @@ classDiagram
 ```mermaid
 flowchart TD
     Q["search(query, k, where)"] --> N["normalize(query, dim) to unit length"]
-    N --> Top["Greedy walk on upper layers from entry point"]
-    Top --> L0["Layer 0 beam search via _beam() with width max ef_search, k"]
-    L0 --> Skip{"Node marked deleted or fails where?"}
-    Skip -->|yes| Hop["Keep traversing its neighbors; omit from result heap"]
-    Skip -->|no| Keep["Add dot() similarity to top-k candidates"]
-    Hop --> L0
-    Keep --> Out["Return top k SearchHit items sorted by score"]
+    N --> Top["Upper layers: _beam() of width 1 finds one good entry point"]
+    Top --> L0["Layer 0: _beam() as wide as ef_search or k, whichever is larger"]
+    L0 --> Next{"Can an unvisited neighbor still improve the results?"}
+    Next -->|yes| Skip{"Is it deleted, or does it fail where?"}
+    Skip -->|yes| Hop["Walk through it, but do not return it"]
+    Skip -->|no| Keep["Walk through it and keep it as a result"]
+    Hop --> Next
+    Keep --> Next
+    Next -->|no| Out["Return the best k as SearchHit"]
 ```
 
 **Say while drawing:** Both `ExactIndex` and `HNSWIndex` sit behind `VectorIndex` so recall is measured directly against brute force. Deleted `_Node` entries stay in the graph as tombstones so neighbor paths stay connected, and the `where` predicate filters output candidates without halting graph traversal.

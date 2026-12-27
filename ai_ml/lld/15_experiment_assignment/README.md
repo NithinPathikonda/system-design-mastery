@@ -71,7 +71,7 @@ classDiagram
         +pause_experiment(experiment_id)
         +resume_experiment(experiment_id)
         +conclude_experiment(experiment_id, winner_variant)
-        +assign(experiment_id, user) Assignment
+        +assign(experiment_id, user) Optional
         +assign_layer(layer_id, user) Optional
         +log_exposure(assignment, idempotency_key) ExposureReceipt
         +reconcile_exposure(exposure_id, event_ack_id) Optional
@@ -109,7 +109,7 @@ classDiagram
         +record(exposure_id, assignment) ExposureResponse
     }
     ExperimentEngine "1" *-- "many" _LayerState
-    _LayerState "1" *-- "many" _ExperimentConfig : disjoint ranges
+    _LayerState "1" *-- "many" _ExperimentConfig : running ranges never overlap
     _ExperimentConfig --> BucketRange
     _ExperimentConfig "1" *-- "many" VariantSpec
     ExperimentEngine --> ExposureLogger
@@ -127,5 +127,5 @@ stateDiagram-v2
     CONCLUDED --> [*]
 ```
 
-**Say while drawing:** Experiments inside one `_LayerState` own disjoint `BucketRange` slices checked via `overlaps()`, while separate layers hash with distinct `layer_salt` values for orthogonal assignment. Exposure logging runs `ExposureLogger.record()` outside locks with idempotency keys and `reconcile_exposure()` for timeouts so metrics stay free of duplicate or dropped exposure events.
+**Say while drawing:** Running experiments inside one `_LayerState` own disjoint `BucketRange` slices checked via `overlaps()`, while separate layers hash with distinct `layer_salt` values for orthogonal assignment. Exposure logging runs `ExposureLogger.record()` outside locks with idempotency keys and `reconcile_exposure()` for timeouts so a retried exposure is not counted twice and a timed-out one is settled instead of guessed.
 

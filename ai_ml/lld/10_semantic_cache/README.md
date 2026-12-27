@@ -68,13 +68,13 @@ classDiagram
         +get_or_compute(tenant_id, model_version, prompt, compute_fn, system_prompt, temperature, wait_timeout_s, idempotency_key) CacheResult
         +reconcile_computation(request_id, completed_response) Optional
         +invalidate_partition(tenant_id, model_version, system_prompt) int
-        +unknown_computations() tuple
+        +unknown_computations() list
         +size() int
     }
     class Embedder {
         <<interface>>
-        +dim() int
-        +embed(text) Sequence
+        +int dim
+        +embed(text) tuple
     }
     class _CacheEntry {
         +str entry_id
@@ -100,7 +100,7 @@ classDiagram
         +float similarity
     }
     SemanticCache --> Embedder
-    SemanticCache "1" *-- "many" _CacheEntry : partitioned LRU
+    SemanticCache "1" *-- "many" _CacheEntry : one shared LRU
     SemanticCache "1" *-- "many" _InFlight : single-flight coalescing
     SemanticCache "1" *-- "many" _UnknownComputation
     SemanticCache ..> CacheResult : returns
@@ -114,21 +114,27 @@ sequenceDiagram
     participant SC as SemanticCache
     participant C as Compute callable
     L->>SC: get_or_compute(tenant_id, model_version, prompt, compute_fn)
-    Note over SC: Check exact match then cosine similarity in partition; on miss create _InFlight
-    F->>SC: Concurrent get_or_compute(tenant_id, model_version, prompt, compute_fn)
-    Note over SC: Follower waits on _InFlight event without invoking compute_fn
-    SC->>C: Invoke compute_fn outside lock
-    alt Compute succeeds
+    Note over SC: exact match, then embed outside the lock, then cosine search in the partition
+    Note over SC: miss: create _InFlight
+    F->>SC: same prompt at the same time
+    Note over SC: follower waits on the _InFlight event
+    SC->>C: compute_fn, outside the lock
+    alt answered
         C-->>SC: ComputeResponse ok
-        Note over SC: Store _CacheEntry only if cacheable and partition generation unchanged
-        SC-->>L: CacheResult COMPUTED
-        SC-->>F: CacheResult COALESCED
-    else Compute times out
-        C--xSC: Timeout
-        Note over SC: Record _UnknownComputation with partition generation; wake follower with error
+        Note over SC: store it only if cacheable and the generation has not changed
+        SC-->>L: COMPUTED
+        SC-->>F: COALESCED
+    else declined
+        C-->>SC: not ok
+        SC--xL: ComputeDeclinedError
+        SC--xF: ComputeDeclinedError
+    else no answer
+        C--xSC: timeout
+        Note over SC: save _UnknownComputation with its generation
         SC--xL: ComputeOutcomeUnknownError
+        SC--xF: ComputeOutcomeUnknownError
         L->>SC: reconcile_computation(request_id, completed_response)
-        Note over SC: Insert entry only if invalidate_partition() did not bump generation
+        Note over SC: store it only if invalidate_partition() has not run since
     end
 ```
 

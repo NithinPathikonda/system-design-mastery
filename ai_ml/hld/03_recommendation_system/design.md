@@ -89,7 +89,7 @@ sequenceDiagram
     API-->>U: 20 videos + tracking_token (async log serving-time features)
 ```
 
-**Say while drawing:** "A feed can never come back empty, so every stage has a clean fallback—vector search degrades to followed plus trending, a slow feature store times out at 20 ms to defaults, and a failed heavy ranker falls back to L1 order. Logging the exact feature snapshot used at serving time prevents training-serving skew."
+**Say while drawing:** A feed can never come back empty, so every stage has a clean fallback—vector search degrades to followed plus trending, a slow feature store times out at 20 ms to defaults, and a failed heavy ranker falls back to L1 order. Logging the exact feature snapshot used at serving time prevents training-serving skew.
 
 ---
 

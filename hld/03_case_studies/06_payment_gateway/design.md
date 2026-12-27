@@ -56,36 +56,36 @@ graph TD
 sequenceDiagram
     actor M as Merchant
     participant API as Payment API
-    participant DB as Payments + Ledger + Outbox DB
-    participant O as Orchestrator
-    participant Bank as Provider / Bank
-    M->>API: POST /payments (Idempotency-Key, token, amount)
-    API->>DB: insert payment (CREATED) + idempotency key
-    alt duplicate key with same body
-        DB-->>API: return stored payment result
-        API-->>M: existing payment response
+    participant DB as Payments + ledger + outbox DB
+    participant O as Payment orchestrator
+    participant Bank as Provider / bank
+    M->>API: POST /v1/payments (Idempotency-Key)
+    API->>DB: one transaction: idempotency row + payment CREATED
+    alt key already used
+        Note over API,DB: finished: saved response. Processing: 409. Different body: reject
+        API-->>M: answer for the first request
     else new payment
-        API->>O: process payment
-        O->>DB: mark SENDING (before network call)
-        O->>Bank: authorize/charge (provider idempotency key)
+        API->>O: process the payment
+        O->>DB: CREATED to PROCESSING (before the network call)
+        O->>Bank: charge (our reference + provider idempotency key)
         alt approved
             Bank-->>O: approved
-            O->>DB: commit SUCCEEDED + double-entry ledger + outbox webhook
-            O-->>M: 200 SUCCEEDED (plus async webhook)
+            O->>DB: one transaction: SUCCEEDED + ledger entries + outbox
+            O-->>M: succeeded
         else declined
             Bank-->>O: declined
-            O->>DB: mark FAILED + outbox webhook
+            O->>DB: one transaction: FAILED + outbox
             O-->>M: declined
-        else timeout / no answer
+        else no answer
             Bank--xO: timeout
-            O->>DB: mark UNKNOWN (never route to a second provider)
-            O-->>M: 202 PENDING
-            Note over O,Bank: status query / callback / reconciliation settles outcome
+            O->>DB: PENDING (the outcome is unknown)
+            O-->>M: pending
+            Note over O,Bank: status query, callback or reconciliation decides. Never a fresh charge
         end
     end
 ```
 
-**Say while drawing:** Record the payment and idempotency key before calling the bank; on a timeout the payment moves to `UNKNOWN` and is reconciled rather than retried on a second provider.
+**Say while drawing:** Record the payment and its key before calling the bank. A timeout is not a decline: the payment becomes `PENDING` and we ask the provider what happened, never charging again on a guess.
 
 ---
 

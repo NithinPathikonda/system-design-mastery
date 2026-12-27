@@ -55,36 +55,39 @@ graph TD
 ### Key flow
 ```mermaid
 sequenceDiagram
-    participant U as User
+    actor U as User
     participant API as Chat API
-    participant H as History & Generations DB
-    participant Safe as Context & Safety Checks
-    participant Pool as Model Pool (Small/Large)
-
-    U->>API: POST /v1/conversations/{id}/messages (content, client_msg_id)
-    API->>H: Tx: INSERT user message + generations (UNIQUE conversation_id, client_msg_id)
-    alt Duplicate retry (same client_msg_id)
-        H-->>API: Existing generation_id
-        API-->>U: Attach to token buffer from last offset (no duplicate answer)
-    else New turn
-        H-->>API: Committed generation_id
-        API->>Safe: Build context (static prefix first + summary + recent) & check input safety
-        alt Safety service down (public users)
-            Safe--xAPI: Unavailable -> fail closed
-            API-->>U: 503 Error
-        else Safe input
-            Safe->>Pool: Route to model pool (continuous batching, prefix cache)
-            Note over Pool,Safe: Stream tokens into generation buffer; check output in small chunks
-            Safe-->>U: SSE stream (survives client disconnect; /stop frees GPU at once)
-            Pool->>H: Save final assistant message (complete / stopped / failed)
-            alt GPU server dies mid-answer
-                Pool--xAPI: Server lost -> mark failed, retry on healthy server & replace partial text
+    participant H as History DB
+    participant S as Input / output safety
+    participant P as Model pool
+    U->>API: POST /v1/conversations/{id}/messages (client_msg_id)
+    API->>H: one transaction: user message + generation row
+    alt same client_msg_id again
+        H-->>API: existing generation_id
+        API-->>U: attach to its buffer from the last position
+    else new turn
+        H-->>API: generation_id
+        API->>S: context: instructions first, summary, recent turns
+        alt safety service down (public users)
+            S--xAPI: no answer
+            API-->>U: refuse (fail closed)
+        else input is safe
+            S->>P: route to the small or large model
+            loop small chunks
+                P->>S: tokens
+                S-->>U: checked tokens over SSE, also kept in the buffer
             end
+            opt GPU server dies mid-answer
+                P--xAPI: server lost
+                API->>P: retry on another server
+                API-->>U: replace the partial text
+            end
+            API->>H: save the answer: complete, stopped or failed
         end
     end
 ```
 
-**Say while drawing:** "Inserting the user message and `generations` row with a unique `(conversation_id, client_msg_id)` in one transaction guarantees retries attach to the existing stream instead of generating a second answer. Decoupling generation into a short-lived buffer lets clients reconnect seamlessly, while `/stop` cancels GPU work immediately."
+**Say while drawing:** Inserting the user message and `generations` row with a unique `(conversation_id, client_msg_id)` in one transaction guarantees retries attach to the existing stream instead of generating a second answer. Decoupling generation into a short-lived buffer lets clients reconnect seamlessly, while `/stop` cancels GPU work immediately.
 
 ---
 

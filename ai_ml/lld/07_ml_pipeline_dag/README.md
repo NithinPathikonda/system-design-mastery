@@ -96,7 +96,7 @@ classDiagram
     class PipelineRunResult {
         +Mapping results
         +Tuple execution_order
-        +succeeded() bool
+        +bool succeeded
     }
     PipelineBuilder ..> Pipeline : builds
     Pipeline "1" *-- "many" StepSpec
@@ -109,17 +109,16 @@ classDiagram
 ### Step execution states
 ```mermaid
 stateDiagram-v2
-    [*] --> PENDING
-    PENDING --> CACHED: StepCache hit
-    PENDING --> RUNNING: deps ready and cache miss
-    PENDING --> SKIPPED: upstream dep FAILED
-    RUNNING --> SUCCEEDED: fn returned
-    RUNNING --> FAILED: retries exhausted
+    [*] --> CACHED: deps done, StepCache hit
+    [*] --> RUNNING: deps done, cache miss
+    [*] --> SKIPPED: an upstream step FAILED
+    RUNNING --> SUCCEEDED: fn returned, output cached
+    RUNNING --> FAILED: every retry failed
     CACHED --> [*]
     SUCCEEDED --> [*]
     FAILED --> [*]
     SKIPPED --> [*]
 ```
 
-**Say while drawing:** `PipelineBuilder.build()` validates cycles and missing dependencies up front before any step executes. At runtime `DAGRunner` hashes each step's `code_version`, `params`, and parent outputs to query `StepCache`, runs independent steps concurrently outside its state lock, and marks downstream dependents `SKIPPED` if a parent ends `FAILED`.
+**Say while drawing:** `PipelineBuilder.build()` validates cycles and missing dependencies up front before any step executes. At runtime `DAGRunner` hashes each step's `code_version`, `params`, and parent outputs to query `StepCache`, runs independent steps at the same time with no lock held, and marks downstream dependents `SKIPPED` if a parent ends `FAILED`.
 

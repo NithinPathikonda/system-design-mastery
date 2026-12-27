@@ -70,7 +70,7 @@ classDiagram
         +build_context(tenant_id, conversation_id) ContextWindow
         +compact_history(tenant_id, conversation_id, keep_recent_turns, idempotency_key) CompactionResult
         +reconcile_summary(job_id, completed_summary) Optional
-        +unknown_summaries() tuple
+        +unknown_summaries() list
     }
     class _Conversation {
         +str tenant_id
@@ -117,23 +117,23 @@ sequenceDiagram
     participant M as ConversationMemoryManager
     participant S as Summarizer
     C->>M: compact_history(tenant_id, conversation_id, keep_recent_turns, idempotency_key)
-    Note over M: Under conversation lock snapshot older turns up to through_seq; set summarizing true; unlock
-    Note over M: Concurrent append_turn() calls continue without waiting for summarizer
-    M->>S: summarize(job_id, previous_summary, turns_to_compact)
-    alt Summarizer succeeds
+    Note over M: under the conversation lock, copy the old turns and set summarizing
+    M->>S: summarize(job_id, previous_summary, turns_to_compact), no lock held
+    Note over M: append_turn() keeps working meanwhile
+    alt answered
         S-->>M: SummaryResponse ok
-        Note over M: Under lock store summary, prune turns with seq <= through_seq, clear summarizing
+        Note over M: under the lock, store the summary and drop only turns up to through_seq
         M-->>C: CompactionResult
-    else Summarizer declines
-        S-->>M: ok false
-        Note over M: Clear summarizing; keep all original turns intact
+    else declined
+        S-->>M: not ok
+        Note over M: clear summarizing, keep every turn
         M--xC: SummarizationDeclinedError
-    else Summarizer times out
-        S--xM: Timeout
-        Note over M: Record _UnknownSummary; original turns remain untouched
+    else no answer
+        S--xM: timeout
+        Note over M: clear summarizing, keep every turn, save _UnknownSummary
         M--xC: SummarizationOutcomeUnknownError
         C->>M: reconcile_summary(job_id, completed_summary)
-        Note over M: Commit summary and prune turns <= through_seq, or discard if failed
+        Note over M: apply it only if no newer summary has won, or drop it
     end
 ```
 

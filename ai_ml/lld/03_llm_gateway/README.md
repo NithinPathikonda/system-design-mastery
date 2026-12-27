@@ -80,7 +80,7 @@ classDiagram
         +complete(request) Completion
     }
     class CircuitBreaker {
-        +state() CircuitState
+        +CircuitState state
         +try_acquire() bool
         +record_success()
         +record_failure()

@@ -96,8 +96,8 @@ classDiagram
         +int requests
         +int errors
         +float max_latency_ms
-        +error_rate() float
-        +avg_latency_ms() float
+        +float error_rate
+        +float avg_latency_ms
     }
     ModelRegistry "1" *-- "many" VersionRecord
     VersionRecord --> ModelVersion
@@ -115,7 +115,7 @@ stateDiagram-v2
     STAGING --> CANARY: start_canary()
     STAGING --> ARCHIVED: archive_staging()
     CANARY --> PRODUCTION: promote_canary()
-    CANARY --> ARCHIVED: rollback_canary() or check_breach()
+    CANARY --> ARCHIVED: rollback_canary(), by hand or after check_breach()
     PRODUCTION --> ARCHIVED: replaced by promoted canary
     ARCHIVED --> [*]
 ```

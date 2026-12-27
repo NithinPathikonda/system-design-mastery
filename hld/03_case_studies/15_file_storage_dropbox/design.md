@@ -61,30 +61,33 @@ graph TD
 ### Key flow
 ```mermaid
 sequenceDiagram
-    actor C as Client (Chunker)
+    actor C as Client (chunker)
     participant API as Metadata & Sync API
-    participant Obj as Object Storage
-    participant DB as Metadata + Sync Journal DB
-    participant Notif as Notification Servers
-    C->>API: POST /files:plan (chunk_hashes, parent_rev)
-    API->>DB: check Chunk Index for missing hashes
-    API-->>C: missing_hashes + presigned PUT URLs
-    C->>Obj: upload only missing 4 MB chunks directly
-    Obj-->>C: 200 OK (ETags)
-    C->>API: POST /files:commit (parent_rev, chunk_list, Idempotency-Key)
-    API->>DB: conditional UPDATE WHERE current_rev = parent_rev + append journal
-    alt parent_rev matches (or duplicate Idempotency-Key)
-        DB-->>API: committed new_rev
-        API-->>C: 200 OK (new_rev)
-        DB--)Notif: wake signal to other devices
-        Note over Notif: devices pull /v1/sync/delta?cursor=last_seq
-    else concurrent edit changed current_rev
-        DB--xAPI: 0 rows updated
-        API--xC: 409 Conflict (client uploads conflicted copy)
+    participant Obj as Object storage
+    participant DB as Metadata + journal DB
+    participant N as Notification servers
+    C->>API: POST /v1/uploads:plan (parent_rev, chunk_hashes)
+    API-->>C: missing_hashes + presigned_urls + upload_session_id
+    C->>Obj: upload only the missing chunks
+    C->>API: POST /v1/files:commit (parent_rev, Idempotency-Key)
+    API->>DB: one transaction: update WHERE current_rev = parent_rev, add revision + journal entry
+    alt this key was already committed
+        DB-->>API: the saved revision
+        API-->>C: 200 (same new_rev)
+    else parent_rev is still current
+        DB-->>API: committed
+        API-->>C: 200 (file_id, new_rev)
+        DB--)N: journal relay
+        N--)C: wake signal to the other devices
+        Note over C,API: they call GET /v1/sync/delta from their own cursor
+    else someone else committed first
+        DB-->>API: 0 rows updated
+        API-->>C: 409, client saves a conflicted copy
     end
+    Note over C,API: no answer to commit: retry with the same Idempotency-Key
 ```
 
-**Say while drawing:** File bytes never pass through the metadata API; conditional updates on `parent_rev` turn concurrent offline edits into explicit conflicted copies, and `Idempotency-Key` prevents false `409`s on commit retries.
+**Say while drawing:** File bytes never pass through the metadata API. The check on `parent_rev` turns two offline edits into a visible conflicted copy, and the `Idempotency-Key` stops a retried commit from looking like a conflict.
 
 ---
 

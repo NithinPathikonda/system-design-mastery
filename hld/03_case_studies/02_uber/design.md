@@ -53,31 +53,33 @@ graph TD
 ```mermaid
 sequenceDiagram
     actor R as Rider app
+    participant API as Ride API + Trips DB
     participant M as Matching service
-    participant Geo as Geo index / ETA
+    participant Geo as Geo index + ETA service
     participant S as Driver state
-    actor D as Driver app
-    R->>M: request ride (idempotency_key)
-    M->>Geo: nearby available drivers + ETA
+    actor D as Driver app (via gateway)
+    R->>API: POST /v1/rides (Idempotency-Key)
+    API-->>R: 202 ride_id
+    API->>M: find a driver
+    M->>Geo: nearby drivers, ranked by ETA
     alt ETA service slow
-        Geo-->>M: fallback to straight-line ranking
+        Geo--xM: timeout, rank by straight-line distance
     else ETA ready
-        Geo-->>M: ranked drivers
+        Geo-->>M: ranked candidates
     end
-    M->>S: conditional claim (AVAILABLE -> OFFERED, lease)
-    M->>D: send offer over WebSocket
-    alt driver accepts
-        D-->>M: accept
-        M->>S: OFFERED -> BUSY, save matched trip
-        M-->>R: matched driver + ETA
-    else driver declines or offer times out
-        D--xM: decline / timeout
-        M->>S: OFFERED -> AVAILABLE
-        Note over M: try next ranked driver
+    M->>S: claim: AVAILABLE to OFFERED (0 rows = try next driver)
+    M->>D: ride.offered over WebSocket
+    alt driver accepts in time
+        D->>API: POST /v1/rides/{id}/accept
+        API->>S: OFFERED to ON_TRIP, only if still offered this trip
+        API-->>R: ride.accepted
+    else driver declines or the offer expires
+        M->>S: OFFERED to AVAILABLE, only if still offered this trip
+        Note over M: offer the next ranked driver
     end
 ```
 
-**Say while drawing:** Conditional state updates ensure a driver can only hold one offer at a time, and an offer timeout cleanly returns the driver to available so matching moves to the next candidate.
+**Say while drawing:** Claim, accept and release are all conditional updates, so a driver holds one offer at a time. If a driver accepts just as the timer fires, only one of the two updates changes the row.
 
 ---
 

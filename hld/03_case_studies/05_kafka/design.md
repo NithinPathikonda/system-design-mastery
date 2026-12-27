@@ -53,30 +53,27 @@ Cluster metadata and leader changes are handled by a Raft-based controller quoru
 sequenceDiagram
     actor P as Producer
     participant L as Partition leader
-    participant F1 as Follower 1 (ISR)
-    participant F2 as Follower 2 (ISR)
-    P->>L: produce batch (acks=all, PID + seq)
-    Note over L: append to local log segment
-    par replicate in parallel
-        L->>F1: fetch / append up to offset N
-        L->>F2: fetch / append up to offset N
-    end
-    alt ISR replicas ack (>= min.insync.replicas)
-        F1-->>L: ack offset N
-        F2-->>L: ack offset N
-        Note over L: advance high watermark to N
-        L-->>P: ack committed (offset N)
-    else follower falls behind or times out
-        F2--xL: timeout (KRaft removes F2 from ISR)
-        alt remaining ISR >= min.insync.replicas
-            L-->>P: ack committed on surviving ISR
-        else ISR < min.insync.replicas
-            L--xP: NotEnoughReplicasError (producer retries with same PID + seq)
+    participant F1 as Follower 1
+    participant F2 as Follower 2
+    P->>L: Produce(acks=all, producer id + sequence)
+    alt fewer in-sync replicas than min.insync.replicas
+        L--xP: not enough replicas, producer retries later
+    else enough in-sync replicas
+        Note over L: append to the local log
+        F1->>L: Fetch(next offset)
+        L-->>F1: records up to N
+        F2->>L: Fetch(next offset)
+        L-->>F2: records up to N
+        opt Follower 2 falls behind
+            Note over L,F2: remove it from the ISR and stop waiting for it
         end
+        Note over L: every in-sync replica has N, so the high watermark moves past N
+        L-->>P: base offset (committed)
     end
+    Note over P,F1: no answer: resend with the same sequence, the broker drops the repeat
 ```
 
-**Say while drawing:** Consumers only read up to the high watermark, so a write with `acks=all` is only visible and acknowledged after every in-sync replica has it.
+**Say while drawing:** Followers pull from the leader. With `acks=all` the producer hears back only after every in-sync replica has the record, and consumers read only up to the high watermark.
 
 ---
 

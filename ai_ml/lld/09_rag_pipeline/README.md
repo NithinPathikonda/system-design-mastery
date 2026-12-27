@@ -65,9 +65,9 @@ Draw these yourself first, then compare. [How to draw them](../../../interview_k
 ```mermaid
 classDiagram
     class RAGPipeline {
-        +ingest_document(doc) int
+        +ingest_document(doc) list
         +delete_document(tenant_id, doc_id) bool
-        +retrieve(tenant_id, user_id, query, top_k) tuple
+        +retrieve(tenant_id, user_id, query, top_k) list
         +query(tenant_id, user_id, query, top_k, idempotency_key) RAGAnswer
         +reconcile_generation(request_id, completed_response) Optional
     }
@@ -80,7 +80,7 @@ classDiagram
     }
     class Embedder {
         <<interface>>
-        +dim() int
+        +int dim
         +embed(texts) list
     }
     class ACLAuthorizer {
@@ -120,29 +120,32 @@ sequenceDiagram
     participant A as ACLAuthorizer
     participant G as LLMGenerator
     C->>P: query(tenant_id, user_id, query, top_k, idempotency_key)
-    Note over P: Reserve idempotency slot under lock; release lock before external calls
-    P->>A: allowed_docs(tenant_id, user_id, doc_ids)
-    alt Authorizer fails or returns no docs
-        A--xP: Fail closed, never leak unauthorized chunks
-    else Authorized docs returned
-        Note over P: Run BM25 and cosine retrieval over authorized chunks; fuse via RRF
-        P->>G: generate(request_id, query, context)
-        alt Valid response
-            G-->>P: GenerationResponse ok
-            Note over P: Verify every cited chunk belongs to retrieved set
-            P-->>C: RAGAnswer
-        else Declined
-            G-->>P: ok false
-            P--xC: GenerationDeclinedError; clear idempotency slot
-        else Timeout or unknown outcome
-            G--xP: Timeout
-            Note over P: Record _UnknownGeneration; keep key in UNKNOWN state
-            P--xC: GenerationOutcomeUnknownError
-            C->>P: reconcile_generation(request_id, completed_response)
-            Note over P: Finalize RAGAnswer or clear failed slot
-        end
+    Note over P: reserve the key under the lock, then release it
+    Note over P: rank only this tenant's chunks: BM25 + cosine, fused by RRF
+    loop until top_k allowed chunks are found
+        P->>A: allowed_docs(tenant_id, user_id, doc_ids)
+        A-->>P: allowed doc ids
+    end
+    break authorizer fails
+        A--xP: error
+        P--xC: ACLVerificationError, nothing leaks and the key is freed
+    end
+    P->>G: generate(request_id, query, context)
+    alt answered
+        G-->>P: ok
+        Note over P: every cited chunk must be one we retrieved, else InvalidCitationError
+        P-->>C: RAGAnswer
+    else declined
+        G-->>P: not ok
+        P--xC: GenerationDeclinedError, key freed
+    else no answer
+        G--xP: timeout
+        Note over P: save _UnknownGeneration, key becomes UNKNOWN
+        P--xC: GenerationOutcomeUnknownError
+        C->>P: reconcile_generation(request_id, completed_response)
+        Note over P: store the answer, or free the key so the caller can retry
     end
 ```
 
-**Say while drawing:** Tenant isolation and `ACLAuthorizer.allowed_docs()` run before scoring and context assembly so restricted documents never reach `LLMGenerator`, failing closed on authorizer errors. External embedding and generation calls happen outside locks, and a generator timeout moves the idempotency slot to `UNKNOWN` until `reconcile_generation()` resolves it.
+**Say while drawing:** Only the tenant's own chunks are ranked, and `ACLAuthorizer.allowed_docs()` then walks that ranking until `top_k` allowed chunks are found. Restricted documents never reach `LLMGenerator`, and an authorizer error fails closed. External embedding and generation calls happen outside locks, and a generator timeout moves the idempotency slot to `UNKNOWN` until `reconcile_generation()` resolves it.
 

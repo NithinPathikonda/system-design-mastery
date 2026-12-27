@@ -71,7 +71,7 @@ classDiagram
         +execute_with_limit(tenant_id, input_tokens, max_output_tokens, call_fn, idempotency_key) LLMCallResult
         +reconcile_reservation(reservation_id, actual_tokens, completed_result) Optional
         +snapshot(tenant_id) TenantUsageSnapshot
-        +unknown_reservations(tenant_id) tuple
+        +unknown_reservations(tenant_id) list
     }
     class _TenantBucket {
         +TenantQuota quota
@@ -118,23 +118,28 @@ sequenceDiagram
     participant B as _TenantBucket
     participant M as Model callable
     C->>RL: execute_with_limit(tenant_id, input_tokens, max_output_tokens, call_fn, idempotency_key)
-    RL->>B: refill_locked(now) and reserve worst-case tokens plus concurrency slot
-    Note over B: Check RPM, TPM and max_concurrent atomically under tenant lock; then unlock
-    RL->>M: Invoke call_fn outside lock
-    alt Call succeeds
-        M-->>RL: LLMCallResult with actual_tokens
-        RL->>B: settle(reservation_id, actual_tokens) refunding unused tokens and releasing slot
-        RL-->>C: LLMCallResult
-    else Call declined
-        M-->>RL: ok false
-        RL->>B: settle(reservation_id, 0) refunding reserved tokens and releasing slot
-        RL--xC: LLMCallDeclinedError
-    else Call times out
-        M--xRL: Timeout
-        Note over B: Release concurrency slot; hold reserved_tokens in _UnknownReservation
-        RL--xC: LLMCallOutcomeUnknownError
-        C->>RL: reconcile_reservation(reservation_id, actual_tokens, completed_result)
-        Note over B: Settle exact token delta once provider outcome is known
+    RL->>B: under the tenant lock: refill_locked(now), check all three limits
+    alt a limit is reached
+        B-->>RL: nothing taken
+        RL--xC: RateLimitExceededError with a retry time
+    else room for all three
+        B-->>RL: 1 request + worst-case tokens + 1 slot taken
+        RL->>M: call_fn with the reservation_id, no lock held
+        alt answered
+            M-->>RL: LLMCallResult ok
+            RL->>B: free the slot, return unused tokens
+            RL-->>C: LLMCallResult
+        else declined
+            M-->>RL: not ok
+            RL->>B: free the slot, return unused tokens
+            RL--xC: UpstreamDeclinedError
+        else no answer
+            M--xRL: timeout
+            RL->>B: free the slot, keep the tokens taken in _UnknownReservation
+            RL--xC: CallOutcomeUnknownError
+            C->>RL: reconcile_reservation(reservation_id, actual_tokens, completed_result)
+            RL->>B: correct the tokens to the real usage
+        end
     end
 ```
 

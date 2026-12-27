@@ -99,7 +99,7 @@ sequenceDiagram
     end
 ```
 
-**Say while drawing:** "I enforce permissions twice: coarse group filtering inside retrieval so top-k isn't filled with inaccessible docs, and a live ACL check right before the prompt so revocations take effect in under a minute—failing closed if the ACL store is unreachable. If the re-ranker is slow I fall back to fusion order, and if evidence is weak I abstain instead of guessing."
+**Say while drawing:** I enforce permissions twice: coarse group filtering inside retrieval so top-k isn't filled with inaccessible docs, and a live ACL check right before the prompt so revocations take effect in under a minute—failing closed if the ACL store is unreachable. If the re-ranker is slow I fall back to fusion order, and if evidence is weak I abstain instead of guessing.
 
 ---
 

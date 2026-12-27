@@ -109,21 +109,21 @@ classDiagram
 sequenceDiagram
     actor P as Producer
     participant FS as FeatureStore
-    participant On as OnlineStore
-    participant Off as OfflineStore
+    participant Hot as OnlineStore
+    participant Hist as OfflineStore
     actor Tr as Trainer
     P->>FS: ingest(event)
     alt available_time < event_time
         FS--xP: InvalidTimestampError
     else Valid timestamps
         Note over FS: Under RLock update both stores atomically
-        FS->>Off: append(event)
-        FS->>On: put(event) keeping newer event_time only
+        FS->>Hist: append(event)
+        FS->>Hot: put(event) keeping the newer event_time
     end
     Tr->>FS: build_training_set(labels, features)
-    FS->>Off: as_of(feature, entity_id, at, ttl_s)
-    Note over Off: Binary search event_time <= at, require available_time <= at and within ttl_s
-    Off-->>FS: Matching FeatureEvent or None
+    FS->>Hist: as_of(feature, entity_id, at, ttl_s)
+    Note over Hist: find the last event_time <= at, then walk back within ttl_s to one with available_time <= at
+    Hist-->>FS: Matching FeatureEvent or None
     FS-->>Tr: TrainingRow with value or default
 ```
 

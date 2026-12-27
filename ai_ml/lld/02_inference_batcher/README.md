@@ -70,7 +70,7 @@ classDiagram
     class _Request {
         +In payload
         +float enqueued_at
-        +float expires_at
+        +Optional expires_at
         +Future future
     }
     DynamicBatcher --> BatchConfig
@@ -85,19 +85,29 @@ sequenceDiagram
     participant W as Worker thread
     participant M as Batch model
     C->>B: submit(payload, timeout_s)
-    Note over B: Acquire Condition; reject if closed or queue full; append _Request and notify
-    B-->>C: Future
+    alt closed or queue full
+        B--xC: ServerClosedError or QueueFullError
+    else accepted
+        Note over B: append _Request under the Condition and notify
+        B-->>C: Future
+    end
     W->>B: _next_batch()
-    Note over B: Wait until max_batch_size reached or max_wait_s elapsed; drop expired items with RequestExpiredError; release Condition
-    W->>M: Run model outside lock
-    alt Model returns matching list
+    Note over B: wait for max_batch_size, or max_wait_s after the oldest request arrived
+    B-->>W: batch, lock released
+    Note over W: skip cancelled requests, fail expired ones with RequestExpiredError
+    W->>M: run the model outside the lock
+    alt one output per input
         M-->>W: outputs
-        W-->>C: Resolve each Future independently
-    else Wrong output count or model raises
-        M--xW: Error or length mismatch
-        W--xC: Fail every Future in batch with exception or ModelContractError
+        W-->>C: set each Future
+    else wrong number of outputs
+        M-->>W: too few or too many
+        W--xC: ModelContractError for the whole batch
+    else model raises
+        M--xW: error
+        Note over W: split the batch in half and run each half again
+        W--xC: only the bad request gets the error
     end
 ```
 
-**Say while drawing:** Callers block only on their own `Future`, while the worker holds the `Condition` just long enough to pull a batch and drop expired items. The model always runs outside the lock so new requests keep queuing during inference, and a mismatched output length fails the whole batch cleanly instead of silently misassigning answers.
+**Say while drawing:** Callers block only on their own `Future`, while the worker holds the `Condition` just long enough to pull a batch. Expired items are dropped after that, before the model runs. The model always runs outside the lock so new requests keep queuing during inference, and if the model raises, the batch is split in half until only the bad request fails. A wrong number of outputs fails the whole batch, because nobody can tell which answer belongs to whom.
 

@@ -90,8 +90,8 @@ sequenceDiagram
     par Fast path checks (< 25 ms)
         Note over API: Run in-process hard block/allow rules
     and
-        API->>FS: Fetch card/device/merchant velocity + precomputed 1-2 hop graph stats
-        FS-->>API: Feature vector (updates atomic sub-second burst counter)
+        API->>FS: Update the burst counter, read velocity + precomputed graph stats
+        FS-->>API: Feature vector
     end
     API->>Model: Score feature vector (40 ms RPC deadline)
     alt Model responds within deadline
@@ -99,14 +99,15 @@ sequenceDiagram
         Note over Policy: Apply amount-aware cost thresholds + soft rules
         Policy-->>Pay: APPROVE / CHALLENGE / DECLINE + reason_codes
     else Model or Feature Store times out (> 40 ms)
-        Model--xPolicy: Deadline exceeded
+        Model--xAPI: Deadline exceeded
+        API->>Policy: Use the fallback rules
         Note over Policy: Amount-aware fallback: < $25 fail open (if local rules pass), $25-$500 CHALLENGE, > $500 fail closed
         Policy-->>Pay: Fallback decision + reason_codes
     end
     Note over API: Async publish decision + feature_snapshot_json to Kafka (never blocks auth)
 ```
 
-**Say while drawing:** "To stay under 100 ms P99, multi-hop graph signals are precomputed asynchronously into the online feature store and hard rules run in-process. If inference misses its 40 ms deadline, fallback is strictly amount-aware—fail open on a \$5 coffee, challenge mid-ticket payments, and fail closed on large swipes—while logging the exact serving feature snapshot asynchronously for delayed chargeback joins."
+**Say while drawing:** To stay under 100 ms P99, multi-hop graph signals are precomputed asynchronously into the online feature store and hard rules run in-process. If inference misses its 40 ms deadline, fallback is strictly amount-aware—fail open on a \$5 coffee, challenge mid-ticket payments, and fail closed on large swipes—while logging the exact serving feature snapshot asynchronously for delayed chargeback joins.
 
 ---
 

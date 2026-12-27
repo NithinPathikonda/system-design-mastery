@@ -58,35 +58,32 @@ graph TD
 ### Key flow
 ```mermaid
 sequenceDiagram
-    actor C as Client (100 ms debounce)
-    participant CDN as CDN Edge Cache
+    actor C as Client (debounce)
+    participant CDN as CDN edge cache
     participant API as Suggest API
-    participant Trie as Trie Shard (immutable snapshot)
-    participant Blk as Live Blocklist Cache
+    participant Trie as Trie shard (read-only snapshot)
+    participant Blk as Live blocklist cache
     C->>CDN: GET /v1/suggest?q=sys
-    alt CDN hit (short popular prefix)
-        CDN-->>C: cached top-k suggestions
-    else CDN miss
-        CDN->>API: forward normalized prefix
-        API->>Blk: check prefix / terms against blocklist
-        alt prefix blocked
-            Blk-->>API: blocked
-            API-->>C: empty list []
-        else allowed
-            API->>Trie: lookup precomputed top-k at node("sys")
-            alt shard timeout or overloaded
-                Trie--xAPI: timeout
-                API-->>C: empty list [] (never block typing)
-            else hit
-                Trie-->>API: top-k queries + scores
-                API-->>CDN: suggestions (short edge TTL)
-                CDN-->>C: top-k suggestions
-            end
+    alt edge hit (short popular prefix)
+        CDN-->>C: cached suggestions
+    else edge miss
+        CDN->>API: forward the request
+        API->>Trie: walk to node "sys"
+        alt shard too slow
+            Trie--xAPI: timeout
+            API-->>C: empty list, never cached
+        else found
+            Trie-->>API: precomputed top 10
+            API->>Blk: filter blocked terms
+            Blk-->>API: allowed terms
+            API-->>CDN: best 5 (max-age=300)
+            CDN-->>C: best 5
         end
     end
+    Note over CDN,Blk: a takedown updates the blocklist and purges the cached entries
 ```
 
-**Say while drawing:** Trie shards serve read-only precomputed snapshots from memory with zero writes on the hot path, and timeouts return an empty list rather than stalling the search box.
+**Say while drawing:** Trie shards serve precomputed answers from memory, so lookups never wait for writes. I read 10 and show 5, so filtering blocked terms after the lookup still leaves enough, and a timeout returns an empty list.
 
 ---
 

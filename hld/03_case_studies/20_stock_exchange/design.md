@@ -61,34 +61,35 @@ graph TD
 ### Key flow
 ```mermaid
 sequenceDiagram
-    participant Broker as Broker Client
-    participant GW as Order Gateway
-    participant Seq as Replicated Sequencer
-    participant ME as Primary Matching Engine
-    participant Standby as Hot Standby Engine
-
-    Broker->>GW: NewOrder(broker_id, client_order_id, price_ticks, qty)
-    Note over GW: Check rate limit, credit/position limit, fat-finger price collar
-    alt Fails pre-trade risk check
-        GW-->>Broker: Reject (never enters Sequencer)
-    else Passes risk check
-        GW->>Seq: Append binary NewOrder
-        Seq->>Seq: Assign monotonic seq_id + timestamp & replicate to quorum (<200 us)
-        par Deterministic state-machine replay
-            Seq-->>ME: SequencedEvent(seq_id)
-        and
-            Seq-->>Standby: SequencedEvent(seq_id)
-        end
-        Note over ME: Dedup (broker_id, client_order_id), match FIFO price-time in memory
-        ME-->>GW: ExecReport(exec_id, fill_qty) -> Broker (plus async UDP market data)
-        alt Primary ME crashes mid-session
-            Note over Standby: Takes leadership under fenced epoch at exact seq_id
-            Standby-->>GW: Resend unacked ExecReports (brokers dedup by exec_id)
+    participant Br as Broker client
+    participant GW as Order gateway
+    participant Seq as Replicated sequencer
+    participant ME as Primary engine
+    participant SB as Hot standby engine
+    participant MD as Market data publisher
+    Br->>GW: NewOrder (client_order_id, price_ticks, qty)
+    Note over GW: rate limit, credit and position limits, price collar
+    alt fails a risk check
+        GW-->>Br: ExecReport REJECTED
+    else passes
+        GW->>Seq: append the order
+        Note over Seq: assign seq_id, copy to a quorum
+        Seq->>ME: event seq_id
+        Seq->>SB: the same event seq_id
+        Note over ME,SB: same events, same book. Only the primary sends output
+        alt primary is healthy
+            ME-->>GW: ExecReport (exec_id, fill_qty)
+            GW-->>Br: ExecReport
+            ME--)MD: book change, published by UDP multicast
+        else primary crashes
+            Note over SB: takes over under a new epoch
+            SB-->>GW: resend from the last acknowledged report
+            GW-->>Br: ExecReport (broker drops a repeated exec_id)
         end
     end
 ```
 
-**Say while drawing:** "Pre-trade risk and fat-finger checks stop bad orders at the gateway before they ever touch the sequencer. Once sequenced and quorum-replicated, both primary and standby run the exact same deterministic single-threaded matching loop—no locks, no wall clock, no DB on the hot path—so failover takes milliseconds without losing a fill."
+**Say while drawing:** Risk checks stop bad orders before the sequencer. After that, both engines read the same ordered events with one thread, no clock and no database, so the standby already holds the same book when the primary dies. It cannot know which reports arrived, so it resends and brokers drop repeats by `exec_id`.
 
 ---
 

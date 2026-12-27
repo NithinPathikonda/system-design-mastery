@@ -131,9 +131,16 @@ def check_follow_ups() -> List[str]:
 def check_diagrams() -> List[str]:
     """Diagrams of coding problems may only name classes, methods and states that the code has."""
     problems = []
+    for page in markdown_files():
+        for block in re.findall(r"```mermaid\n(.*?)```", page.read_text(), flags=re.S):
+            if block.startswith("sequenceDiagram") and ";" in block:  # Mermaid ends the message there
+                problems.append(f"{rel(page)}: a sequence diagram contains ';' and will not render")
+    for page in sorted(p for g in CASE_STUDY_GLOBS for p in ROOT.glob(g)):
+        if "### Key flow\n```mermaid\nsequenceDiagram\n" not in page.read_text():
+            problems.append(f"{rel(page)}: missing the '### Key flow' sequence diagram")
     for page in sorted(p for g in LLD_GLOBS for p in ROOT.glob(g)):
         blocks = re.findall(r"```mermaid\n(.*?)```", page.read_text(), flags=re.S)
-        if "04_machine_coding" in str(page) and sum(b.startswith("classDiagram") for b in blocks) == 0:
+        if sum(b.startswith("classDiagram") for b in blocks) == 0:
             problems.append(f"{rel(page)}: missing a class diagram")
         solution = page.with_name("solution.py")
         code = solution.read_text() if solution.exists() else ""
@@ -141,6 +148,7 @@ def check_diagrams() -> List[str]:
         known |= set(re.findall(r"^(\w+) = ", code, flags=re.M))
         for block in blocks:
             used = set(re.findall(r"\b([a-z_]\w*)\(", block))  # every call must be a real method
+            used |= set(re.findall(r"\b[A-Z]\w*Error\b", block))
             if block.startswith("classDiagram"):
                 used |= set(re.findall(r"^\s*class (\w+)", block, flags=re.M))
                 for relation in re.findall(r"^\s*(\w+) .*?(?:--|\.\.)\S* (?:\"\w+\" )?(\w+)", block, flags=re.M):

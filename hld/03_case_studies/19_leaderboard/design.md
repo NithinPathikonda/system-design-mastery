@@ -63,23 +63,23 @@ sequenceDiagram
     participant Upd as Leaderboard Updater
     participant Redis as Redis Primary ZSET
 
-    Game->>Score: POST /v1/scores (season_id, match_id, user_id, delta)
+    Game->>Score: POST /v1/seasons/{season_id}/scores (match_id, user_id, delta_points)
     Score->>DB: Tx: INSERT score_events ON CONFLICT DO NOTHING
     alt New match event (1 row inserted)
         Note over DB: Increment player_scores.total_score + append outbox in same tx
         DB-->>Score: Committed (new_total_score)
-        Score-->>Game: 200 OK
+        Score-->>Game: 200 (new_score)
         DB-->>Upd: Outbox relay -> Kafka score.updated
-        Note over Upd: Pack 53-bit exact composite = (total_score << 26) | (MAX_SECS - elapsed)
+        Note over Upd: Pack score and time into 53 bits: (total_score << 26) | (MAX_SEASON_SECS - elapsed_secs)
         Upd->>Redis: ZADD lb:{season} GT composite user_id
         Redis-->>Upd: Updated (out-of-order / replay safely ignored)
-    else Duplicate retry (0 rows inserted)
+    else Retry after no answer (0 rows inserted)
         DB-->>Score: Conflict ignored (no double-add)
-        Score-->>Game: 200 OK (idempotent)
+        Score-->>Game: 200 (current score)
     end
 ```
 
-**Say while drawing:** "PostgreSQL is the durable source of truth: the unique `(season_id, match_id, user_id)` constraint deduplicates game server retries, and the outbox guarantees every committed score reaches Redis. The updater writes an absolute packed score with `ZADD ... GT` instead of `ZINCRBY` so Kafka replays or out-of-order messages can never double-add or regress a player's points."
+**Say while drawing:** PostgreSQL is the durable source of truth: the unique `(season_id, match_id, user_id)` constraint deduplicates game server retries, and the outbox makes sure every committed score eventually reaches Redis. The updater writes an absolute packed score with `ZADD ... GT` instead of `ZINCRBY` so Kafka replays or out-of-order messages can never double-add or regress a player's points.
 
 ---
 

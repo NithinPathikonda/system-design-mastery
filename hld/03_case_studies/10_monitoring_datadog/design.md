@@ -72,7 +72,7 @@ sequenceDiagram
     end
 ```
 
-**Say while drawing:** Separating ingestion via a durable log buffers traffic spikes without dropping metrics, while recent points stay queryable in ingester memory even if object storage slows down.
+**Say while drawing:** Separating ingestion via a durable log absorbs traffic spikes, while recent points stay queryable in ingester memory even if object storage slows down.
 
 ---
 

@@ -117,16 +117,18 @@ classDiagram
 stateDiagram-v2
     [*] --> WAITING: submit()
     WAITING --> RUNNING: admitted in step()
+    RUNNING --> PREEMPTED: its KV blocks are needed by another sequence
+    PREEMPTED --> RUNNING: admitted again, prefill from the start
+    RUNNING --> WAITING: its first step was declined
+    RUNNING --> FINISHED: eos or max_output_tokens
+    RUNNING --> FAILED: no output for this sequence
     WAITING --> CANCELLED: cancel()
-    RUNNING --> PREEMPTED: blocks reclaimed for higher priority
-    PREEMPTED --> RUNNING: re-admitted in step()
-    RUNNING --> FINISHED: eos or max_output_tokens reached
-    RUNNING --> CANCELLED: cancel() applied after step()
-    RUNNING --> FAILED: executor error
+    PREEMPTED --> CANCELLED: cancel()
+    RUNNING --> CANCELLED: cancel(), after any step in flight
     FINISHED --> [*]
     CANCELLED --> [*]
     FAILED --> [*]
 ```
 
-**Say while drawing:** `ContinuousBatchingScheduler` keeps `verify_kv_invariant()` true at every step: admitting waiting requests, preempting lower-priority ones to reclaim blocks, and releasing locks before invoking `StepExecutor.run_step()`. If an executor step times out, blocks remain accounted for in `_InFlightStep` until `reconcile_step()` commits outputs or rolls back cleanly.
+**Say while drawing:** `ContinuousBatchingScheduler` keeps `verify_kv_invariant()` true at every step: it grows running sequences first, takes blocks from the lowest-priority one if the pool is empty, then admits waiting requests. It releases the lock before `StepExecutor.run_step()`. If an executor step times out, blocks stay allocated and the `_InFlightStep` is kept, so no new step can start, until `reconcile_step()` commits outputs or rolls back cleanly.
 

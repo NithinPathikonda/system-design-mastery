@@ -63,33 +63,33 @@ graph TD
 ### Key flow
 ```mermaid
 sequenceDiagram
-    participant Poll as Scheduler Poller
-    participant DB as Schedule & Runs DB
-    participant Q as Task Queue
-    participant W as Worker
-    participant Target as Target Handler
-
-    Poll->>DB: Tx: claim due jobs, INSERT job_runs (UNIQUE job_id, scheduled_at), advance next_run_at
-    DB-->>Poll: Committed run_ids
-    Poll->>Q: Enqueue run_id
-    Q-->>W: Deliver run_id
-    W->>DB: Claim lease (RUNNING, fencing_token=1, lease=30s)
-    W->>Target: Execute(idempotency_token)
-    alt Target succeeds before lease expires
-        Target-->>W: 200 OK
-        W->>DB: UPDATE job_runs SET status=SUCCEEDED WHERE run_id=id AND fencing_token=1
-        DB-->>W: 1 row updated
-    else Worker stalls past lease_expires_at
-        Note over DB,W: Sweeper re-queues run; Worker B claims with fencing_token=2
-        W->>DB: Stale UPDATE ... WHERE fencing_token=1
-        DB-->>W: 0 rows updated (stale write rejected)
-    else Target times out
-        Target--xW: Timeout (ambiguous outcome)
-        W->>DB: Mark TIMED_OUT, schedule retry with same idempotency_token (or DLQ after max_attempts)
+    participant Poll as Scheduler poller
+    participant DB as Schedule & runs DB
+    participant Q as Task queue
+    participant W as Worker A
+    participant T as Target handler
+    Poll->>DB: one transaction: read due jobs, insert job_runs, advance next_run_at
+    Poll->>Q: enqueue run_id
+    Q->>W: deliver run_id, hold it until scheduled_at
+    W->>DB: claim: RUNNING, 30 s lease, fencing_token = 1
+    W->>T: execute (idempotency_token)
+    alt target answers in time
+        T-->>W: success
+        W->>DB: SUCCEEDED WHERE fencing_token = 1
+        DB-->>W: 1 row
+    else worker A stalls past its lease
+        Note over DB,W: sweeper re-queues the run
+        Note over DB,W: worker B claims it with fencing_token = 2
+        W->>DB: SUCCEEDED WHERE fencing_token = 1
+        DB-->>W: 0 rows, the late write is rejected
+    else no answer from the target
+        T--xW: timeout, outcome unknown
+        W->>DB: TIMED_OUT, retry with the same idempotency_token
+        Note over W,DB: after max_attempts, move it to the dead letter queue
     end
 ```
 
-**Say while drawing:** "Pollers advance `next_run_at` and insert `job_runs` in one transaction with a unique `(shard_id, job_id, scheduled_at)` constraint so failover never double-fires a cron slot. On execution, monotonic `fencing_token` blocks a stalled worker from overwriting a newer attempt, and a deterministic `idempotency_token` lets downstream targets absorb retries after a timeout."
+**Say while drawing:** The unique `(shard_id, job_id, scheduled_at)` means one run per cron slot, even if two pollers overlap. A run can still execute twice after a crash, so the target must honour `idempotency_token`, and `fencing_token` blocks a stalled worker from overwriting a newer attempt.
 
 ---
 

@@ -44,34 +44,38 @@ graph TD
 ### Key flow
 ```mermaid
 sequenceDiagram
-    participant IDE as Editor Plugin
-    participant GW as Gateway (Auth & Quota)
-    participant Cache as Completion Cache
-    participant Small as Fast Completion Model
-    participant Chat as Chat & Tenant Repo Index
-
-    Note over IDE: Debounce typing pause; filter secrets & ignored files; pack FIM context
+    participant IDE as Editor plugin
+    participant GW as Gateway (auth, quota)
+    participant C as Completion cache
+    participant S as Fast completion model
+    participant Chat as Chat service + repo index
+    Note over IDE: wait for a typing pause, skip ignored files, filter secrets
     IDE->>GW: POST /v1/completions (prefix, suffix, snippets, request_id)
-    GW->>Cache: Check recent completion cache
-    alt Cache hit
-        Cache-->>IDE: Instant inline suggestion
-    else Cache miss
-        GW->>Small: Stream FIM completion (prefix-cached; stop at block end)
-        alt Developer keeps typing
-            IDE->>GW: DELETE /v1/completions/{request_id} (cancel GPU work)
-        else Model slow (> P95 budget)
-            Small--xIDE: Timeout -> show nothing (never block typing)
-        else Completion ready
-            Small-->>IDE: Stream suggestion (async POST /v1/feedback shown/accepted)
+    GW->>C: look up
+    alt cache hit
+        C-->>GW: completion
+        GW-->>IDE: show it
+    else miss
+        GW->>S: fill in the middle
+        alt completion is ready
+            S-->>GW: tokens, stop at the end of the block
+            GW-->>IDE: stream the suggestion
+        else developer keeps typing
+            IDE->>GW: DELETE /v1/completions/{request_id}
+            GW->>S: cancel the GPU work
+        else model is too slow
+            S--xGW: timeout
+            Note over IDE: show nothing, never block typing
         end
     end
-    opt Repository chat turn
-        IDE->>Chat: Query tenant-isolated repo index (prefer open files if stale) -> larger model
-        Chat-->>IDE: Stream grounded chat answer (repo text treated as untrusted)
+    opt repository question
+        IDE->>Chat: question
+        Note over Chat: search only this tenant's index, treat repo text as untrusted
+        Chat-->>IDE: answer from the larger model
     end
 ```
 
-**Say while drawing:** "Inline completion and repository chat take completely separate paths: completion debounces keystrokes, cancels stale requests the instant the developer types again, and uses a small fill-in-the-middle model with a strict latency cap so it never blocks typing. Chat uses a tenant-isolated repo index and falls back to open editor files when the index lags."
+**Say while drawing:** Inline completion and repository chat take completely separate paths: completion debounces keystrokes, cancels stale requests the instant the developer types again, and uses a small fill-in-the-middle model with a strict latency cap so it never blocks typing. Chat uses a tenant-isolated repo index and falls back to open editor files when the index lags.
 
 ---
 

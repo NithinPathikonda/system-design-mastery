@@ -60,26 +60,26 @@ sequenceDiagram
     actor U as User
     participant R as Redirect service
     participant C as Cache
-    participant DB as Database
+    participant DB as Links store
     participant Q as Event log
     U->>R: GET /{code}
     R->>C: get(code)
     alt cache hit
-        C-->>R: long_url
+        C-->>R: long_url, or a cached "not found"
     else cache miss or cache down
         C--xR: miss / error
-        R->>DB: read(code) with concurrency limit
-        alt found
-            DB-->>R: long_url
-            R--)C: set(code, long_url, TTL)
-        else not found
-            DB-->>R: missing
-            R--)C: set(code, NOT_FOUND, short TTL)
-            R--xU: 404 Not Found
-        end
+        R->>DB: read by code, with a concurrency limit
+        DB-->>R: link row or nothing
+        R--)C: store the link (long TTL) or "not found" (a few seconds)
     end
-    R--)Q: publish click event (drop if log is down)
-    R-->>U: 302 Found (Location: long_url)
+    alt link is active
+        R-->>U: 302 Found (Location: long_url)
+        R--)Q: publish click event (drop it if the log is down)
+    else unknown code
+        R-->>U: 404
+    else expired or deleted
+        R-->>U: 410
+    end
 ```
 
 **Say while drawing:** Redirects stay up even when the cache or click-event log is down; `302` keeps clicks visible to us instead of letting browsers hide them.

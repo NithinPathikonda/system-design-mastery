@@ -120,18 +120,18 @@ classDiagram
 ### Evaluation and regression gate flow
 ```mermaid
 flowchart TD
-    In["EvalHarness.run(sut, dataset)"] --> Gen["Concurrent workers call generate(prompt)"]
-    Gen --> Err{"Call raised error?"}
+    In["EvalHarness.run(sut, dataset)"] --> Gen["Worker threads call generate(prompt)"]
+    Gen --> Score["Run every Scorer via score(case, output)"]
     Err -->|yes| MarkErr["Record CaseStatus ERROR; keep out of mean score"]
-    Err -->|no| Score["Run every Scorer via score(case, output)"]
-    Score --> Rep["Aggregate overall and by_tag into EvalReport"]
+    Err -->|no| Rep["Aggregate overall and by_tag into EvalReport"]
+    Score --> Err{"Did generate() or a scorer raise?"}
     MarkErr --> Rep
     Rep --> Cmp["compare(baseline, candidate, rules, seed)"]
-    Cmp --> Boot["Seeded paired bootstrap CI over common OK cases"]
-    Boot --> Gate{"Any GateRule drop or error-rate spike?"}
+    Cmp --> Boot["Compare cases that are OK in both, with a seeded bootstrap CI"]
+    Boot --> Gate{"Mean drop above a GateRule, more errors, or nothing to compare?"}
     Gate -->|yes| Fail["ComparisonReport with gate_passed false and violations"]
     Gate -->|no| Pass["ComparisonReport with gate_passed true"]
 ```
 
-**Say while drawing:** Deterministic scorers and `LLMJudgeScorer` share the same `Scorer` protocol, and `WeightedScorer` composes them cleanly. Failed `generate()` calls stay tracked as `ERROR` cases rather than being silently dropped or zeroed, and `compare()` checks both overall and per-tag slices with a seeded paired bootstrap so one regressed subgroup cannot hide behind a good average.
+**Say while drawing:** Deterministic scorers and `LLMJudgeScorer` share the same `Scorer` protocol, and `WeightedScorer` composes them cleanly. Failed calls stay tracked as `ERROR` cases rather than being silently dropped or zeroed, and `compare()` gates the mean change overall and per tag, so one worse subgroup cannot hide behind a good average. The seeded bootstrap interval is reported next to it to show how sure we are.
 

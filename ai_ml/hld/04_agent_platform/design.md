@@ -93,6 +93,7 @@ sequenceDiagram
         Note over W,DB: Zero workers held while waiting minutes/hours
         U->>API: POST /v1/approvals/{id} (approve)
         API->>DB: Verify approver + args_hash, append approval_granted, re-enqueue run_id
+        Note over U,W: Denied or expired: the tool below is never called
     end
     W->>DB: Write tool_intent with deterministic idempotency_key BEFORE external call
     W->>TR: Execute tool (user_perms ∩ agent_allowlist, or ephemeral MicroVM)
@@ -105,7 +106,7 @@ sequenceDiagram
     end
 ```
 
-**Say while drawing:** "Two durability rules make long-running agents safe: write a `tool_intent` with a deterministic idempotency key before every side-effecting call so crash recovery never double-acts, and park runs awaiting human approval in the database so a two-hour approval holds zero worker threads."
+**Say while drawing:** Two durability rules make long-running agents safe: write a `tool_intent` with a deterministic idempotency key before every side-effecting call so a retry after a crash carries the same key and the downstream service can drop the repeat, and park runs awaiting human approval in the database so a two-hour approval holds zero worker threads.
 
 ---
 

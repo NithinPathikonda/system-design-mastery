@@ -68,7 +68,7 @@ classDiagram
         +evaluate(feature_name) DriftReport
         +dispatch_alert(report, idempotency_key) AlertReceipt
         +reconcile_alert(alert_id, provider_alert_id) Optional
-        +unknown_alerts() tuple
+        +unknown_alerts() list
     }
     class _FeatureState {
         +str name
@@ -86,8 +86,8 @@ classDiagram
     class DriftReport {
         +str feature_name
         +int sample_count
-        +float psi
-        +float ks_stat
+        +Optional psi
+        +Optional ks_stat
         +float missing_rate
         +DriftSeverity severity
     }
@@ -116,26 +116,26 @@ sequenceDiagram
     participant F as _FeatureState
     participant S as AlertSink
     P->>D: observe(feature_name, value, event_id)
-    D->>F: Lock feature, dedup event_id, append to bounded sliding window
+    D->>F: under the feature lock: skip a repeated event_id, add to the window
     P->>D: evaluate(feature_name)
-    D->>F: Snapshot window under feature lock and unlock
-    Note over D: Compute PSI, KS statistic, missing-rate delta and out-of-range rate outside lock
+    D->>F: copy the window under the feature lock
+    Note over D: compute PSI, KS and the missing rate with no lock held
     D-->>P: DriftReport
     P->>D: dispatch_alert(report, idempotency_key)
-    Note over D: Reserve idempotency slot under lock; release lock before calling AlertSink
+    Note over D: reserve the key under the lock, then release it
     D->>S: send(alert_id, report)
-    alt Sink accepts
-        S-->>D: AlertResponse ok with provider_alert_id
+    alt accepted
+        S-->>D: ok + provider_alert_id
         D-->>P: AlertReceipt
-    else Sink declines
-        S-->>D: ok false
-        D--xP: AlertDeclinedError; clear idempotency slot
-    else Sink times out
-        S--xD: Timeout
-        Note over D: Track _UnknownAlert until external outcome is confirmed
+    else declined
+        S-->>D: not ok
+        D--xP: AlertDeclinedError, key freed
+    else no answer
+        S--xD: timeout
+        Note over D: save _UnknownAlert, key becomes UNKNOWN
         D--xP: AlertOutcomeUnknownError
         P->>D: reconcile_alert(alert_id, provider_alert_id)
-        Note over D: Finalize AlertReceipt or clear failed alert slot
+        Note over D: store the receipt, or free the key so the caller can retry
     end
 ```
 

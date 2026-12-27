@@ -63,7 +63,7 @@ Draw these yourself first, then compare. [How to draw them](../../../interview_k
 classDiagram
     class AgentExecutor {
         +run(user_prompt, run_id) RunResult
-        +get_run(run_id) RunResult
+        +get_run(run_id) Optional
     }
     class AgentModel {
         <<interface>>
@@ -107,15 +107,15 @@ classDiagram
 ### Run lifecycle states
 ```mermaid
 stateDiagram-v2
-    [*] --> PENDING: run()
-    PENDING --> RUNNING: enter step loop
+    [*] --> RUNNING: run()
     RUNNING --> COMPLETED: final_answer returned
-    RUNNING --> LIMIT_EXCEEDED: max_steps, max_tokens or max_duration_s hit
-    RUNNING --> FAILED: model or tool error
+    RUNNING --> LIMIT_EXCEEDED: a RunLimits value is reached
+    RUNNING --> FAILED: model call raised
     COMPLETED --> [*]
     LIMIT_EXCEEDED --> [*]
     FAILED --> [*]
+    note right of RUNNING: a failed tool stays RUNNING, the model sees the error
 ```
 
-**Say while drawing:** Before every `next_step()` and tool call, `AgentExecutor` enforces `RunLimits` and releases locks before invoking external model or tool handlers. Side-effecting tools pass through `IdempotencyStore` via `begin()` and `finish()`, so duplicate keys replay the cached `ToolResult` instead of executing twice.
+**Say while drawing:** `AgentExecutor` checks `RunLimits` before every `next_step()` and again after it, so no tool runs once a limit is passed. No lock is held during model or tool calls. A failed tool is shown to the model as a result, and only a failed model call ends the run as `FAILED`. Side-effecting tools pass through `IdempotencyStore` via `begin()` and `finish()`, so a repeated key replays the saved `ToolResult` instead of acting twice.
 

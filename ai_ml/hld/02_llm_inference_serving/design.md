@@ -71,35 +71,34 @@ graph TD
 ### Key flow
 ```mermaid
 sequenceDiagram
-    participant C as Client
-    participant GW as API Gateway
-    participant R as Prefix-Aware Router
-    participant Node as Model Node (Scheduler)
-    participant KV as Paged KV Cache
-
-    C->>GW: POST /v1/chat/completions (stream=true, priority)
-    Note over GW: Check tenant token quota (TPM / concurrency) & fleet queue wait
-    alt Quota exceeded or cluster overloaded
-        GW-->>C: 429 Too Many Requests (Retry-After; shed batch traffic first)
-    else Admitted
-        GW->>R: Forward request
-        Note over R: Hash tenant-scoped leading tokens; spill to least-loaded node if hot
-        R->>Node: Dispatch to selected node
-        Node->>KV: Look up prefix blocks & allocate paged blocks on demand
-        Note over Node: Run chunked prefill, then join continuous batching decode loop
-        Node-->>C: SSE token stream
-        alt Client disconnects mid-stream
-            C--xGW: Close connection
-            GW->>Node: Cancel generation
-            Node->>KV: Free KV cache blocks immediately
-        else Model node crashes mid-stream
-            Node--xR: Node failure (KV cache lost)
-            R-->>C: Re-prefill prompt + emitted tokens on healthy node (or clear error)
+    actor C as Client
+    participant GW as API gateway
+    participant R as Prefix-aware router
+    participant N as Model node (scheduler)
+    participant KV as KV cache blocks
+    C->>GW: POST /v1/chat/completions (stream, priority)
+    alt over quota or fleet overloaded
+        GW-->>C: 429 + Retry-After (batch traffic is shed first)
+    else admitted
+        GW->>R: forward
+        Note over R: hash the tenant and leading tokens, spill to the least-loaded node if busy
+        R->>N: send to the chosen node
+        N->>KV: reuse prefix blocks, allocate more on demand
+        Note over N: prefill in chunks, then join the running batch
+        N-->>C: SSE tokens
+        alt client disconnects
+            C--xGW: connection closed
+            GW->>N: cancel
+            N->>KV: free the blocks
+        else node dies mid-stream
+            N--xR: node lost, its KV cache is gone
+            R->>N: healthy node: prefill the prompt + tokens already sent
+            Note over R,C: or return a clear error
         end
     end
 ```
 
-**Say while drawing:** "Routing hashes the tenant-scoped prompt prefix for KV reuse while spilling to the least-loaded node when a popular prefix gets hot. Inside the node, chunked prefill and paged KV blocks keep one long prompt from stalling interactive decode streams, and disconnects cancel immediately so KV memory is freed right away."
+**Say while drawing:** Routing hashes the tenant-scoped prompt prefix for KV reuse while spilling to the least-loaded node when a popular prefix gets hot. Inside the node, chunked prefill and paged KV blocks keep one long prompt from stalling interactive decode streams, and disconnects cancel immediately so KV memory is freed right away.
 
 ---
 
