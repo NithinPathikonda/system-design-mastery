@@ -12,10 +12,12 @@ real-world scenarios:
 """
 
 from __future__ import annotations
-from dataclasses import dataclass
+
 import itertools
 import threading
-from typing import Callable, Generic, Iterator, List, Optional, Set, Tuple, TypeVar
+from collections.abc import Callable, Iterator
+from dataclasses import dataclass
+from typing import Generic, TypeVar
 
 T = TypeVar("T")
 
@@ -42,11 +44,11 @@ class ConcurrentModificationError(IterationError):
 
 @dataclass(frozen=True)
 class Page(Generic[T]):
-    items: Tuple[T, ...]
-    next_cursor: Optional[str] = None
+    items: tuple[T, ...]
+    next_cursor: str | None = None
 
 
-PageFetcher = Callable[[Optional[str]], Page[T]]
+PageFetcher = Callable[[str | None], Page[T]]
 
 
 class CursorIterator(Generic[T]):
@@ -65,13 +67,13 @@ class CursorIterator(Generic[T]):
             raise ValueError(f"max_pages must be >= 1, got {max_pages!r}")
         self._fetcher = fetcher
         self._max_pages = max_pages
-        self._buffer: Tuple[T, ...] = ()
+        self._buffer: tuple[T, ...] = ()
         self._idx = 0
-        self._cursor: Optional[str] = None
+        self._cursor: str | None = None
         self._started = False
         self._exhausted = False
         self._pages_fetched = 0
-        self._seen_cursors: Set[str] = set()
+        self._seen_cursors: set[str] = set()
 
     def __iter__(self) -> Iterator[T]:
         return self
@@ -132,8 +134,8 @@ class PaginatedStream(Generic[T]):
 class VersionedCollection(Generic[T]):
     """Collection whose iterator fails fast if the collection mutates mid-traversal."""
 
-    def __init__(self, initial: Tuple[T, ...] = ()) -> None:
-        self._items: List[T] = list(initial)
+    def __init__(self, initial: tuple[T, ...] = ()) -> None:
+        self._items: list[T] = list(initial)
         self._version = 0
         self._lock = threading.Lock()
 
@@ -173,7 +175,7 @@ if __name__ == "__main__":
     }
     fetch_count = [0]
 
-    def fetch(cursor: Optional[str]) -> Page[str]:
+    def fetch(cursor: str | None) -> Page[str]:
         fetch_count[0] += 1
         return pages[cursor]
 
@@ -211,7 +213,7 @@ if __name__ == "__main__":
     # 3. Edge case: runaway pagination capped by max_pages
     endless_seq = [0]
 
-    def endless_fetch(_c: Optional[str]) -> Page[int]:
+    def endless_fetch(_c: str | None) -> Page[int]:
         endless_seq[0] += 1
         return Page((endless_seq[0],), next_cursor=f"c{endless_seq[0]}")
 
@@ -222,7 +224,7 @@ if __name__ == "__main__":
         assert endless_seq[0] == 3
 
     # 4. Edge case: backend error propagates cleanly
-    def failing_fetch(cursor: Optional[str]) -> Page[str]:
+    def failing_fetch(cursor: str | None) -> Page[str]:
         if cursor == "p2":
             raise ConnectionError("page 2 network timeout")
         return Page(("first",), next_cursor="p2")

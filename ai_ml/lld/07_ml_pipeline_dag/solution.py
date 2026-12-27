@@ -8,17 +8,19 @@ caches outputs by (code_version, params, inputs) hash, and emits run events.
 """
 
 from __future__ import annotations
-from collections import deque
-from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
-from dataclasses import dataclass, field
-from enum import Enum
+
 import hashlib
 import logging
 import pickle
 import threading
 import time
+from collections import deque
+from collections.abc import Callable, Iterable, Mapping
+from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
+from dataclasses import dataclass, field
+from enum import Enum
 from types import MappingProxyType
-from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Protocol, Sequence, Set, Tuple
+from typing import Any, Protocol
 
 Clock = Callable[[], float]
 logger = logging.getLogger(__name__)
@@ -78,7 +80,7 @@ class RetryPolicy:
 class StepSpec:
     name: str
     fn: StepFn
-    deps: Tuple[str, ...] = ()
+    deps: tuple[str, ...] = ()
     code_version: str = "v1"
     params: Mapping[str, Any] = field(default_factory=lambda: MappingProxyType({}))
     retry: RetryPolicy = RetryPolicy()
@@ -90,9 +92,9 @@ class StepResult:
     status: StepStatus
     output: Any = None
     attempts: int = 0
-    cache_key: Optional[str] = None
-    error: Optional[str] = None
-    blob: Optional[bytes] = field(default=None, repr=False)  # serialized output handed to children
+    cache_key: str | None = None
+    error: str | None = None
+    blob: bytes | None = field(default=None, repr=False)  # serialized output handed to children
 
 
 @dataclass(frozen=True)
@@ -110,8 +112,8 @@ EventListener = Callable[[RunEvent], None]
 @dataclass(frozen=True)
 class PipelineRunResult:
     results: Mapping[str, StepResult]
-    execution_order: Tuple[str, ...]
-    events: Tuple[RunEvent, ...]
+    execution_order: tuple[str, ...]
+    events: tuple[RunEvent, ...]
 
     @property
     def succeeded(self) -> bool:
@@ -121,7 +123,7 @@ class PipelineRunResult:
 # --- Cache strategy -----------------------------------------------------------
 
 class StepCache(Protocol):
-    def get(self, key: str) -> Optional[bytes]: ...
+    def get(self, key: str) -> bytes | None: ...
     def put(self, key: str, blob: bytes) -> None: ...
 
 
@@ -132,10 +134,10 @@ class InMemoryStepCache:
     """
 
     def __init__(self) -> None:
-        self._store: Dict[str, bytes] = {}
+        self._store: dict[str, bytes] = {}
         self._lock = threading.Lock()
 
-    def get(self, key: str) -> Optional[bytes]:
+    def get(self, key: str) -> bytes | None:
         with self._lock:
             return self._store.get(key)
 
@@ -173,15 +175,15 @@ def compute_cache_key(step: StepSpec, input_blobs: Mapping[str, bytes]) -> str:
 @dataclass(frozen=True)
 class Pipeline:
     steps: Mapping[str, StepSpec]
-    children: Mapping[str, Tuple[str, ...]]
-    topological_order: Tuple[str, ...]
+    children: Mapping[str, tuple[str, ...]]
+    topological_order: tuple[str, ...]
 
 
 class PipelineBuilder:
     """Builds and validates an immutable DAG before anything runs."""
 
     def __init__(self) -> None:
-        self._steps: Dict[str, StepSpec] = {}
+        self._steps: dict[str, StepSpec] = {}
 
     def add_step(
         self,
@@ -189,8 +191,8 @@ class PipelineBuilder:
         fn: StepFn,
         deps: Iterable[str] = (),
         code_version: str = "v1",
-        params: Optional[Mapping[str, Any]] = None,
-        retry: Optional[RetryPolicy] = None,
+        params: Mapping[str, Any] | None = None,
+        retry: RetryPolicy | None = None,
     ) -> PipelineBuilder:
         if not name:
             raise InvalidConfigError("step name must be non-empty")
@@ -218,14 +220,14 @@ class PipelineBuilder:
                     )
 
         # 2. Kahn's topological sort detects cycles before any step executes.
-        children: Dict[str, List[str]] = {name: [] for name in self._steps}
-        in_degree: Dict[str, int] = {name: len(spec.deps) for name, spec in self._steps.items()}
+        children: dict[str, list[str]] = {name: [] for name in self._steps}
+        in_degree: dict[str, int] = {name: len(spec.deps) for name, spec in self._steps.items()}
         for name, spec in self._steps.items():
             for dep in spec.deps:
                 children[dep].append(name)
 
         queue: deque[str] = deque(sorted(n for n, deg in in_degree.items() if deg == 0))
-        topo: List[str] = []
+        topo: list[str] = []
         while queue:
             node = queue.popleft()
             topo.append(node)
@@ -256,7 +258,7 @@ class DAGRunner:
     def __init__(
         self,
         max_workers: int = 4,
-        cache: Optional[StepCache] = None,
+        cache: StepCache | None = None,
         clock: Clock = time.monotonic,
         sleep: Sleeper = time.sleep,
     ) -> None:
@@ -266,7 +268,7 @@ class DAGRunner:
         self._cache = cache if cache is not None else InMemoryStepCache()
         self._clock = clock
         self._sleep = sleep
-        self._listeners: List[EventListener] = []
+        self._listeners: list[EventListener] = []
         self._lock = threading.Lock()
 
     def add_listener(self, listener: EventListener) -> None:
@@ -317,11 +319,11 @@ class DAGRunner:
         )
 
     def run(self, pipeline: Pipeline) -> PipelineRunResult:
-        results: Dict[str, StepResult] = {}
-        remaining_deps: Dict[str, int] = {name: len(spec.deps) for name, spec in pipeline.steps.items()}
-        skipped: Set[str] = set()
-        execution_order: List[str] = []
-        event_log: List[RunEvent] = []
+        results: dict[str, StepResult] = {}
+        remaining_deps: dict[str, int] = {name: len(spec.deps) for name, spec in pipeline.steps.items()}
+        skipped: set[str] = set()
+        execution_order: list[str] = []
+        event_log: list[RunEvent] = []
         event_lock = threading.Lock()
 
         def emit_threadsafe(step_name: str, status: StepStatus, attempt: int, detail: str) -> None:
@@ -349,7 +351,7 @@ class DAGRunner:
                 emit_threadsafe(child, StepStatus.SKIPPED, 0, f"skipped due to '{failed_step}'")
                 queue.extend(pipeline.children[child])
 
-        pending: Dict[Future[StepResult], str] = {}
+        pending: dict[Future[StepResult], str] = {}
 
         with ThreadPoolExecutor(max_workers=self._max_workers) as pool:
             def submit_ready(names: Iterable[str]) -> None:
@@ -371,7 +373,7 @@ class DAGRunner:
 
             while pending:
                 done, _ = wait(pending.keys(), return_when=FIRST_COMPLETED)
-                newly_ready: List[str] = []
+                newly_ready: list[str] = []
                 for fut in done:
                     step_name = pending.pop(fut)
                     res = fut.result()
@@ -457,7 +459,7 @@ if __name__ == "__main__":
         time.sleep(0.02)
         return inputs["ingest"] + 1
 
-    def train(inputs: Mapping[str, Any], params: Mapping[str, Any]) -> Dict[str, Any]:
+    def train(inputs: Mapping[str, Any], params: Mapping[str, Any]) -> dict[str, Any]:
         return {
             "score": inputs["feat_a"] + inputs["feat_b"] + inputs["feat_c"],
             "lr": params["lr"],
@@ -473,7 +475,7 @@ if __name__ == "__main__":
         .build()
     )
 
-    observed_events: List[RunEvent] = []
+    observed_events: list[RunEvent] = []
     runner = DAGRunner(max_workers=2)
     runner.add_listener(observed_events.append)
     run1 = runner.run(dag)
@@ -485,7 +487,7 @@ if __name__ == "__main__":
 
     print("=== 3. Retries with backoff and failure isolation ===")
     flaky_attempts = [0]
-    sleeps: List[float] = []
+    sleeps: list[float] = []
     skipped_called = [0]
 
     def flaky(_inputs: Mapping[str, Any], _params: Mapping[str, Any]) -> str:
@@ -525,7 +527,7 @@ if __name__ == "__main__":
     assert sorted(sleeps) == [0.05, 0.1, 0.2]
 
     print("=== 4. Second run is fully cached; parameter change re-runs only step & descendants ===")
-    exec_counts: Dict[str, int] = {"load": 0, "featurize": 0, "train": 0, "eval": 0, "side": 0}
+    exec_counts: dict[str, int] = {"load": 0, "featurize": 0, "train": 0, "eval": 0, "side": 0}
     count_lock = threading.Lock()
 
     def counted(name: str, fn: StepFn) -> StepFn:

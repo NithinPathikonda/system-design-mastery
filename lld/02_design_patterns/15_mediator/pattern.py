@@ -9,10 +9,12 @@ under a lock while dispatching colleague notifications outside the lock.
 """
 
 from __future__ import annotations
-from collections import deque
-from dataclasses import dataclass
+
 import threading
-from typing import Callable, Deque, Dict, List, Optional, Protocol, Tuple
+from collections import deque
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Protocol
 
 
 class MediatorError(Exception):
@@ -35,7 +37,7 @@ class InvalidOperationError(MediatorError):
 class TowerMessage:
     recipient: str
     event: str
-    runway_id: Optional[str] = None
+    runway_id: str | None = None
     detail: str = ""
 
 
@@ -47,8 +49,8 @@ class DispatchFailure:
 
 class TowerMediator(Protocol):
     def register(self, aircraft: AircraftColleague) -> None: ...
-    def request_landing(self, callsign: str, *, emergency: bool = False) -> Optional[str]: ...
-    def vacate_runway(self, callsign: str, runway_id: str) -> Tuple[Optional[str], Tuple[DispatchFailure, ...]]: ...
+    def request_landing(self, callsign: str, *, emergency: bool = False) -> str | None: ...
+    def vacate_runway(self, callsign: str, runway_id: str) -> tuple[str | None, tuple[DispatchFailure, ...]]: ...
 
 
 class AircraftColleague(Protocol):
@@ -65,21 +67,21 @@ class Aircraft:
         callsign: str,
         tower: TowerMediator,
         *,
-        on_message_hook: Optional[Callable[[TowerMessage], None]] = None,
+        on_message_hook: Callable[[TowerMessage], None] | None = None,
     ) -> None:
         if not callsign.strip():
             raise InvalidOperationError("callsign must be non-empty")
         self.callsign = callsign.strip().upper()
         self._tower = tower
         self._hook = on_message_hook
-        self.inbox: List[TowerMessage] = []
+        self.inbox: list[TowerMessage] = []
         self._lock = threading.Lock()
         self._tower.register(self)
 
-    def request_landing(self, *, emergency: bool = False) -> Optional[str]:
+    def request_landing(self, *, emergency: bool = False) -> str | None:
         return self._tower.request_landing(self.callsign, emergency=emergency)
 
-    def vacate_runway(self, runway_id: str) -> Tuple[Optional[str], Tuple[DispatchFailure, ...]]:
+    def vacate_runway(self, runway_id: str) -> tuple[str | None, tuple[DispatchFailure, ...]]:
         return self._tower.vacate_runway(self.callsign, runway_id)
 
     def on_tower_message(self, message: TowerMessage) -> None:
@@ -95,15 +97,15 @@ class AirTrafficControlTower:
     queue with emergency priority, and out-of-lock message delivery.
     """
 
-    def __init__(self, runway_ids: Tuple[str, ...]) -> None:
+    def __init__(self, runway_ids: tuple[str, ...]) -> None:
         if not runway_ids or len(set(runway_ids)) != len(runway_ids):
             raise InvalidOperationError("runway_ids must be non-empty and unique")
-        self._runways: Dict[str, Optional[str]] = {r: None for r in runway_ids}
-        self._aircraft: Dict[str, AircraftColleague] = {}
-        self._emergency_queue: Deque[str] = deque()
-        self._normal_queue: Deque[str] = deque()
+        self._runways: dict[str, str | None] = {r: None for r in runway_ids}
+        self._aircraft: dict[str, AircraftColleague] = {}
+        self._emergency_queue: deque[str] = deque()
+        self._normal_queue: deque[str] = deque()
         # Every message that could not be delivered; a real system alerts on these.
-        self.dispatch_failures: List[DispatchFailure] = []
+        self.dispatch_failures: list[DispatchFailure] = []
         self._lock = threading.Lock()
 
     def register(self, aircraft: AircraftColleague) -> None:
@@ -112,13 +114,13 @@ class AirTrafficControlTower:
                 raise DuplicateAircraftError(f"aircraft '{aircraft.callsign}' already registered")
             self._aircraft[aircraft.callsign] = aircraft
 
-    def runway_occupant(self, runway_id: str) -> Optional[str]:
+    def runway_occupant(self, runway_id: str) -> str | None:
         with self._lock:
             return self._runways[runway_id]
 
     def _notify_colleague(
         self, colleague: AircraftColleague, msg: TowerMessage
-    ) -> Optional[DispatchFailure]:
+    ) -> DispatchFailure | None:
         try:
             colleague.on_tower_message(msg)
             return None
@@ -128,9 +130,9 @@ class AirTrafficControlTower:
                 self.dispatch_failures.append(failure)
             return failure
 
-    def request_landing(self, callsign: str, *, emergency: bool = False) -> Optional[str]:
-        assigned_runway: Optional[str] = None
-        notifications: List[Tuple[AircraftColleague, TowerMessage]] = []
+    def request_landing(self, callsign: str, *, emergency: bool = False) -> str | None:
+        assigned_runway: str | None = None
+        notifications: list[tuple[AircraftColleague, TowerMessage]] = []
 
         with self._lock:
             colleague = self._aircraft.get(callsign)
@@ -166,14 +168,14 @@ class AirTrafficControlTower:
 
     def vacate_runway(
         self, callsign: str, runway_id: str
-    ) -> Tuple[Optional[str], Tuple[DispatchFailure, ...]]:
+    ) -> tuple[str | None, tuple[DispatchFailure, ...]]:
         """
         Frees `runway_id` and immediately assigns it to the next waiting aircraft
         (emergency queue ahead of normal FIFO queue).
         Returns (next_cleared_callsign, dispatch_failures).
         """
-        next_callsign: Optional[str] = None
-        notifications: List[Tuple[AircraftColleague, TowerMessage]] = []
+        next_callsign: str | None = None
+        notifications: list[tuple[AircraftColleague, TowerMessage]] = []
 
         with self._lock:
             if runway_id not in self._runways:
@@ -205,7 +207,7 @@ class AirTrafficControlTower:
                         (peer, TowerMessage(cs, "RUNWAY_STATUS", runway_id, f"vacated_by={callsign}"))
                     )
 
-        failures: List[DispatchFailure] = []
+        failures: list[DispatchFailure] = []
         for target, msg in notifications:
             err = self._notify_colleague(target, msg)
             if err is not None:
@@ -265,15 +267,15 @@ if __name__ == "__main__":
 
     # 4. Edge case: 10 concurrent aircraft across 2 runways never double-occupy a runway
     busy_tower = AirTrafficControlTower(("RWY-A", "RWY-B"))
-    landed: List[str] = []
+    landed: list[str] = []
     landed_lock = threading.Lock()
-    active_on_runway: Dict[str, int] = {"RWY-A": 0, "RWY-B": 0}
+    active_on_runway: dict[str, int] = {"RWY-A": 0, "RWY-B": 0}
     occ_lock = threading.Lock()
     barrier = threading.Barrier(10)
 
     def fly(idx: int) -> None:
         cleared = threading.Event()
-        assigned: List[str] = []
+        assigned: list[str] = []
 
         def on_msg(msg: TowerMessage) -> None:
             if msg.event == "CLEARED_TO_LAND" and msg.runway_id is not None:

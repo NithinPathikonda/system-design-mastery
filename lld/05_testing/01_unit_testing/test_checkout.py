@@ -4,13 +4,22 @@ Each test has three parts: arrange, act, assert. Each name states one rule.
 """
 
 from __future__ import annotations
-from concurrent.futures import ThreadPoolExecutor
-import threading
-from typing import Callable, Dict, List, Optional
-import unittest
 
-from checkout import (CheckoutService, InvalidOrderError, OrderConflictError, OrderNotFoundError,
-                      OrderStatus, OutOfStockError, PaymentDeclinedError, PaymentTimeoutError)
+import threading
+import unittest
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
+
+from checkout import (
+    CheckoutService,
+    InvalidOrderError,
+    OrderConflictError,
+    OrderNotFoundError,
+    OrderStatus,
+    OutOfStockError,
+    PaymentDeclinedError,
+    PaymentTimeoutError,
+)
 
 WAIT_S = 5
 
@@ -18,13 +27,13 @@ WAIT_S = 5
 class FakeGateway:
     """A fake: a small working stand-in that we control. No network, no sleeping."""
 
-    def __init__(self, error: Optional[Exception] = None,
-                 on_charge: Optional[Callable[[], None]] = None) -> None:
+    def __init__(self, error: Exception | None = None,
+                 on_charge: Callable[[], None] | None = None) -> None:
         self.error = error
         self.on_charge = on_charge
-        self.on_find: Optional[Callable[[], object]] = None
-        self.results: Dict[str, bool] = {}
-        self.charged: List[str] = []
+        self.on_find: Callable[[], object] | None = None
+        self.results: dict[str, bool] = {}
+        self.charged: list[str] = []
         self._lock = threading.Lock()
 
     def charge(self, order_id: str, cents: int) -> None:
@@ -35,7 +44,7 @@ class FakeGateway:
         if self.error is not None:
             raise self.error
 
-    def find_result(self, order_id: str) -> Optional[bool]:
+    def find_result(self, order_id: str) -> bool | None:
         if self.on_find is not None:
             self.on_find()
         return self.results.get(order_id)

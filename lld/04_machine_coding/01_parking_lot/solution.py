@@ -10,13 +10,15 @@ Money is in integer minor units. The clock is injected, so tests control time.
 """
 
 from __future__ import annotations
-from dataclasses import dataclass
-from enum import Enum, auto
+
 import heapq
 import itertools
 import threading
 import time
-from typing import Callable, Mapping, Protocol, Sequence
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
+from enum import Enum, auto
+from typing import Protocol
 
 
 class ParkingError(Exception):

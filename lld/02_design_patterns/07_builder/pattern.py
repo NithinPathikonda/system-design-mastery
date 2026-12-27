@@ -8,9 +8,10 @@ mappings with MappingProxyType so callers cannot mutate built configs.
 """
 
 from __future__ import annotations
+
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from types import MappingProxyType
-from typing import Dict, Mapping, Optional
 
 
 class ConfigBuildError(Exception):
@@ -44,16 +45,16 @@ class DatabaseConfigBuilder:
     """Fluent Builder for DatabaseConfig with single- and cross-field validation."""
 
     def __init__(self) -> None:
-        self._host: Optional[str] = None
+        self._host: str | None = None
         self._port: int = 5432
-        self._database_name: Optional[str] = None
-        self._username: Optional[str] = None
-        self._password: Optional[str] = None
+        self._database_name: str | None = None
+        self._username: str | None = None
+        self._password: str | None = None
         self._min_connections: int = 1
         self._max_connections: int = 10
         self._timeout_seconds: float = 30.0
         self._ssl_enabled: bool = True
-        self._connection_properties: Dict[str, str] = {}
+        self._connection_properties: dict[str, str] = {}
 
     def with_host(self, host: str) -> DatabaseConfigBuilder:
         if not host.strip():

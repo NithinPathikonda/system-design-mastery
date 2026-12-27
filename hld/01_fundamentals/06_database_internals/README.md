@@ -27,7 +27,7 @@ Three ideas explain most database behaviour:
 - A **covering index** contains every column the query needs, so the table itself need not be read.
 
 **Isolation: the SQL standard's minimum promises**
-| Level | Dirty read | Non-repeatable read | Phantom | 
+| Level | Dirty read | Non-repeatable read | Phantom |
 |---|---|---|---|
 | Read uncommitted | Possible | Possible | Possible |
 | Read committed | No | Possible | Possible |

@@ -9,12 +9,14 @@ duplicating orchestration, stage tracking, or error reporting.
 """
 
 from __future__ import annotations
-from abc import ABC, abstractmethod
+
 import csv
-from dataclasses import dataclass
 import io
 import json
-from typing import Any, Dict, List, Mapping, Sequence, Tuple, final
+from abc import ABC, abstractmethod
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from typing import Any, final
 
 
 class IngestionError(Exception):
@@ -34,7 +36,7 @@ class IngestionReport:
     pipeline_name: str
     extracted_count: int
     loaded_count: int
-    stages_run: Tuple[str, ...]
+    stages_run: tuple[str, ...]
 
 
 class DataIngestionPipeline(ABC):
@@ -45,7 +47,7 @@ class DataIngestionPipeline(ABC):
 
     @final
     def run(self, raw_source: str) -> IngestionReport:
-        stages: List[str] = []
+        stages: list[str] = []
         current_stage = "validate"
         try:
             stages.append(current_stage)
@@ -85,10 +87,10 @@ class DataIngestionPipeline(ABC):
 
     # --- Primitive abstract steps subclasses MUST implement ---
     @abstractmethod
-    def extract(self, raw_source: str) -> List[Dict[str, Any]]: ...
+    def extract(self, raw_source: str) -> list[dict[str, Any]]: ...
 
     @abstractmethod
-    def transform(self, records: Sequence[Mapping[str, Any]]) -> List[Dict[str, Any]]: ...
+    def transform(self, records: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]: ...
 
     @abstractmethod
     def load(self, records: Sequence[Mapping[str, Any]]) -> int: ...
@@ -108,17 +110,17 @@ class CsvUserPipeline(DataIngestionPipeline):
     """Ingests CSV user rows, normalizes emails, and stores deduplicated users."""
 
     def __init__(self) -> None:
-        self.stored_users: Dict[str, Dict[str, str]] = {}
-        self.errors_seen: List[Tuple[str, str]] = []
+        self.stored_users: dict[str, dict[str, str]] = {}
+        self.errors_seen: list[tuple[str, str]] = []
 
-    def extract(self, raw_source: str) -> List[Dict[str, Any]]:
+    def extract(self, raw_source: str) -> list[dict[str, Any]]:
         reader = csv.DictReader(io.StringIO(raw_source.strip()))
         if not reader.fieldnames or {"id", "email"} - set(reader.fieldnames):
             raise SourceValidationError("CSV must include 'id' and 'email' headers")
         return [dict(row) for row in reader]
 
-    def transform(self, records: Sequence[Mapping[str, Any]]) -> List[Dict[str, Any]]:
-        out: List[Dict[str, Any]] = []
+    def transform(self, records: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
+        out: list[dict[str, Any]] = []
         for idx, rec in enumerate(records):
             uid = str(rec.get("id", "")).strip()
             email = str(rec.get("email", "")).strip().lower()
@@ -143,10 +145,10 @@ class JsonEventPipeline(DataIngestionPipeline):
 
     def __init__(self, *, max_batch_size: int = 100) -> None:
         self._max_batch_size = max_batch_size
-        self.stored_events: List[Dict[str, Any]] = []
-        self.completed_reports: List[IngestionReport] = []
+        self.stored_events: list[dict[str, Any]] = []
+        self.completed_reports: list[IngestionReport] = []
 
-    def extract(self, raw_source: str) -> List[Dict[str, Any]]:
+    def extract(self, raw_source: str) -> list[dict[str, Any]]:
         try:
             parsed = json.loads(raw_source)
         except json.JSONDecodeError as exc:
@@ -155,8 +157,8 @@ class JsonEventPipeline(DataIngestionPipeline):
             raise SourceValidationError("JSON root must be a list of objects")
         return parsed
 
-    def transform(self, records: Sequence[Mapping[str, Any]]) -> List[Dict[str, Any]]:
-        cleaned: List[Dict[str, Any]] = []
+    def transform(self, records: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
+        cleaned: list[dict[str, Any]] = []
         for rec in records:
             if not isinstance(rec, Mapping) or "type" not in rec:
                 raise RecordTransformError("every event must be a dict with 'type'")
@@ -218,7 +220,7 @@ if __name__ == "__main__":
 
     # 6. Edge case: incomplete subclass missing abstractmethod cannot be instantiated
     class IncompletePipeline(DataIngestionPipeline):
-        def extract(self, raw_source: str) -> List[Dict[str, Any]]:
+        def extract(self, raw_source: str) -> list[dict[str, Any]]:
             return []
 
     try:

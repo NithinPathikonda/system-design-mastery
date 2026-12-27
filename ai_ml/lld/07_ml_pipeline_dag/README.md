@@ -148,4 +148,3 @@ stateDiagram-v2
 ```
 
 **Say while drawing:** `PipelineBuilder.build()` validates cycles and missing dependencies up front before any step executes. At runtime `DAGRunner` hashes each step's `code_version`, `params`, and parent outputs to query `StepCache`, runs independent steps at the same time with no lock held, and marks downstream dependents `SKIPPED` if a parent ends `FAILED`.
-

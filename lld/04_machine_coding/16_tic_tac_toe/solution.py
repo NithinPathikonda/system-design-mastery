@@ -14,11 +14,11 @@ Highlights:
 
 from __future__ import annotations
 
+import threading
+from collections.abc import Callable
 from dataclasses import dataclass
 from enum import Enum, auto
-import threading
-from typing import Callable, Protocol
-
+from typing import Protocol
 
 # ---------------------------------------------------------------------------
 # Domain Exceptions

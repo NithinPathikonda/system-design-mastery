@@ -173,4 +173,3 @@ sequenceDiagram
 ```
 
 **Say while drawing:** Each tenant has its own `_TenantBucket` lock so one noisy tenant never blocks another, and RPM, TPM, and concurrency checks happen in one atomic reservation before releasing the lock. On timeout the concurrency slot is freed while worst-case tokens stay held in `_UnknownReservation` until `reconcile_reservation()` settles actual usage.
-

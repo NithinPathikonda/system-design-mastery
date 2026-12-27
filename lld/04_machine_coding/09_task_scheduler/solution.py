@@ -7,14 +7,16 @@ Strategy: a Schedule decides the next run, so one-off, interval and cron share o
 """
 
 from __future__ import annotations
-from dataclasses import dataclass, field
-from datetime import datetime, timedelta, timezone
+
 import heapq
 import itertools
 import logging
 import threading
 import time
-from typing import Callable, FrozenSet, List, Optional, Protocol, Tuple
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
+from typing import Protocol
 
 Task = Callable[[], None]
 logger = logging.getLogger(__name__)
@@ -33,13 +35,13 @@ class SchedulerClosedError(SchedulerError):
 
 
 class Schedule(Protocol):
-    def next_run(self, after: float) -> Optional[float]:
+    def next_run(self, after: float) -> float | None:
         """Next run strictly after this timestamp, or None when finished."""
         ...
 
 
 class Once:
-    def next_run(self, after: float) -> Optional[float]:
+    def next_run(self, after: float) -> float | None:
         return None
 
 
@@ -51,7 +53,7 @@ class Every:
         if self.interval_s <= 0:
             raise SchedulerError("interval must be positive")
 
-    def next_run(self, after: float) -> Optional[float]:
+    def next_run(self, after: float) -> float | None:
         return after + self.interval_s
 
 
@@ -75,7 +77,7 @@ class Cron:
         self._either_day = not parts[2].startswith("*") and not parts[4].startswith("*")
 
     @staticmethod
-    def _parse(text: str, low: int, high: int) -> FrozenSet[int]:
+    def _parse(text: str, low: int, high: int) -> frozenset[int]:
         values = set()
         for item in text.split(","):
             try:
@@ -99,8 +101,8 @@ class Cron:
         by_date, by_weekday = t.day in self._days, t.isoweekday() % 7 in self._weekdays
         return (by_date or by_weekday) if self._either_day else (by_date and by_weekday)
 
-    def next_run(self, after: float) -> Optional[float]:
-        t = datetime.fromtimestamp(after, timezone.utc).replace(second=0, microsecond=0) + timedelta(minutes=1)
+    def next_run(self, after: float) -> float | None:
+        t = datetime.fromtimestamp(after, UTC).replace(second=0, microsecond=0) + timedelta(minutes=1)
         limit = t + timedelta(days=366 * 8)  # covers Feb 29 even across a skipped leap year
         while t < limit:  # skip whole months, days and hours instead of testing every minute
             if t.month not in self._months:
@@ -133,7 +135,7 @@ class Job:
 class TaskScheduler:
     def __init__(self, workers: int = 4, clock: Callable[[], float] = time.time) -> None:
         self._clock = clock
-        self._heap: List[Tuple[float, int, Job]] = []
+        self._heap: list[tuple[float, int, Job]] = []
         self._tiebreak = itertools.count()  # equal times run in the order they were added
         self._cond = threading.Condition()
         self._closed = False
@@ -170,7 +172,7 @@ class TaskScheduler:
             self._cond.notify()  # wake a worker: this task may be the new earliest
         return job
 
-    def _take_due(self) -> Optional[Tuple[float, Job]]:
+    def _take_due(self) -> tuple[float, Job] | None:
         with self._cond:
             while not self._closed:
                 if not self._heap:
@@ -211,7 +213,7 @@ class TaskScheduler:
 
 if __name__ == "__main__":
     logger.disabled = True
-    utc = lambda *a: datetime(*a, tzinfo=timezone.utc).timestamp()
+    utc = lambda *a: datetime(*a, tzinfo=UTC).timestamp()
 
     print("=== Cron parser ===")
     for expression, after, expected in (
@@ -232,7 +234,7 @@ if __name__ == "__main__":
             pass
 
     print("=== Order follows due time, and an earlier task wakes a sleeping worker ===")
-    order: List[str] = []
+    order: list[str] = []
     done = threading.Event()
     scheduler = TaskScheduler(workers=1)
     scheduler.schedule_after(30, lambda: order.append("much later"))
@@ -243,7 +245,7 @@ if __name__ == "__main__":
 
     print("=== A failing task does not kill its worker; cancel works ===")
     done.clear()
-    ran: List[int] = []
+    ran: list[int] = []
     scheduler.schedule_after(0, lambda: 1 / 0)
     scheduler.schedule_after(0.02, lambda: ran.append(1)).cancel()
     scheduler.schedule_after(0.05, done.set)

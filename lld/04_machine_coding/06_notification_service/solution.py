@@ -7,13 +7,15 @@ Also     : user opt-outs, templates, and idempotency keys against double sends.
 """
 
 from __future__ import annotations
-from dataclasses import dataclass
-from enum import Enum
+
 import math
 import string
 import threading
 import time
-from typing import Callable, Dict, List, Mapping, Optional, Protocol, Sequence, Set, Tuple
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
+from enum import Enum
+from typing import Protocol
 
 
 class Channel(Enum):
@@ -133,7 +135,7 @@ class RateLimitedProvider:
 
 class TemplateStore:
     def __init__(self) -> None:
-        self._templates: Dict[str, string.Template] = {}
+        self._templates: dict[str, string.Template] = {}
 
     def register(self, name: str, text: str) -> None:
         self._templates[name] = string.Template(text)
@@ -151,10 +153,10 @@ class NotificationService:
     def __init__(self, providers: Mapping[Channel, Provider], templates: TemplateStore) -> None:
         self._providers = dict(providers)
         self._templates = templates
-        self._users: Dict[str, User] = {}
-        self._opt_outs: Set[Tuple[str, Channel]] = set()
+        self._users: dict[str, User] = {}
+        self._opt_outs: set[tuple[str, Channel]] = set()
         # (user, key, channel) -> (message body, what a repeated call is told)
-        self._claims: Dict[Tuple[str, str, Channel], Tuple[str, DeliveryResult]] = {}
+        self._claims: dict[tuple[str, str, Channel], tuple[str, DeliveryResult]] = {}
         self._lock = threading.Lock()
 
     def add_user(self, user: User) -> None:
@@ -166,7 +168,7 @@ class NotificationService:
             (self._opt_outs.add if opted_out else self._opt_outs.discard)((user_id, channel))
 
     def notify(self, user_id: str, template: str, variables: Mapping[str, object],
-               channels: Sequence[Channel], idempotency_key: Optional[str] = None) -> List[DeliveryResult]:
+               channels: Sequence[Channel], idempotency_key: str | None = None) -> list[DeliveryResult]:
         body = self._templates.render(template, variables)  # fail before anything is sent
         with self._lock:
             user = self._users.get(user_id)
@@ -175,7 +177,7 @@ class NotificationService:
         # One channel failing must not stop the others.
         return [self._deliver(user, channel, body, idempotency_key) for channel in channels]
 
-    def _deliver(self, user: User, channel: Channel, body: str, key: Optional[str]) -> DeliveryResult:
+    def _deliver(self, user: User, channel: Channel, body: str, key: str | None) -> DeliveryResult:
         provider, address = self._providers.get(channel), user.addresses.get(channel)
         claim = (user.user_id, key, channel) if key is not None else None
         with self._lock:
@@ -189,7 +191,7 @@ class NotificationService:
                     return answer if body == first_body else DeliveryResult(channel, Status.KEY_CONFLICT)
                 # Claim before sending, so parallel calls cannot both send.
                 self._claims[claim] = (body, DeliveryResult(channel, Status.IN_PROGRESS))
-        repeat: Optional[DeliveryResult] = None  # None: drop the claim, so the caller can try again
+        repeat: DeliveryResult | None = None  # None: drop the claim, so the caller can try again
         try:
             provider.send(OutboundMessage(address, body))
             result = DeliveryResult(channel, Status.SENT)
@@ -210,7 +212,7 @@ class NotificationService:
 
 class FakeProvider:
     def __init__(self, errors: Sequence[Exception] = ()) -> None:
-        self.sent: List[OutboundMessage] = []
+        self.sent: list[OutboundMessage] = []
         self.attempts = 0
         self._errors = list(errors)
 
@@ -233,7 +235,7 @@ if __name__ == "__main__":
         return s
 
     print("=== Retry recovers; a permanent error is not retried and does not block others ===")
-    sleeps: List[float] = []
+    sleeps: list[float] = []
     sms = FakeProvider([TransientSendError("timeout"), TransientSendError("timeout")])
     email = FakeProvider([PermanentSendError("bad address")])
     push = FakeProvider()
@@ -276,7 +278,7 @@ if __name__ == "__main__":
     assert statuses == [Status.FAILED, Status.SENT, Status.DUPLICATE]
 
     print("=== A full quota is reported at once, without retries; bad settings are refused ===")
-    waits: List[float] = []
+    waits: list[float] = []
     quota = RateLimitedProvider(FakeProvider(), capacity=1, refill_per_s=1, clock=lambda: 0.0)
     service = build(sms=RetryingProvider(quota, sleep=waits.append))
     statuses = [service.notify("u1", "otp", values, [Channel.SMS], key)[0].status for key in ("q1", "q2")]
@@ -298,7 +300,7 @@ if __name__ == "__main__":
     assert again.status is Status.FAILED and "unknown" in again.detail  # not sent a second time
 
     print("=== Same key: a different message is refused, and a running send is not called a duplicate ===")
-    seen: List[Status] = []
+    seen: list[Status] = []
 
     class SlowProvider:
         def send(self, message: OutboundMessage) -> None:

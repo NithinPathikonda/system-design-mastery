@@ -7,9 +7,11 @@
 """
 
 from __future__ import annotations
+
 from abc import ABC, abstractmethod
+from collections.abc import Callable
 from dataclasses import FrozenInstanceError, dataclass
-from typing import Callable, Protocol
+from typing import Protocol
 
 
 class BankError(Exception):

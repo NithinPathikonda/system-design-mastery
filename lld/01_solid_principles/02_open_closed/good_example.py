@@ -7,10 +7,11 @@ PaymentStrategy Protocol without editing PaymentService or existing methods.
 """
 
 from __future__ import annotations
+
+import threading
 from dataclasses import dataclass
 from decimal import Decimal
-import threading
-from typing import Dict, Protocol
+from typing import Protocol
 
 
 class PaymentError(Exception):
@@ -120,7 +121,7 @@ class PaymentService:
     """
 
     def __init__(self) -> None:
-        self._completed: Dict[str, PaymentReceipt] = {}
+        self._completed: dict[str, PaymentReceipt] = {}
         self._in_flight: set[str] = set()
         self._lock = threading.Lock()
 

@@ -12,15 +12,15 @@ Highlights:
 
 from __future__ import annotations
 
-from collections import deque
-from contextlib import contextmanager
-from dataclasses import dataclass
-from enum import Enum, auto
 import itertools
 import threading
 import time
-from typing import Callable, Generic, Iterator, TypeVar
-
+from collections import deque
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass
+from enum import Enum, auto
+from typing import Generic, TypeVar
 
 T = TypeVar("T")
 

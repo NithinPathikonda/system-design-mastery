@@ -9,10 +9,11 @@ transitions with a lock so concurrent ship/cancel calls cannot both succeed.
 """
 
 from __future__ import annotations
-from abc import ABC
-from dataclasses import dataclass
+
 import threading
-from typing import Callable, List, Optional, Tuple
+from abc import ABC
+from collections.abc import Callable
+from dataclasses import dataclass
 
 
 class OrderStateError(Exception):
@@ -116,12 +117,12 @@ class Order:
     outside `_lock` so external listeners cannot deadlock the order state machine.
     """
 
-    def __init__(self, order_id: str, on_transition: Optional[TransitionHook] = None) -> None:
+    def __init__(self, order_id: str, on_transition: TransitionHook | None = None) -> None:
         if not order_id.strip():
             raise InvalidOrderIdError("order_id must be non-empty")
         self.order_id = order_id
         self._state: OrderState = CREATED
-        self._history: List[TransitionRecord] = []
+        self._history: list[TransitionRecord] = []
         self._on_transition = on_transition
         self._lock = threading.Lock()
 
@@ -131,7 +132,7 @@ class Order:
             return self._state.name
 
     @property
-    def history(self) -> Tuple[TransitionRecord, ...]:
+    def history(self) -> tuple[TransitionRecord, ...]:
         with self._lock:
             return tuple(self._history)
 
@@ -162,7 +163,7 @@ class Order:
 
 if __name__ == "__main__":
     # 1. Happy path: CREATED -> PAID -> SHIPPED -> DELIVERED
-    events: List[TransitionRecord] = []
+    events: list[TransitionRecord] = []
     order = Order("ORD-501", on_transition=events.append)
     assert order.state_name == "CREATED"
 
@@ -216,7 +217,7 @@ if __name__ == "__main__":
         raced = Order(f"RACE-{i}")
         raced.pay()
         barrier = threading.Barrier(2)
-        outcomes: List[str] = []
+        outcomes: list[str] = []
         out_lock = threading.Lock()
 
         def try_op(op_name: str, fn: Callable[[], TransitionRecord]) -> None:

@@ -159,4 +159,3 @@ stateDiagram-v2
 ```
 
 **Say while drawing:** Running experiments inside one `_LayerState` own disjoint `BucketRange` slices checked via `overlaps()`, while separate layers hash with distinct `layer_salt` values for orthogonal assignment. Exposure logging runs `ExposureLogger.record()` outside locks with idempotency keys and `reconcile_exposure()` for timeouts so a retried exposure is not counted twice and a timed-out one is settled instead of guessed.
-

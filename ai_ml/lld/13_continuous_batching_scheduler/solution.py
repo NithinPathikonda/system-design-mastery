@@ -15,13 +15,13 @@ Highlights:
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
-from enum import Enum, auto
 import itertools
 import math
 import threading
-from typing import Callable, Mapping, Protocol, Sequence
-
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, field
+from enum import Enum, auto
+from typing import Protocol
 
 # ---------------------------------------------------------------------------
 # Domain Exceptions

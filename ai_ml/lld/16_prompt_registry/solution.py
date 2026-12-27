@@ -13,14 +13,14 @@ Highlights:
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
 import hashlib
 import itertools
 import re
 import threading
 import time
-from typing import Callable, Mapping, Protocol
-
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, field
+from typing import Protocol
 
 # ---------------------------------------------------------------------------
 # Domain Exceptions

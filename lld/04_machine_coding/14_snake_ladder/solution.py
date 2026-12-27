@@ -7,10 +7,12 @@ Strategy: dice are pluggable and take an injected random source, so games can be
 """
 
 from __future__ import annotations
-from collections import deque
-from dataclasses import dataclass
+
 import random
-from typing import Deque, Dict, List, Mapping, Optional, Protocol, Sequence
+from collections import deque
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from typing import Protocol
 
 
 class GameError(Exception):
@@ -30,7 +32,7 @@ class Dice(Protocol):
 
 
 class NormalDice:
-    def __init__(self, rng: Optional[random.Random] = None) -> None:
+    def __init__(self, rng: random.Random | None = None) -> None:
         self._rng = rng or random.Random()
 
     def roll(self) -> int:
@@ -57,8 +59,8 @@ class MultiDice:
 
 
 class Board:
-    def __init__(self, size: int = 100, snakes: Optional[Mapping[int, int]] = None,
-                 ladders: Optional[Mapping[int, int]] = None) -> None:
+    def __init__(self, size: int = 100, snakes: Mapping[int, int] | None = None,
+                 ladders: Mapping[int, int] | None = None) -> None:
         snakes, ladders = dict(snakes or {}), dict(ladders or {})
         if size < 2:
             raise InvalidBoardError("the board needs at least 2 cells")
@@ -103,9 +105,9 @@ class Game:
             raise GameError("players must be present and unique")
         self._board = board
         self._dice = dice
-        self._queue: Deque[str] = deque(players)
-        self.positions: Dict[str, int] = {p: 0 for p in players}  # 0 is off the board
-        self.winner: Optional[str] = None
+        self._queue: deque[str] = deque(players)
+        self.positions: dict[str, int] = {p: 0 for p in players}  # 0 is off the board
+        self.winner: str | None = None
 
     def play_turn(self) -> Turn:
         if self.winner:
@@ -121,7 +123,7 @@ class Game:
             self._queue.rotate(-1)
         return Turn(player, rolled, start, end)
 
-    def play(self, max_turns: int = 100_000) -> Optional[str]:
+    def play(self, max_turns: int = 100_000) -> str | None:
         """The limit matters: with even-only dice a player can be stuck on 99 forever."""
         for _ in range(max_turns):
             if self.play_turn().end == self._board.size:
@@ -141,7 +143,7 @@ if __name__ == "__main__":
     print("=== Turns, a ladder, a snake, exact finish ===")
     board = Board(20, snakes={15: 4}, ladders={3: 12})
     game = Game(board, ["ann", "bob"], ScriptedDice([3, 5, 3, 6, 6, 6, 6, 6, 2, 3]))
-    turns: List[Turn] = [game.play_turn() for _ in range(3)]
+    turns: list[Turn] = [game.play_turn() for _ in range(3)]
     assert turns[0] == Turn("ann", 3, 0, 12)   # ladder
     assert turns[1] == Turn("bob", 5, 0, 5)
     assert turns[2] == Turn("ann", 3, 12, 4)   # snake

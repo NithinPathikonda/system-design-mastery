@@ -4,9 +4,10 @@ The queries are read from README.md, so the page and this check cannot disagree.
 """
 
 from __future__ import annotations
-from pathlib import Path
+
 import re
 import sqlite3
+from pathlib import Path
 
 SCHEMA = """
 CREATE TABLE customers (id INTEGER PRIMARY KEY, name TEXT NOT NULL);

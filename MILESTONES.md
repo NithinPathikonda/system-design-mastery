@@ -253,6 +253,7 @@ Rules for both: simple English, no new facts without a source, and a different p
 2. Antigravity uses one branch per milestone, such as `antigravity/m6`, started from the latest `claude/dreamy-pascal-fyqc2i`.
 3. One commit per topic. No merging to `main`.
 4. Finish all P0 items in a milestone before P1, and P1 before P2.
+5. Run `pre-commit install` once per clone. Never skip a hook with `--no-verify`.
 
 ## 5. Prompt for Antigravity
 Paste this and change the milestone number each time.

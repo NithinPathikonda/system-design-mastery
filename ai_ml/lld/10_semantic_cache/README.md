@@ -169,4 +169,3 @@ sequenceDiagram
 ```
 
 **Say while drawing:** Cache partitions isolate entries by `(tenant_id, model_version, system_prompt)` so one tenant or prompt version can never read another's answer. Concurrent misses on the same normalized prompt coalesce behind one `_InFlight` event, and stamping each computation with its partition `generation` stops a stale `reconcile_computation()` from repopulating an invalidated partition.
-

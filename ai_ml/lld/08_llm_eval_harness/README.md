@@ -161,4 +161,3 @@ flowchart TD
 ```
 
 **Say while drawing:** Deterministic scorers and `LLMJudgeScorer` share the same `Scorer` protocol, and `WeightedScorer` composes them cleanly. Failed calls stay tracked as `ERROR` cases rather than being silently dropped or zeroed, and `compare()` gates the mean change overall and per tag, so one worse subgroup cannot hide behind a good average. The seeded bootstrap interval is reported next to it to show how sure we are.
-

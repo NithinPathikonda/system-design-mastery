@@ -25,7 +25,7 @@ class UserManager:
 
     def send_welcome_email(self) -> None:
         # Email formatting / SMTP protocol reason to change
-        print(f"[EMAIL] Connecting to smtp.mail.com:587...")
+        print("[EMAIL] Connecting to smtp.mail.com:587...")
         print(f"[EMAIL] To: {self.email} -> Welcome to the platform, {self.username}!")
 
 

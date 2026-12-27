@@ -7,9 +7,7 @@ Strategy                : pluggable sinks and formatters.
 """
 
 from __future__ import annotations
-from dataclasses import dataclass, field
-from datetime import datetime, timezone
-from enum import IntEnum
+
 import io
 import json
 import os
@@ -18,7 +16,11 @@ import sys
 import tempfile
 import threading
 import time
-from typing import Callable, Dict, List, Mapping, Optional, Protocol, Sequence, TextIO, Tuple, Union
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from enum import IntEnum
+from typing import Protocol, TextIO
 
 
 class LoggingError(Exception):
@@ -58,7 +60,7 @@ class Formatter(Protocol):
 
 
 def _iso(timestamp: float) -> str:
-    return datetime.fromtimestamp(timestamp, timezone.utc).isoformat(timespec="milliseconds")
+    return datetime.fromtimestamp(timestamp, UTC).isoformat(timespec="milliseconds")
 
 
 class TextFormatter:
@@ -84,7 +86,7 @@ class Sink(Protocol):
 
 
 class ConsoleSink:
-    def __init__(self, stream: Optional[TextIO] = None) -> None:
+    def __init__(self, stream: TextIO | None = None) -> None:
         self._stream = stream or sys.stdout
 
     def write(self, line: str) -> None:
@@ -108,11 +110,11 @@ class FileSink(ConsoleSink):
 class NetworkSink:
     """Batches lines. The transport is injected, for example an HTTP POST."""
 
-    def __init__(self, send: Callable[[List[str]], None], batch_size: int = 100) -> None:
+    def __init__(self, send: Callable[[list[str]], None], batch_size: int = 100) -> None:
         _require_positive_int("batch_size", batch_size)
         self._send = send
         self._batch_size = batch_size
-        self._batch: List[str] = []
+        self._batch: list[str] = []
 
     def write(self, line: str) -> None:
         self._batch.append(line)
@@ -134,11 +136,11 @@ class Handler:
     A handler belongs to one manager, because closing that manager closes its sink.
     """
 
-    def __init__(self, min_level: Level, sink: Sink, formatter: Optional[Formatter] = None) -> None:
+    def __init__(self, min_level: Level, sink: Sink, formatter: Formatter | None = None) -> None:
         self._min_level = min_level
         self._sink = sink
         self._formatter = formatter or TextFormatter()
-        self._next: Optional[Handler] = None
+        self._next: Handler | None = None
         self.is_attached = False
         self.failures = 0
 
@@ -169,7 +171,7 @@ class Handler:
             self.failures += 1
 
 
-_Item = Union[LogRecord, threading.Event, None]  # record, flush marker, or stop
+_Item = LogRecord | threading.Event | None  # record, flush marker, or stop
 
 
 class LogManager:
@@ -193,8 +195,8 @@ class LogManager:
         self._head = handlers[0]
         self.level = level
         self._clock = clock
-        self._queue: "queue.Queue[_Item]" = queue.Queue(capacity)
-        self._loggers: Dict[str, Logger] = {}
+        self._queue: queue.Queue[_Item] = queue.Queue(capacity)
+        self._loggers: dict[str, Logger] = {}
         self._lock = threading.Lock()
         self._closed = False
         self.dropped = 0
@@ -281,7 +283,7 @@ if __name__ == "__main__":
     print("=== Each sink has its own level; a broken sink does not stop the chain ===")
     console, sent = io.StringIO(), []
 
-    def offline(_lines: List[str]) -> None:
+    def offline(_lines: list[str]) -> None:
         raise ConnectionError("collector is down")
 
     fd, path = tempfile.mkstemp()
@@ -334,7 +336,7 @@ if __name__ == "__main__":
 
     logs = LogManager([Handler(Level.INFO, StuckSink(io.StringIO()))], capacity=10)
     begin = time.perf_counter()
-    for n in range(100):
+    for _ in range(100):
         logs.get_logger("x").info("hi")
     assert time.perf_counter() - begin < 1.0
     assert logs.dropped >= 89  # 10 queued, plus at most one in the writer's hands
@@ -353,7 +355,7 @@ if __name__ == "__main__":
             return
         raise AssertionError(f"expected {error.__name__}")
 
-    def console_handler(formatter: Optional[Formatter] = None) -> Tuple[io.StringIO, Handler]:
+    def console_handler(formatter: Formatter | None = None) -> tuple[io.StringIO, Handler]:
         stream = io.StringIO()
         return stream, Handler(Level.INFO, ConsoleSink(stream), formatter)
 

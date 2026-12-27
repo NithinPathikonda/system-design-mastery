@@ -8,11 +8,13 @@ Dependency Inversion Principle (DIP) - SDE-III Refactored
 """
 
 from __future__ import annotations
-from dataclasses import dataclass
-from decimal import Decimal
+
 import threading
 import time
-from typing import Callable, Dict, List, Optional, Protocol, Tuple
+from collections.abc import Callable
+from dataclasses import dataclass
+from decimal import Decimal
+from typing import Protocol
 
 Clock = Callable[[], float]
 
@@ -45,7 +47,7 @@ class OrderRecord:
 
 class OrderRepository(Protocol):
     def save(self, order: OrderRecord) -> None: ...
-    def get(self, order_id: str) -> Optional[OrderRecord]: ...
+    def get(self, order_id: str) -> OrderRecord | None: ...
 
 
 class NotificationService(Protocol):
@@ -59,7 +61,7 @@ class InMemoryOrderRepository:
 
     def __init__(self, *, should_fail: bool = False) -> None:
         self.should_fail = should_fail
-        self._orders: Dict[str, OrderRecord] = {}
+        self._orders: dict[str, OrderRecord] = {}
         self._lock = threading.Lock()
 
     def save(self, order: OrderRecord) -> None:
@@ -70,7 +72,7 @@ class InMemoryOrderRepository:
                 raise DuplicateOrderError(f"order '{order.order_id}' already exists")
             self._orders[order.order_id] = order
 
-    def get(self, order_id: str) -> Optional[OrderRecord]:
+    def get(self, order_id: str) -> OrderRecord | None:
         with self._lock:
             return self._orders.get(order_id)
 
@@ -79,7 +81,7 @@ class SimulatedPostgresOrderRepository:
     """Simulated production adapter implementing the same OrderRepository Protocol."""
 
     def __init__(self) -> None:
-        self._rows: Dict[str, OrderRecord] = {}
+        self._rows: dict[str, OrderRecord] = {}
         self._lock = threading.Lock()
 
     def save(self, order: OrderRecord) -> None:
@@ -88,7 +90,7 @@ class SimulatedPostgresOrderRepository:
                 raise DuplicateOrderError(f"unique_violation on orders.id={order.order_id}")
             self._rows[order.order_id] = order
 
-    def get(self, order_id: str) -> Optional[OrderRecord]:
+    def get(self, order_id: str) -> OrderRecord | None:
         with self._lock:
             return self._rows.get(order_id)
 
@@ -96,7 +98,7 @@ class SimulatedPostgresOrderRepository:
 class RecordingNotificationService:
     def __init__(self, *, should_fail: bool = False) -> None:
         self.should_fail = should_fail
-        self.sent_messages: List[Tuple[str, str]] = []
+        self.sent_messages: list[tuple[str, str]] = []
         self._lock = threading.Lock()
 
     def notify(self, recipient: str, message: str) -> None:
@@ -117,7 +119,7 @@ class OrderProcessor:
     ) -> None:
         self._repo = repo
         self._notifier = notifier
-        self.notification_failures: List[str] = []
+        self.notification_failures: list[str] = []
         self._clock = clock
 
     def checkout(self, order_id: str, customer_contact: str, amount_cents: int) -> OrderRecord:

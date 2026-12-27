@@ -168,4 +168,3 @@ sequenceDiagram
 ```
 
 **Say while drawing:** Each `_Conversation` owns its own `Lock`, and `compact_history()` snapshots turns up to `through_seq` before releasing the lock so new messages from `append_turn()` are never lost or blocked during summarization. If the summarizer times out, original turns stay intact until `reconcile_summary()` confirms or clears the pending job.
-

@@ -10,10 +10,12 @@ Not included: draws by repetition, the 50-move rule or insufficient material.
 """
 
 from __future__ import annotations
+
 from abc import ABC, abstractmethod
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Dict, FrozenSet, Iterator, List, NamedTuple, Optional, Type
+from typing import NamedTuple
 
 
 class ChessError(Exception):
@@ -65,7 +67,7 @@ class Square(NamedTuple):
     def __str__(self) -> str:
         return f"{'abcdefgh'[self.file]}{self.rank + 1}"
 
-    def step(self, df: int, dr: int) -> Optional[Square]:
+    def step(self, df: int, dr: int) -> Square | None:
         f, r = self.file + df, self.rank + dr
         return Square(f, r) if 0 <= f < 8 and 0 <= r < 8 else None
 
@@ -164,7 +166,7 @@ class Pawn(Piece):
                 yield square
 
     def moves(self, board: Board, at: Square) -> Iterator[Move]:
-        ends: List[Square] = []
+        ends: list[Square] = []
         one = at.step(0, self.color.forward)
         if one is not None and one not in board.pieces:
             ends.append(one)
@@ -182,14 +184,14 @@ class Pawn(Piece):
                 yield Move(at, end)
 
 
-PIECES: Dict[str, Type[Piece]] = {c.letter: c for c in (Pawn, Knight, Bishop, Rook, Queen, King)}
+PIECES: dict[str, type[Piece]] = {c.letter: c for c in (Pawn, Knight, Bishop, Rook, Queen, King)}
 
 
 @dataclass
 class Board:
-    pieces: Dict[Square, Piece] = field(default_factory=dict)
-    castling: FrozenSet[str] = frozenset()  # subset of {"wk", "wq", "bk", "bq"}
-    en_passant: Optional[Square] = None
+    pieces: dict[Square, Piece] = field(default_factory=dict)
+    castling: frozenset[str] = frozenset()  # subset of {"wk", "wq", "bk", "bq"}
+    en_passant: Square | None = None
 
     def is_attacked(self, square: Square, by: Color) -> bool:
         return any(piece.color is by and square in piece.attacks(self, at) for at, piece in self.pieces.items())
@@ -208,10 +210,10 @@ class MoveCommand:
     def __init__(self, board: Board, move: Move) -> None:
         self._board = board
         self.move = move
-        self._changed: Dict[Square, Optional[Piece]] = {}
+        self._changed: dict[Square, Piece | None] = {}
         self._castling, self._en_passant = board.castling, board.en_passant
 
-    def _set(self, square: Square, piece: Optional[Piece]) -> None:
+    def _set(self, square: Square, piece: Piece | None) -> None:
         self._changed.setdefault(square, self._board.pieces.get(square))
         if piece is None:
             self._board.pieces.pop(square, None)
@@ -266,10 +268,10 @@ class Game:
         self.board.castling = frozenset(("w" if c.isupper() else "b") + c.lower() for c in castling if c != "-")
         self.board.en_passant = None if en_passant == "-" else Square.parse(en_passant)
         self.turn = Color(turn)
-        self._undo: List[MoveCommand] = []
-        self._redo: List[MoveCommand] = []
+        self._undo: list[MoveCommand] = []
+        self._redo: list[MoveCommand] = []
 
-    def legal_moves(self) -> List[Move]:
+    def legal_moves(self) -> list[Move]:
         legal = []
         for at, piece in list(self.board.pieces.items()):
             if piece.color is not self.turn:

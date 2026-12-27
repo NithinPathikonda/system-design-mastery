@@ -10,13 +10,14 @@ Each component has one clear actor / reason to change:
 """
 
 from __future__ import annotations
-from dataclasses import dataclass, field
+
 import hashlib
 import hmac
 import secrets
 import threading
-from typing import Dict, List, Optional, Protocol, Tuple
 import uuid
+from dataclasses import dataclass, field
+from typing import Protocol
 
 
 class RegistrationError(Exception):
@@ -71,14 +72,14 @@ class PBKDF2PasswordHasher:
 
 class UserRepository(Protocol):
     def save_unique(self, user: User) -> None: ...
-    def find_by_username(self, username: str) -> Optional[User]: ...
+    def find_by_username(self, username: str) -> User | None: ...
 
 
 class InMemoryUserRepository:
     """Thread-safe repository enforcing case-insensitive username uniqueness atomically."""
 
     def __init__(self) -> None:
-        self._store: Dict[str, User] = {}
+        self._store: dict[str, User] = {}
         self._lock = threading.Lock()
 
     def save_unique(self, user: User) -> None:
@@ -88,7 +89,7 @@ class InMemoryUserRepository:
                 raise DuplicateUsernameError(f"username '{user.username}' already exists")
             self._store[key] = user
 
-    def find_by_username(self, username: str) -> Optional[User]:
+    def find_by_username(self, username: str) -> User | None:
         with self._lock:
             return self._store.get(username.strip().lower())
 
@@ -100,7 +101,7 @@ class EmailNotifier(Protocol):
 class RecordingEmailNotifier:
     def __init__(self, *, should_fail: bool = False) -> None:
         self.should_fail = should_fail
-        self.sent: List[Tuple[str, str]] = []
+        self.sent: list[tuple[str, str]] = []
         self._lock = threading.Lock()
 
     def send_welcome(self, email: str, username: str) -> None:
@@ -171,7 +172,7 @@ if __name__ == "__main__":
         pass
 
     race_barrier = threading.Barrier(10)
-    race_wins: List[str] = []
+    race_wins: list[str] = []
     win_lock = threading.Lock()
 
     def race_register(idx: int) -> None:

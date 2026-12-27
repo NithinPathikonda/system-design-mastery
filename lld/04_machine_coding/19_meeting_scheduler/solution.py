@@ -15,12 +15,12 @@ Highlights:
 from __future__ import annotations
 
 import bisect
-from dataclasses import dataclass
-from enum import Enum, auto
 import itertools
 import threading
-from typing import Callable, Mapping, Protocol, Sequence
-
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
+from enum import Enum, auto
+from typing import Protocol
 
 # ---------------------------------------------------------------------------
 # Domain Exceptions

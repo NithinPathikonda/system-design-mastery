@@ -137,4 +137,3 @@ sequenceDiagram
 ```
 
 **Say while drawing:** Callers block only on their own `Future`, while the worker holds the `Condition` just long enough to pull a batch. Expired items are dropped after that, before the model runs. The model always runs outside the lock so new requests keep queuing during inference, and if the model raises, the batch is split in half until only the bad request fails. A wrong number of outputs fails the whole batch, because nobody can tell which answer belongs to whom.
-

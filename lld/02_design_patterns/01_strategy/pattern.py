@@ -7,11 +7,11 @@ can select or swap pricing logic at runtime without modifying the engine.
 """
 
 from __future__ import annotations
-from dataclasses import dataclass
-from decimal import Decimal, ROUND_HALF_UP
-import threading
-from typing import Optional, Protocol
 
+import threading
+from dataclasses import dataclass
+from decimal import ROUND_HALF_UP, Decimal
+from typing import Protocol
 
 TWO_DP = Decimal("0.01")
 
@@ -112,7 +112,7 @@ class PricingEngine:
     def compute_total(
         self,
         context: OrderContext,
-        strategy_override: Optional[PricingStrategy] = None,
+        strategy_override: PricingStrategy | None = None,
     ) -> tuple[str, Decimal]:
         if strategy_override is not None:
             strategy = strategy_override

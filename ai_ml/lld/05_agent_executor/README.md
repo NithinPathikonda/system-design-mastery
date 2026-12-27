@@ -145,4 +145,3 @@ stateDiagram-v2
 ```
 
 **Say while drawing:** `AgentExecutor` checks `RunLimits` before every `next_step()` and again after it, so no tool runs once a limit is passed. No lock is held during model or tool calls. A failed tool is shown to the model as a result, and only a failed model call ends the run as `FAILED`. Side-effecting tools pass through `IdempotencyStore` via `begin()` and `finish()`, so a repeated key replays the saved `ToolResult` instead of acting twice.
-

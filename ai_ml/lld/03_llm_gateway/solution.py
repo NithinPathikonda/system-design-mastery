@@ -7,14 +7,16 @@ Providers here are fakes: nothing in this file touches the network.
 """
 
 from __future__ import annotations
-from collections import OrderedDict
-from dataclasses import dataclass
-from enum import Enum, auto
+
 import hashlib
 import json
 import threading
 import time
-from typing import Callable, Dict, List, Mapping, Optional, Protocol, Sequence, Tuple
+from collections import OrderedDict
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
+from enum import Enum, auto
+from typing import Protocol
 
 Clock = Callable[[], float]
 
@@ -72,16 +74,16 @@ class LLMProvider(Protocol):
 # --- Routing strategies -------------------------------------------------------
 
 class RoutingStrategy(Protocol):
-    def order(self, request: LLMRequest, providers: Sequence[LLMProvider]) -> List[LLMProvider]: ...
+    def order(self, request: LLMRequest, providers: Sequence[LLMProvider]) -> list[LLMProvider]: ...
 
 
 class PriorityRouting:
-    def order(self, request: LLMRequest, providers: Sequence[LLMProvider]) -> List[LLMProvider]:
+    def order(self, request: LLMRequest, providers: Sequence[LLMProvider]) -> list[LLMProvider]:
         return list(providers)
 
 
 class CheapestFirstRouting:
-    def order(self, request: LLMRequest, providers: Sequence[LLMProvider]) -> List[LLMProvider]:
+    def order(self, request: LLMRequest, providers: Sequence[LLMProvider]) -> list[LLMProvider]:
         return sorted(providers, key=lambda p: p.cost_per_1k_tokens)
 
 
@@ -142,7 +144,7 @@ class TokenBudget:
 
     def __init__(self, limits: Mapping[str, int]) -> None:
         self._limits = dict(limits)
-        self._committed: Dict[str, int] = {}  # used + reserved
+        self._committed: dict[str, int] = {}  # used + reserved
         self._lock = threading.Lock()
 
     def reserve(self, tenant_id: str, tokens: int) -> None:
@@ -170,7 +172,7 @@ class ResponseCache:
         self._capacity = capacity
         self._ttl_s = ttl_s
         self._clock = clock
-        self._entries: "OrderedDict[str, Tuple[float, LLMResponse]]" = OrderedDict()
+        self._entries: OrderedDict[str, tuple[float, LLMResponse]] = OrderedDict()
         self._lock = threading.Lock()
 
     @staticmethod
@@ -179,7 +181,7 @@ class ResponseCache:
         raw = json.dumps([r.tenant_id, r.prompt, r.max_output_tokens, r.temperature])
         return hashlib.sha256(raw.encode()).hexdigest()
 
-    def get(self, request: LLMRequest) -> Optional[LLMResponse]:
+    def get(self, request: LLMRequest) -> LLMResponse | None:
         key = self.key(request)
         with self._lock:
             entry = self._entries.get(key)
@@ -212,7 +214,7 @@ class LLMGateway:
         self,
         providers: Sequence[LLMProvider],
         budget: TokenBudget,
-        routing: Optional[RoutingStrategy] = None,
+        routing: RoutingStrategy | None = None,
         attempts_per_provider: int = 2,
         backoff_s: float = 0.2,
         failure_threshold: int = 3,
@@ -248,8 +250,8 @@ class LLMGateway:
             self._cache.put(request, response)
         return response
 
-    def _call_with_fallback(self, request: LLMRequest) -> Tuple[LLMProvider, Completion]:
-        errors: List[str] = []
+    def _call_with_fallback(self, request: LLMRequest) -> tuple[LLMProvider, Completion]:
+        errors: list[str] = []
         for provider in self._routing.order(request, self._providers):
             breaker = self.breakers[provider.name]
             for attempt in range(self._attempts):
@@ -276,7 +278,7 @@ class LLMGateway:
 
 
 class FakeProvider:
-    def __init__(self, name: str, cost: float, error: Optional[Exception] = None) -> None:
+    def __init__(self, name: str, cost: float, error: Exception | None = None) -> None:
         self.name = name
         self.cost_per_1k_tokens = cost
         self.error = error

@@ -8,14 +8,16 @@ automatically rolls back on guardrail breaches, and emits audit events.
 """
 
 from __future__ import annotations
-from dataclasses import dataclass
-from enum import Enum
+
 import hashlib
 import logging
 import threading
 import time
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
+from enum import Enum
 from types import MappingProxyType
-from typing import Callable, Dict, List, Mapping, Optional, Protocol, Sequence, Tuple
+from typing import Protocol
 
 Clock = Callable[[], float]
 logger = logging.getLogger(__name__)
@@ -74,8 +76,8 @@ ALLOWED_TRANSITIONS: Mapping[ModelStage, frozenset[ModelStage]] = MappingProxyTy
 class Lineage:
     dataset_uri: str
     code_commit: str
-    parent_version: Optional[str] = None
-    hyperparams: Tuple[Tuple[str, object], ...] = ()
+    parent_version: str | None = None
+    hyperparams: tuple[tuple[str, object], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -126,8 +128,8 @@ class AuditEvent:
     model_name: str
     version: str
     action: str
-    from_stage: Optional[ModelStage]
-    to_stage: Optional[ModelStage]
+    from_stage: ModelStage | None
+    to_stage: ModelStage | None
     detail: str
 
 
@@ -152,13 +154,13 @@ class HashBucketSplit:
             return False
         if percentage >= 100.0:
             return True
-        digest = hashlib.sha256(f"{salt}:{user_id}".encode("utf-8")).digest()
+        digest = hashlib.sha256(f"{salt}:{user_id}".encode()).digest()
         bucket = int.from_bytes(digest[:8], "big") % 10_000
         return bucket < int(round(percentage * 100))
 
 
 class GuardrailPolicy(Protocol):
-    def check_breach(self, telemetry: CanaryTelemetry) -> Optional[str]:
+    def check_breach(self, telemetry: CanaryTelemetry) -> str | None:
         """Return a breach reason string if the canary must roll back, else None."""
         ...
 
@@ -176,7 +178,7 @@ class ThresholdGuardrail:
         self._max_avg_latency_ms = max_avg_latency_ms
         self._min_requests = min_requests
 
-    def check_breach(self, telemetry: CanaryTelemetry) -> Optional[str]:
+    def check_breach(self, telemetry: CanaryTelemetry) -> str | None:
         if telemetry.requests < self._min_requests:
             return None
         if telemetry.error_rate > self._max_error_rate:
@@ -219,13 +221,13 @@ class _TelemetryAccumulator:
 
 class _ModelState:
     def __init__(self) -> None:
-        self.versions: Dict[str, ModelVersion] = {}
-        self.stages: Dict[str, ModelStage] = {}
-        self.production_version: Optional[str] = None
-        self.canary_version: Optional[str] = None
+        self.versions: dict[str, ModelVersion] = {}
+        self.stages: dict[str, ModelStage] = {}
+        self.production_version: str | None = None
+        self.canary_version: str | None = None
         self.canary_percentage: float = 0.0
         self.canary_salt: str = ""
-        self.canary_telemetry: Optional[_TelemetryAccumulator] = None
+        self.canary_telemetry: _TelemetryAccumulator | None = None
 
 
 # --- Registry & Canary Router -------------------------------------------------
@@ -239,15 +241,15 @@ class ModelRegistry:
 
     def __init__(
         self,
-        split_strategy: Optional[TrafficSplitStrategy] = None,
-        guardrail: Optional[GuardrailPolicy] = None,
+        split_strategy: TrafficSplitStrategy | None = None,
+        guardrail: GuardrailPolicy | None = None,
         clock: Clock = time.monotonic,
     ) -> None:
         self._split = split_strategy or HashBucketSplit()
         self._guardrail = guardrail or ThresholdGuardrail()
         self._clock = clock
-        self._models: Dict[str, _ModelState] = {}
-        self._listeners: List[AuditListener] = []
+        self._models: dict[str, _ModelState] = {}
+        self._listeners: list[AuditListener] = []
         self._lock = threading.Lock()
 
     def add_listener(self, listener: AuditListener) -> None:
@@ -324,7 +326,7 @@ class ModelRegistry:
             stage = self._get_stage_locked(state, model_name, version)
             return VersionRecord(spec=state.versions[version], stage=stage)
 
-    def list_by_stage(self, model_name: str, stage: ModelStage) -> Tuple[VersionRecord, ...]:
+    def list_by_stage(self, model_name: str, stage: ModelStage) -> tuple[VersionRecord, ...]:
         with self._lock:
             state = self._get_model_locked(model_name)
             return tuple(
@@ -338,7 +340,7 @@ class ModelRegistry:
         model_name: str,
         version: str,
         percentage: float,
-        salt: Optional[str] = None,
+        salt: str | None = None,
     ) -> VersionRecord:
         """Move a STAGING version to CANARY and route `percentage` of users to it."""
         self._validate_percentage(percentage)
@@ -392,13 +394,13 @@ class ModelRegistry:
         self._emit((event,))
         return float(percentage)
 
-    def promote_canary(self, model_name: str, expected_version: Optional[str] = None) -> VersionRecord:
+    def promote_canary(self, model_name: str, expected_version: str | None = None) -> VersionRecord:
         """
         Atomically promote the active CANARY to PRODUCTION and archive any prior PRODUCTION.
         Guarantees there is never zero or two production versions once production exists.
         """
         now = self._clock()
-        events: List[AuditEvent] = []
+        events: list[AuditEvent] = []
         with self._lock:
             state = self._get_model_locked(model_name)
             canary = state.canary_version
@@ -456,7 +458,7 @@ class ModelRegistry:
         self,
         model_name: str,
         reason: str = "manual rollback",
-        expected_version: Optional[str] = None,
+        expected_version: str | None = None,
     ) -> VersionRecord:
         """Atomically abort the active canary (CANARY -> ARCHIVED); production stays intact."""
         now = self._clock()
@@ -525,12 +527,12 @@ class ModelRegistry:
         version: str,
         latency_ms: float,
         failed: bool = False,
-    ) -> Optional[str]:
+    ) -> str | None:
         """
         Record one canary prediction outcome and trigger automatic rollback if the
         guardrail policy is breached. Returns the breach reason if rolled back, else None.
         """
-        snapshot: Optional[CanaryTelemetry] = None
+        snapshot: CanaryTelemetry | None = None
         with self._lock:
             state = self._get_model_locked(model_name)
             if state.canary_version != version or state.canary_telemetry is None:
@@ -552,7 +554,7 @@ class ModelRegistry:
 # --- Self-check ---------------------------------------------------------------
 
 if __name__ == "__main__":
-    audit_log: List[AuditEvent] = []
+    audit_log: list[AuditEvent] = []
     registry = ModelRegistry(
         guardrail=ThresholdGuardrail(max_error_rate=0.05, max_avg_latency_ms=200.0, min_requests=20)
     )
@@ -616,7 +618,7 @@ if __name__ == "__main__":
     assert 3300 <= len(canary_at_35) <= 3700, f"unexpected split: {len(canary_at_35)}"
 
     print("=== 3. Guardrail breach automatically rolls back canary ===")
-    breach_reason: Optional[str] = None
+    breach_reason: str | None = None
     for i in range(25):
         # 20% error rate breaches the 5% threshold once min_requests=20 is reached.
         res = registry.record_canary_outcome("fraud_scorer", "v2", latency_ms=40.0, failed=(i % 5 == 0))
@@ -645,7 +647,7 @@ if __name__ == "__main__":
             lineage=Lineage(dataset_uri=f"s3://data/2026-0{i}", code_commit=f"c{i}"),
         )
 
-    invariant_violations: List[int] = []
+    invariant_violations: list[int] = []
     stop_checking = threading.Event()
 
     def check_prod_invariant() -> None:
@@ -657,7 +659,7 @@ if __name__ == "__main__":
     checker = threading.Thread(target=check_prod_invariant)
     checker.start()
 
-    promoted_versions: List[str] = []
+    promoted_versions: list[str] = []
     promoted_lock = threading.Lock()
 
     def race_rollout(ver: str) -> None:
@@ -688,7 +690,7 @@ if __name__ == "__main__":
     print("=== 5. A broken audit listener cannot make a committed change look failed ===")
     logger.disabled = True  # keep the expected error out of the demo output
     isolated = ModelRegistry()
-    received: List[AuditEvent] = []
+    received: list[AuditEvent] = []
 
     def broken_listener(_event: AuditEvent) -> None:
         raise RuntimeError("audit sink is down")

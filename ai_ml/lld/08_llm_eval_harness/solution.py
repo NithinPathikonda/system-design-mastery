@@ -8,16 +8,17 @@ confidence intervals with a fixed seed, and per-tag release regression gates.
 """
 
 from __future__ import annotations
-from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass, field
-from enum import Enum
+
 import random
 import re
 import threading
 import time
+from collections.abc import Mapping, Sequence
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass, field
+from enum import Enum
 from types import MappingProxyType
-from typing import Callable, Dict, List, Mapping, Optional, Protocol, Sequence, Tuple
-
+from typing import Protocol
 
 # --- Exceptions ---------------------------------------------------------------
 
@@ -49,7 +50,7 @@ class EvalCase:
     case_id: str
     prompt: str
     expected: str = ""
-    tags: Tuple[str, ...] = ()
+    tags: tuple[str, ...] = ()
     metadata: Mapping[str, object] = field(default_factory=lambda: MappingProxyType({}))
 
 
@@ -63,11 +64,11 @@ class ScoreResult:
 @dataclass(frozen=True)
 class CaseResult:
     case_id: str
-    tags: Tuple[str, ...]
+    tags: tuple[str, ...]
     status: CaseStatus
-    output: Optional[str]
+    output: str | None
     scores: Mapping[str, float]
-    error: Optional[str] = None
+    error: str | None = None
 
 
 @dataclass(frozen=True)
@@ -75,7 +76,7 @@ class MetricSummary:
     scorer_name: str
     evaluated_count: int
     error_count: int
-    mean: Optional[float]
+    mean: float | None
 
 
 @dataclass(frozen=True)
@@ -84,7 +85,7 @@ class EvalReport:
     total_cases: int
     ok_cases: int
     error_cases: int
-    results: Tuple[CaseResult, ...]
+    results: tuple[CaseResult, ...]
     overall: Mapping[str, MetricSummary]
     by_tag: Mapping[str, Mapping[str, MetricSummary]]
 
@@ -93,11 +94,11 @@ class EvalReport:
 class MetricComparison:
     scorer_name: str
     scope: str  # "overall" or "tag:<name>"
-    baseline_mean: Optional[float]
-    candidate_mean: Optional[float]
-    delta: Optional[float]
-    ci_low: Optional[float]
-    ci_high: Optional[float]
+    baseline_mean: float | None
+    candidate_mean: float | None
+    delta: float | None
+    ci_low: float | None
+    ci_high: float | None
     paired_count: int
 
 
@@ -127,7 +128,7 @@ class ComparisonReport:
     baseline_errors: int
     candidate_errors: int
     gate_passed: bool
-    violations: Tuple[GateViolation, ...]
+    violations: tuple[GateViolation, ...]
 
 
 # --- Protocols: system under test, scorers, fake LLM judge --------------------
@@ -145,7 +146,7 @@ class Scorer(Protocol):
 
 
 class JudgeModel(Protocol):
-    def judge(self, prompt: str, expected: str, output: str) -> Tuple[float, str]: ...
+    def judge(self, prompt: str, expected: str, output: str) -> tuple[float, str]: ...
 
 
 # --- Pluggable scorers (Strategy + Composite) ---------------------------------
@@ -186,7 +187,7 @@ class ContainsScorer:
 
 
 class RegexScorer:
-    def __init__(self, pattern: Optional[str] = None, name: str = "regex", flags: int = 0) -> None:
+    def __init__(self, pattern: str | None = None, name: str = "regex", flags: int = 0) -> None:
         self.name = name
         self._flags = flags
         try:
@@ -225,7 +226,7 @@ class LLMJudgeScorer:
 class WeightedScorer:
     """Composite scorer producing a weighted average across child scorers."""
 
-    def __init__(self, components: Sequence[Tuple[Scorer, float]], name: str = "weighted") -> None:
+    def __init__(self, components: Sequence[tuple[Scorer, float]], name: str = "weighted") -> None:
         if not components:
             raise InvalidScorerConfigError("WeightedScorer requires at least one component")
         total = 0.0
@@ -239,7 +240,7 @@ class WeightedScorer:
 
     def score(self, case: EvalCase, output: str) -> ScoreResult:
         weighted_sum = 0.0
-        parts: List[str] = []
+        parts: list[str] = []
         for scorer, weight in self._components:
             res = scorer.score(case, output)
             weighted_sum += res.value * weight
@@ -255,7 +256,7 @@ def paired_bootstrap_ci(
     seed: int,
     n_resamples: int = 1000,
     confidence: float = 0.95,
-) -> Tuple[Optional[float], Optional[float], Optional[float]]:
+) -> tuple[float | None, float | None, float | None]:
     """
     Compute (mean_delta, ci_low, ci_high) on paired scores using a fixed-seed RNG.
     Returns (None, None, None) when there are zero paired observations.
@@ -269,7 +270,7 @@ def paired_bootstrap_ci(
         return observed, observed, observed
 
     rng = random.Random(seed)
-    means: List[float] = []
+    means: list[float] = []
     for _ in range(n_resamples):
         total = 0.0
         for _ in range(n):
@@ -321,7 +322,7 @@ class EvalHarness:
                 raise InvalidDatasetError(f"duplicate case_id '{case.case_id}'")
             seen.add(case.case_id)
 
-    def _execute_cases(self, sut: SystemUnderTest, dataset: Sequence[EvalCase]) -> Tuple[CaseResult, ...]:
+    def _execute_cases(self, sut: SystemUnderTest, dataset: Sequence[EvalCase]) -> tuple[CaseResult, ...]:
         # ThreadPoolExecutor.map preserves exact input dataset order with bounded concurrency.
         with ThreadPoolExecutor(max_workers=self._max_workers) as pool:
             return tuple(pool.map(lambda c: self._evaluate_single(sut, c), dataset))
@@ -339,7 +340,7 @@ class EvalHarness:
                 error=f"sut error: {err}",
             )
 
-        scores: Dict[str, float] = {}
+        scores: dict[str, float] = {}
         try:
             for scorer in self._scorers:
                 scores[scorer.name] = scorer.score(case, output).value
@@ -363,7 +364,7 @@ class EvalHarness:
         )
 
     def _summarize(self, cases: Sequence[CaseResult]) -> Mapping[str, MetricSummary]:
-        summaries: Dict[str, MetricSummary] = {}
+        summaries: dict[str, MetricSummary] = {}
         error_count = sum(1 for c in cases if c.status is CaseStatus.ERROR)
         for scorer in self._scorers:
             values = [c.scores[scorer.name] for c in cases if c.status is CaseStatus.OK]
@@ -376,12 +377,12 @@ class EvalHarness:
             )
         return MappingProxyType(summaries)
 
-    def _aggregate(self, version: str, results: Tuple[CaseResult, ...]) -> EvalReport:
+    def _aggregate(self, version: str, results: tuple[CaseResult, ...]) -> EvalReport:
         ok_cases = sum(1 for r in results if r.status is CaseStatus.OK)
         error_cases = len(results) - ok_cases
         overall = self._summarize(results)
 
-        tags_ordered: List[str] = []
+        tags_ordered: list[str] = []
         seen_tags: set[str] = set()
         for r in results:
             for tag in r.tags:
@@ -389,7 +390,7 @@ class EvalHarness:
                     seen_tags.add(tag)
                     tags_ordered.append(tag)
 
-        by_tag: Dict[str, Mapping[str, MetricSummary]] = {}
+        by_tag: dict[str, Mapping[str, MetricSummary]] = {}
         for tag in sorted(tags_ordered):
             tagged = [r for r in results if tag in r.tags]
             by_tag[tag] = self._summarize(tagged)
@@ -433,10 +434,10 @@ class EvalHarness:
             base_summaries: Mapping[str, MetricSummary],
             cand_summaries: Mapping[str, MetricSummary],
         ) -> Mapping[str, MetricComparison]:
-            out: Dict[str, MetricComparison] = {}
+            out: dict[str, MetricComparison] = {}
             for idx, name in enumerate(scorer_names):
-                paired_b: List[float] = []
-                paired_c: List[float] = []
+                paired_b: list[float] = []
+                paired_c: list[float] = []
                 for b_row, c_row in zip(base_rows, cand_rows):
                     if b_row.status is CaseStatus.OK and c_row.status is CaseStatus.OK:
                         paired_b.append(b_row.scores[name])
@@ -462,7 +463,7 @@ class EvalHarness:
             "overall", baseline.results, candidate.results, baseline.overall, candidate.overall
         )
 
-        by_tag_cmp: Dict[str, Mapping[str, MetricComparison]] = {}
+        by_tag_cmp: dict[str, Mapping[str, MetricComparison]] = {}
         for tag in sorted(baseline.by_tag.keys()):
             b_tag_rows = [r for r in baseline.results if tag in r.tags]
             c_tag_rows = [r for r in candidate.results if tag in r.tags]
@@ -470,7 +471,7 @@ class EvalHarness:
                 f"tag:{tag}", b_tag_rows, c_tag_rows, baseline.by_tag[tag], candidate.by_tag[tag]
             )
 
-        violations: List[GateViolation] = []
+        violations: list[GateViolation] = []
 
         # Errors are left out of the means, so the means alone would pass a candidate that
         # crashes on its hardest cases. Gate the error rate too, overall and for each tag.
@@ -540,8 +541,8 @@ class FakeSystem:
         self,
         version: str,
         answers: Mapping[str, str],
-        failing_prompts: Optional[set[str]] = None,
-        delay_by_prompt: Optional[Mapping[str, float]] = None,
+        failing_prompts: set[str] | None = None,
+        delay_by_prompt: Mapping[str, float] | None = None,
     ) -> None:
         self.version = version
         self._answers = dict(answers)
@@ -570,7 +571,7 @@ class FakeSystem:
 class FakeJudge:
     """Deterministic fake LLM judge based on token overlap."""
 
-    def judge(self, prompt: str, expected: str, output: str) -> Tuple[float, str]:
+    def judge(self, prompt: str, expected: str, output: str) -> tuple[float, str]:
         exp_tokens = set(expected.lower().split())
         out_tokens = set(output.lower().split())
         if not exp_tokens:

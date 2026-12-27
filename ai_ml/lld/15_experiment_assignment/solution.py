@@ -13,13 +13,13 @@ Highlights:
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
-from enum import Enum, auto
 import hashlib
 import itertools
 import threading
-from typing import Callable, Mapping, Protocol, Sequence
-
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, field
+from enum import Enum, auto
+from typing import Protocol
 
 # ---------------------------------------------------------------------------
 # Domain Exceptions
@@ -151,7 +151,7 @@ class ExposureLogger(Protocol):
 
 
 def _hash_bucket(salt: str, unit_id: str) -> int:
-    digest = hashlib.sha256(f"{salt}:{unit_id}".encode("utf-8")).digest()
+    digest = hashlib.sha256(f"{salt}:{unit_id}".encode()).digest()
     return int.from_bytes(digest[:8], "big") % TOTAL_BUCKETS
 
 

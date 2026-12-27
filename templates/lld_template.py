@@ -14,13 +14,13 @@ Key Evaluation Criteria for SDE-III:
 """
 
 from __future__ import annotations
+
+import threading
+import uuid
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import Enum, auto
-import threading
-from typing import Dict, List, Optional
-import uuid
 
 
 # ==========================================
@@ -106,11 +106,11 @@ class ItemRepository(ABC):
         pass
 
     @abstractmethod
-    def find_by_id(self, item_id: EntityId) -> Optional[Item]:
+    def find_by_id(self, item_id: EntityId) -> Item | None:
         pass
 
     @abstractmethod
-    def find_all(self) -> List[Item]:
+    def find_all(self) -> list[Item]:
         pass
 
 
@@ -118,18 +118,18 @@ class InMemoryItemRepository(ItemRepository):
     """Thread-safe In-Memory Repository Implementation."""
 
     def __init__(self) -> None:
-        self._storage: Dict[str, Item] = {}
+        self._storage: dict[str, Item] = {}
         self._lock = threading.RLock()
 
     def save(self, item: Item) -> None:
         with self._lock:
             self._storage[item.id.value] = item
 
-    def find_by_id(self, item_id: EntityId) -> Optional[Item]:
+    def find_by_id(self, item_id: EntityId) -> Item | None:
         with self._lock:
             return self._storage.get(item_id.value)
 
-    def find_all(self) -> List[Item]:
+    def find_all(self) -> list[Item]:
         with self._lock:
             return list(self._storage.values())
 

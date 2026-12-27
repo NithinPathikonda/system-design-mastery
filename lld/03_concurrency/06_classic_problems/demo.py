@@ -10,10 +10,12 @@ Implements and verifies four high-signal SDE-III concurrency problems:
 """
 
 from __future__ import annotations
-from dataclasses import dataclass
+
 import threading
 import time
-from typing import Any, Callable, Dict, Generic, List, Optional, Tuple, TypeVar
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Generic, TypeVar
 
 Clock = Callable[[], float]
 T = TypeVar("T")
@@ -34,7 +36,7 @@ class DiningTable:
             raise ValueError("num_philosophers must be >= 2")
         self.n = num_philosophers
         self._forks = [threading.Lock() for _ in range(num_philosophers)]
-        self._fork_owner: List[Optional[int]] = [None] * num_philosophers
+        self._fork_owner: list[int | None] = [None] * num_philosophers
         self._meals = [0] * num_philosophers
         self._check_lock = threading.Lock()
 
@@ -60,7 +62,7 @@ class DiningTable:
                             self._fork_owner[second] = None
 
     @property
-    def meals(self) -> Tuple[int, ...]:
+    def meals(self) -> tuple[int, ...]:
         return tuple(self._meals)
 
 
@@ -79,8 +81,8 @@ class H2OBarrier:
         self._h_sem = threading.Semaphore(2)
         self._o_sem = threading.Semaphore(1)
         self._state_lock = threading.Lock()
-        self._current_wave: List[str] = []
-        self._molecules: List[str] = []
+        self._current_wave: list[str] = []
+        self._molecules: list[str] = []
         self._barrier = threading.Barrier(3, action=self._commit_molecule)
 
     def _commit_molecule(self) -> None:
@@ -123,7 +125,7 @@ class H2OBarrier:
             self._o_sem.release()
 
     @property
-    def molecules(self) -> Tuple[str, ...]:
+    def molecules(self) -> tuple[str, ...]:
         with self._state_lock:
             return tuple(self._molecules)
 
@@ -146,7 +148,7 @@ class TokenBucketRateLimiter:
         self._capacity = float(capacity)
         self._refill_per_sec = float(refill_per_sec)
         self._clock = clock
-        self._buckets: Dict[str, Tuple[float, float]] = {}  # tenant -> (tokens, last_ts)
+        self._buckets: dict[str, tuple[float, float]] = {}  # tenant -> (tokens, last_ts)
         self._lock = threading.Lock()
 
     def allow(self, tenant_id: str, tokens: float = 1.0) -> bool:
@@ -178,8 +180,8 @@ class TokenBucketRateLimiter:
 @dataclass
 class _InFlightCall(Generic[T]):
     done: threading.Event
-    value: Optional[T] = None
-    error: Optional[BaseException] = None
+    value: T | None = None
+    error: BaseException | None = None
     waiters: int = 0  # callers sharing this load, not counting the one doing it
 
 
@@ -191,7 +193,7 @@ class SingleFlight(Generic[T]):
     """
 
     def __init__(self) -> None:
-        self._in_flight: Dict[str, _InFlightCall[T]] = {}
+        self._in_flight: dict[str, _InFlightCall[T]] = {}
         self._lock = threading.Lock()
 
     def do(self, key: str, loader: Callable[[], T]) -> T:
@@ -229,7 +231,7 @@ if __name__ == "__main__":
     # 1. Dining Philosophers: 5 philosophers x 30 meals = 150 meals, zero deadlocks
     table = DiningTable(num_philosophers=5)
     start_eat = threading.Barrier(5)
-    phil_errors: List[BaseException] = []
+    phil_errors: list[BaseException] = []
 
     def run_phil(pid: int) -> None:
         try:
@@ -248,8 +250,8 @@ if __name__ == "__main__":
 
     # 2. H2O Barrier: 20 H + 10 O threads -> 10 valid HHO molecules; unmatched atom times out cleanly
     h2o = H2OBarrier()
-    h2o_errors: List[BaseException] = []
-    atom_threads: List[threading.Thread] = []
+    h2o_errors: list[BaseException] = []
+    atom_threads: list[threading.Thread] = []
 
     def run_atom(fn: Callable[[], None]) -> None:
         try:
@@ -315,7 +317,7 @@ if __name__ == "__main__":
         assert release_load.wait(timeout=10.0)
         return "hot-result"
 
-    sf_results: List[str] = []
+    sf_results: list[str] = []
     sf_lock = threading.Lock()
 
     def fetch_hot() -> None:
@@ -342,7 +344,7 @@ if __name__ == "__main__":
     # Edge case: loader error propagates to all waiters and clears _in_flight so retry works
     err_started = threading.Event()
     err_release = threading.Event()
-    err_seen: List[BaseException] = []
+    err_seen: list[BaseException] = []
 
     def failing_loader() -> str:
         err_started.set()

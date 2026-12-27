@@ -8,11 +8,13 @@ recording, tenant-isolated cache keys, and why wrapping order matters.
 """
 
 from __future__ import annotations
-from collections import OrderedDict
-from dataclasses import dataclass
+
 import threading
 import time
-from typing import Callable, List, Protocol, Tuple
+from collections import OrderedDict
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Protocol
 
 Clock = Callable[[], float]
 
@@ -97,7 +99,7 @@ class CachingDecorator:
         self._capacity = capacity
         self._ttl_s = ttl_s
         self._clock = clock
-        self._entries: "OrderedDict[Tuple[str, str], Tuple[float, str]]" = OrderedDict()
+        self._entries: OrderedDict[tuple[str, str], tuple[float, str]] = OrderedDict()
         self._lock = threading.Lock()
         self.hits = 0
         self.misses = 0
@@ -139,12 +141,12 @@ class MetricsTimingDecorator:
         self._wrapped = wrapped
         self._sink = sink
         self._clock = clock
-        self._records: List[MetricRecord] = []
+        self._records: list[MetricRecord] = []
         self.sink_errors = 0
         self._lock = threading.Lock()
 
     @property
-    def records(self) -> Tuple[MetricRecord, ...]:
+    def records(self) -> tuple[MetricRecord, ...]:
         with self._lock:
             return tuple(self._records)
 

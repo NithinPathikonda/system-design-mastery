@@ -8,13 +8,13 @@ Standard library only.
 """
 
 from __future__ import annotations
-from collections import defaultdict
-from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
+
 import re
 import subprocess
 import sys
-from typing import Dict, List, Tuple
+from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 TIMEOUT_S = 90
@@ -44,7 +44,7 @@ def rel(path: Path) -> str:
     return str(path.relative_to(ROOT))
 
 
-def markdown_files() -> List[Path]:
+def markdown_files() -> list[Path]:
     return [p for p in sorted(ROOT.rglob("*.md")) if ".git" not in p.parts and "node_modules" not in p.parts]
 
 
@@ -52,7 +52,7 @@ def strip_code(text: str) -> str:
     return re.sub(r"```.*?```", "", text, flags=re.S)
 
 
-def check_python() -> List[str]:
+def check_python() -> list[str]:
     files = sorted(p for d in CODE_DIRS for p in (ROOT / d).rglob("*.py") if p.name != "my_solution.py")
 
     def run(path: Path) -> str:
@@ -70,23 +70,23 @@ def check_python() -> List[str]:
     return problems
 
 
-def check_links() -> List[str]:
+def check_links() -> list[str]:
     return [f"{rel(p)}: {link}" for p in markdown_files() for link in LINK.findall(strip_code(p.read_text()))
             if not re.match(r"[a-z]+:", link) and not (p.parent / link).exists()]
 
 
-def check_copied_text() -> List[str]:
+def check_copied_text() -> list[str]:
     """The same long line in two concept pages means someone pasted instead of thinking."""
-    seen: Dict[str, List[str]] = defaultdict(list)
+    seen: dict[str, list[str]] = defaultdict(list)
     for pattern in CONCEPT_GLOBS:
         for page in sorted(ROOT.glob(pattern)):
-            for line in {l.strip() for l in strip_code(page.read_text()).splitlines()}:
+            for line in {raw.strip() for raw in strip_code(page.read_text()).splitlines()}:
                 if len(line.split()) >= 9 and re.search(r"[A-Za-z]{3}", line):
                     seen[line].append(rel(page))
     return [f"{' + '.join(pages)}: \"{line[:70]}\"" for line, pages in seen.items() if len(pages) > 1]
 
 
-def check_sections() -> List[str]:
+def check_sections() -> list[str]:
     problems = []
     for pattern in CONCEPT_GLOBS:
         for page in sorted(ROOT.glob(pattern)):
@@ -102,7 +102,7 @@ def check_sections() -> List[str]:
     return problems
 
 
-def check_case_studies() -> List[str]:
+def check_case_studies() -> list[str]:
     problems = []
     for page in sorted(p for g in CASE_STUDY_GLOBS for p in ROOT.glob(g)):
         text = page.read_text()
@@ -117,7 +117,7 @@ def check_case_studies() -> List[str]:
     return problems
 
 
-def check_follow_ups() -> List[str]:
+def check_follow_ups() -> list[str]:
     """Every LLD problem needs follow-up questions, each with an answer on the next line."""
     problems = []
     for page in sorted(p for g in LLD_GLOBS for p in ROOT.glob(g)):
@@ -130,7 +130,7 @@ def check_follow_ups() -> List[str]:
     return problems
 
 
-def check_ideas() -> List[str]:
+def check_ideas() -> list[str]:
     """Coding problems and designs should open with "The idea" (milestones M13 and M14)."""
     problems = []
     for pattern in LLD_GLOBS + CASE_STUDY_GLOBS:
@@ -146,7 +146,7 @@ def check_ideas() -> List[str]:
     return problems
 
 
-def check_diagrams() -> List[str]:
+def check_diagrams() -> list[str]:
     """Diagrams of coding problems may only name classes, methods and states that the code has."""
     problems = []
     for page in markdown_files():
@@ -188,7 +188,7 @@ def check_diagrams() -> List[str]:
 
 def main() -> int:
     strict = "--strict" in sys.argv[1:]
-    checks: Tuple[Tuple[str, List[str], bool], ...] = (
+    checks: tuple[tuple[str, list[str], bool], ...] = (
         ("Python errors", check_python(), True),
         ("Broken links", check_links(), True),
         ("Copied text", check_copied_text(), True),

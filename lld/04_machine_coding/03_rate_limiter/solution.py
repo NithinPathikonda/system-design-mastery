@@ -11,12 +11,14 @@ This limits one process. Several servers need shared state, for example in Redis
 """
 
 from __future__ import annotations
-from collections import deque
-from dataclasses import dataclass, field
+
 import math
 import threading
 import time
-from typing import Callable, Protocol
+from collections import deque
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from typing import Protocol
 
 
 class RateLimitError(Exception):
