@@ -142,6 +142,7 @@ stateDiagram-v2
 stateDiagram-v2
     [*] --> UNPAID
     UNPAID --> CHARGING: complete_ride()
+    UNPAID --> PAID: complete_ride() without a payment gateway
     CHARGING --> PAID: charged
     CHARGING --> DECLINED: declined
     CHARGING --> UNKNOWN: no clear answer

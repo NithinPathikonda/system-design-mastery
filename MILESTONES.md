@@ -106,13 +106,13 @@ Priority: **P0** = asked very often, **P1** = common, **P2** = nice to have.
 | [x] Class diagram plus a state, sequence or flow diagram in all 25 LLD problems | [x] The same in all 12 AI/ML system designs |
 | [x] `tools/check.py` fails when a diagram names something the code does not have | [x] Class diagram plus one more in all 16 AI/ML LLD problems |
 
-**Gate 4**: cross-review of M7, same rules as Gate 1. Claude reviewed the Antigravity column; the 25 LLD diagrams still need a review by Antigravity.
+**Gate 4**: cross-review of M7, same rules as Gate 1. Both reviews are done, and the mismatches found were fixed.
 
 #### M8: Gaps found in the final review
 | Claude | Antigravity |
 |---|---|
 | [x] `interview_kit/behavioural_guide.md` | [ ] The 10 open problems in M6 |
-| [x] AI/ML guides `classic_ml_basics.md`, `agents_and_mcp.md` | [ ] Review the diagrams of the 25 LLD problems (Gate 4) |
+| [x] AI/ML guides `classic_ml_basics.md`, `agents_and_mcp.md` | [x] Review the diagrams of the 25 LLD problems (Gate 4) |
 | [x] `lld/05_testing/01_unit_testing`, `20_incidents_privacy_and_cost` | [ ] Review Claude's five new pages |
 | [x] One study plan: `STUDY_PLAN.md`; the roadmap now points to it | |
 

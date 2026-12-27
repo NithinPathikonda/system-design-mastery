@@ -147,7 +147,11 @@ def check_diagrams() -> List[str]:
         code = solution.read_text() if solution.exists() else ""
         known = set(re.findall(r"^\s*(?:class|(?:async )?def) (\w+)", code, flags=re.M))
         known |= set(re.findall(r"^(\w+) = ", code, flags=re.M))
+        properties = set(re.findall(r"@property\s+def (\w+)", code)) - set(
+            re.findall(r"(?<!@property)\n\s*def (\w+)", code))
         for block in blocks:
+            for name in sorted(properties & set(re.findall(r"^\s*[+-](\w+)\(", block, flags=re.M))):
+                problems.append(f"{rel(page)}: a diagram shows '{name}()' as a method, but it is a property")
             used = set(re.findall(r"\b([a-z_]\w*)\(", block))  # every call must be a real method
             used |= set(re.findall(r"\b[A-Z]\w*Error\b", block))
             if block.startswith("classDiagram"):

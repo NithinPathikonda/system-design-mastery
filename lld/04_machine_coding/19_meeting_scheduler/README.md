@@ -130,11 +130,11 @@ sequenceDiagram
         else some
             S->>R: select(candidates, attendees)
             R-->>S: Room
-            Note over S: lock, is it still free? If yes, book it
+            Note over S: lock, book it if still free, unlock
         end
     end
+    Note over S: notify listeners, no lock held
     S-->>U: Meeting
-    Note over S: notifications go out after the lock
 ```
 
 **Say while drawing:** The strategy is caller code, so it runs without the lock. That is why the room must be checked again before booking it.

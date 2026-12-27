@@ -85,7 +85,7 @@ classDiagram
     }
     class CouponRule {
         <<interface>>
-        +tier() CouponTier
+        +CouponTier tier
         +compute_discount_minor(ctx) int
     }
     class FlatOffRule {
