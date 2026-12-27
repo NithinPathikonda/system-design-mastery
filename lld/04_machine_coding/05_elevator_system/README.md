@@ -47,7 +47,7 @@ A plan for 60 minutes. Get the first three rows running before you add more.
 | Operation | Cost | Why |
 |---|---|---|
 | One step of one car | O(stops) | It looks for work ahead |
-| Dispatch a call | O(cars) | One estimate per car |
+| Dispatch a call | O(cars + all their stops) | One estimate per car, and each looks at that car's stops |
 
 ---
 

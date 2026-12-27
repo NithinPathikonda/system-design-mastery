@@ -47,7 +47,7 @@ A plan for 60 minutes. Get the first three rows running before you add more.
 | Operation | Cost | Why |
 |---|---|---|
 | Place a bid | O(1 + observers) | Only this auction is locked |
-| Close due auctions | O(auctions) | A heap by end time would avoid the scan |
+| Close due auctions | O(auctions + closed × observers) | A heap by end time would avoid the scan |
 
 ---
 

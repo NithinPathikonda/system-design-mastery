@@ -47,8 +47,8 @@ A plan for 60 minutes. Get the first three rows running before you add more.
 
 | Operation | Cost | Why |
 |---|---|---|
-| Insert or cancel | O(coin types) | Four coin types here |
-| Select | O(coin types + products) | After a sale it checks if anything is left to sell |
+| Insert | O(coin types) | Four coin types here |
+| Select or cancel | O(coin types + products) | Afterwards it checks if anything is left to sell |
 
 ---
 

@@ -45,7 +45,7 @@ A plan for 60 minutes. Get the first three rows running before you add more.
 | Operation | Cost | Why |
 |---|---|---|
 | Exact search | O(n × d) | `n` vectors with `d` numbers each |
-| Graph search | O(visited × links × d) | Visited is a small part of `n`. There is no guarantee, so measure it |
+| Graph search | O(visited × (d + links + log visited)) | One comparison for each visited vector, plus reading links and keeping the heaps. Visited is a small part of `n`. There is no guarantee, so measure it |
 | Memory | O(n × (d + links)) | The vectors are normally the larger part |
 
 ---

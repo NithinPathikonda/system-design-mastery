@@ -47,7 +47,7 @@ A plan for 60 minutes. Get the first three rows running before you add more.
 | Operation | Cost | Why |
 |---|---|---|
 | Add an expense | O(p log p) | For `p` people: the leftover cents need a sort |
-| Simplify | O(d + n log n) | Reads `d` debts, then at most `n − 1` payments |
+| Simplify | O(d log d) | It sorts the `d` debts. The heaps then give at most `n − 1` payments |
 
 ---
 

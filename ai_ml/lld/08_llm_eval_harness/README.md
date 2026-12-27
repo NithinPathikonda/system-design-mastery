@@ -46,8 +46,8 @@ A plan for 60 minutes. Get the first three rows running before you add more.
 
 | Operation | Cost | Why |
 |---|---|---|
-| Run | O(cases × scorers) | Time is mostly model calls, divided by the number of threads |
-| Compare | O(resamples × cases) | For each scorer and group, with *1,000* resamples by default |
+| Run | O(cases × scorers) scoring, plus a summary per tag | Time is mostly model calls, divided by the number of threads. The summary reads all cases once for each tag |
+| Compare | O(r × cases + r log r) | `r` resamples, which are then sorted. For each scorer and group, with *1,000* resamples by default |
 
 ---
 

@@ -47,8 +47,8 @@ A plan for 60 minutes. Get the first three rows running before you add more.
 | Operation | Cost | Why |
 |---|---|---|
 | Token or leaky bucket check | O(1) | Two or three numbers per client |
-| Sliding window check | O(1) on average | Each entry is added and removed once. Memory is O(limit) per client |
-| Remove idle clients | O(clients) | One shard at a time, so others keep working |
+| Sliding window check | O(cost) on average, O(limit) for some refusals | An accepted call adds one entry per unit. A refused call with a cost above 1 may look into the middle of the deque, which is slow. Memory is O(limit) per client |
+| Remove idle clients | O(shards + clients) | One shard at a time, so others keep working. The sliding window also drops its old entries |
 
 ---
 

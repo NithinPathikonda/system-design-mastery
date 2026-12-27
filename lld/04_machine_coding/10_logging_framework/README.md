@@ -29,6 +29,8 @@
 - A user puts a line break in their name: it is escaped, so nobody can forge a log line.
 - `close()` writes everything that is still queued.
 - Records from one thread keep their order.
+- A context key such as `level` or `ts` never replaces the real field.
+- The same handler used twice, or a queue size of 0 (Python reads it as "no limit"), is refused.
 - `flush()` waits only for what was logged before it, and gives up after its timeout, even if the queue is full.
 
 ---

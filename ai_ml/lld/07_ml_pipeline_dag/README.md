@@ -46,8 +46,8 @@ A plan for 60 minutes. Get the first three rows running before you add more.
 
 | Operation | Cost | Why |
 |---|---|---|
-| Check the graph | O(V + E) | `V` steps and `E` dependencies |
-| A fully cached run | O(V + E) plus hashing | It must read and hash the data, but computes nothing |
+| Check the graph | O((V + E) log V) | `V` steps and `E` dependencies. Without sorting names for a fixed order it is O(V + E) |
+| A fully cached run | Hashing and loading the data, plus scheduling | No step runs. Each `wait()` sorts all waiting steps, so a very wide graph costs up to O(V² log V) |
 
 ---
 

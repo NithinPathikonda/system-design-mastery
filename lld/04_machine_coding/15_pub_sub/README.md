@@ -46,9 +46,9 @@ A plan for 60 minutes. Get the first three rows running before you add more.
 
 | Operation | Cost | Why |
 |---|---|---|
-| Publish | O(1) | Add to the list and wake the workers |
-| Finish a message | O(1) on average | The position moves past each message once |
-| Memory | O(all messages) | This version never deletes. Say how you would |
+| Publish | O(1 + waiting workers) | Add to the list and wake every waiting worker |
+| Finish a message | O(1 + waiting workers) on average | The position moves past each message once, then the others are woken |
+| Memory | O(all messages) for the log | This version never deletes. Dead letters come on top, for each group. Say how you would delete |
 
 ---
 

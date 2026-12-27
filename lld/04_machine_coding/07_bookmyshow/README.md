@@ -47,9 +47,9 @@ A plan for 60 minutes. Get the first three rows running before you add more.
 
 | Operation | Cost | Why |
 |---|---|---|
-| Hold | O(k) | For `k` wanted seats, under one show's lock |
+| Hold | O(k) on average | For `k` wanted seats, under one show's lock. It may also free the seats of old holds it meets |
 | Seat map | O(n log n) | All `n` seats of the show, sorted |
-| Search | O(shows) | A real system uses an index by city, film and date |
+| Search | O(shows + m log m) | It reads every show and sorts the `m` matches. A real system uses an index by city, film and date |
 
 ---
 

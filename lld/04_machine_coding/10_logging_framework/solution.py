@@ -18,7 +18,7 @@ import sys
 import tempfile
 import threading
 import time
-from typing import Callable, Dict, List, Mapping, Optional, Protocol, Sequence, TextIO, Union
+from typing import Callable, Dict, List, Mapping, Optional, Protocol, Sequence, TextIO, Tuple, Union
 
 
 class LoggingError(Exception):
@@ -27,6 +27,12 @@ class LoggingError(Exception):
 
 class LoggerClosedError(LoggingError):
     pass
+
+
+def _require_positive_int(name: str, value: int) -> None:
+    # queue.Queue(0) means "no limit", and NaN passes a plain `value <= 0` check
+    if not isinstance(value, int) or isinstance(value, bool) or value <= 0:
+        raise LoggingError(f"{name} must be a positive whole number")
 
 
 class Level(IntEnum):
@@ -58,15 +64,17 @@ def _iso(timestamp: float) -> str:
 class TextFormatter:
     def format(self, record: LogRecord) -> str:
         extra = "".join(f" {k}={v}" for k, v in record.context.items())
-        # Escaping newlines stops user input from forging extra log lines.
-        message = f"{record.message}{extra}".replace("\r", "\\r").replace("\n", "\\n")
-        return f"{_iso(record.timestamp)} [{record.thread_id}] {record.level.name} {record.logger} - {message}"
+        line = (f"{_iso(record.timestamp)} [{record.thread_id}] {record.level.name} "
+                f"{record.logger} - {record.message}{extra}")
+        # Escaping newlines in the whole line stops user input from forging extra log lines.
+        return line.replace("\r", "\\r").replace("\n", "\\n")
 
 
 class JsonFormatter:
     def format(self, record: LogRecord) -> str:
+        # The context is nested, so a key such as "ts" or "level" cannot replace a real field.
         return json.dumps({"ts": _iso(record.timestamp), "level": record.level.name, "logger": record.logger,
-                           "thread": record.thread_id, "message": record.message, **record.context}, default=str)
+                           "thread": record.thread_id, "message": record.message, "context": record.context}, default=str)
 
 
 class Sink(Protocol):
@@ -101,6 +109,7 @@ class NetworkSink:
     """Batches lines. The transport is injected, for example an HTTP POST."""
 
     def __init__(self, send: Callable[[List[str]], None], batch_size: int = 100) -> None:
+        _require_positive_int("batch_size", batch_size)
         self._send = send
         self._batch_size = batch_size
         self._batch: List[str] = []
@@ -120,13 +129,17 @@ class NetworkSink:
 
 
 class Handler:
-    """One link of the chain. A failing sink is counted, never raised."""
+    """One link of the chain. A failing sink is counted, never raised.
+
+    A handler belongs to one manager, because closing that manager closes its sink.
+    """
 
     def __init__(self, min_level: Level, sink: Sink, formatter: Optional[Formatter] = None) -> None:
         self._min_level = min_level
         self._sink = sink
         self._formatter = formatter or TextFormatter()
         self._next: Optional[Handler] = None
+        self.is_attached = False
         self.failures = 0
 
     def set_next(self, handler: Handler) -> Handler:
@@ -169,6 +182,12 @@ class LogManager:
                  clock: Callable[[], float] = time.time) -> None:
         if not handlers:
             raise LoggingError("at least one handler is required")
+        _require_positive_int("capacity", capacity)
+        # The same handler twice would make the chain a circle that never ends.
+        if len({id(h) for h in handlers}) != len(handlers) or any(h.is_attached for h in handlers):
+            raise LoggingError("a handler can be used only once")
+        for handler in handlers:
+            handler.is_attached = True
         for current, following in zip(handlers, handlers[1:]):
             current.set_next(following)
         self._head = handlers[0]
@@ -200,14 +219,20 @@ class LogManager:
 
     def flush(self, timeout_s: float = 5.0) -> bool:
         """Wait until everything logged before this call has been written."""
-        if self._closed:
-            raise LoggerClosedError("log manager is closed")
         deadline = time.monotonic() + timeout_s
         marker = threading.Event()
-        try:
-            self._queue.put(marker, timeout=max(0.0, timeout_s))  # a full queue must not break the timeout
-        except queue.Full:
-            return False
+        while True:
+            with self._lock:  # close() needs this lock too, so the marker always goes in before the stop signal
+                if self._closed:
+                    raise LoggerClosedError("log manager is closed")
+                try:
+                    self._queue.put_nowait(marker)
+                    break
+                except queue.Full:
+                    pass
+            if not time.monotonic() < deadline:
+                return False
+            time.sleep(0.005)  # full: try again without holding the lock
         return marker.wait(max(0.0, deadline - time.monotonic()))
 
     def close(self) -> None:
@@ -233,22 +258,22 @@ class Logger:
         self._name = name
         self._manager = manager
 
-    def log(self, level: Level, message: str, **context: object) -> None:
+    def log(self, level: Level, message: str, /, **context: object) -> None:
         self._manager.submit(level, self._name, message, context)
 
-    def debug(self, message: str, **context: object) -> None:
+    def debug(self, message: str, /, **context: object) -> None:
         self.log(Level.DEBUG, message, **context)
 
-    def info(self, message: str, **context: object) -> None:
+    def info(self, message: str, /, **context: object) -> None:
         self.log(Level.INFO, message, **context)
 
-    def warn(self, message: str, **context: object) -> None:
+    def warn(self, message: str, /, **context: object) -> None:
         self.log(Level.WARN, message, **context)
 
-    def error(self, message: str, **context: object) -> None:
+    def error(self, message: str, /, **context: object) -> None:
         self.log(Level.ERROR, message, **context)
 
-    def fatal(self, message: str, **context: object) -> None:
+    def fatal(self, message: str, /, **context: object) -> None:
         self.log(Level.FATAL, message, **context)
 
 
@@ -318,4 +343,47 @@ if __name__ == "__main__":
     assert time.perf_counter() - begin < 1.0
     gate.set()
     logs.close()
+
+    print("=== Bad settings, reused handlers and forged fields ===")
+
+    def rejects(action: Callable[[], object], error: type[Exception] = LoggingError) -> None:
+        try:
+            action()
+        except error:
+            return
+        raise AssertionError(f"expected {error.__name__}")
+
+    def console_handler(formatter: Optional[Formatter] = None) -> Tuple[io.StringIO, Handler]:
+        stream = io.StringIO()
+        return stream, Handler(Level.INFO, ConsoleSink(stream), formatter)
+
+    for bad in (0, -1, 1.5, True, float("nan")):
+        rejects(lambda: LogManager([console_handler()[1]], capacity=bad))
+        rejects(lambda: NetworkSink(sent.extend, batch_size=bad))
+    twice = console_handler()[1]
+    rejects(lambda: LogManager([twice, twice]))
+    logs = LogManager([twice])  # the refused call above changed nothing
+    logs.close()
+    rejects(lambda: LogManager([twice]))
+    rejects(logs.flush, LoggerClosedError)
+
+    (text, text_handler), (js, json_handler) = console_handler(), console_handler(JsonFormatter())
+    logs = LogManager([text_handler, json_handler], clock=lambda: 0.0)
+    logs.get_logger("app\nFAKE").info("login", ts="FAKE", level="gold", message="hi")
+    logs.close()
+    assert len(text.getvalue().splitlines()) == 1
+    entry = json.loads(js.getvalue())
+    assert (entry["level"], entry["message"]) == ("INFO", "login") and entry["ts"].startswith("1970")
+    assert entry["context"] == {"ts": "FAKE", "level": "gold", "message": "hi"}
+
+    print("=== flush() and close() at the same time: flush never waits for a stopped writer ===")
+    for _ in range(200):
+        logs = LogManager([console_handler()[1]])
+        closer = threading.Thread(target=logs.close)
+        closer.start()
+        try:
+            assert logs.flush(timeout_s=5)
+        except LoggerClosedError:
+            pass
+        closer.join()
     print("Logging framework verified!")
