@@ -60,3 +60,69 @@
 ```bash
 python3 lld/04_machine_coding/24_connection_pool/solution.py
 ```
+
+---
+
+## 7. Diagrams
+Draw these yourself first, then compare. [How to draw them](../../../interview_kit/drawing_guide.md).
+
+### Classes
+```mermaid
+classDiagram
+    class ConnectionPool {
+        +acquire(timeout_s) ConnectionLease
+        +connection(timeout_s) Iterator
+        +release(lease, discard)
+        +stats() PoolStats
+        +close()
+    }
+    class ConnectionLease {
+        +conn() T
+        +invalidate()
+        +release(discard)
+    }
+    class _PooledSlot {
+        +int slot_id
+        +T conn
+        +float created_at
+        +float last_used_at
+    }
+    class PoolStats {
+        +int total
+        +int idle
+        +int in_use
+        +int creating
+    }
+    class PoolEvent {
+        <<enumeration>>
+        CREATED
+        ACQUIRED
+        RELEASED
+        DISCARDED
+        TIMEOUT
+    }
+    ConnectionPool "1" *-- "many" _PooledSlot
+    ConnectionPool ..> ConnectionLease : creates
+    ConnectionLease --> _PooledSlot
+    ConnectionLease --> ConnectionPool : returns to
+    ConnectionPool ..> PoolStats
+    ConnectionPool ..> PoolEvent : reports
+```
+
+### Getting a connection
+```mermaid
+flowchart TD
+    A["acquire(timeout_s), take the lock"] --> B{"idle connection that has not expired?"}
+    B -->|yes| C["unlock, check that it works"]
+    C -->|works| L["return a lease"]
+    C -->|broken| D["close it, free its place"] --> A
+    B -->|no| E{"fewer than max_size?"}
+    E -->|yes| F["reserve a place, unlock, open a connection"]
+    F -->|opened| L
+    F -->|failed| G["give the place back, raise the error"]
+    E -->|no| H{"time left?"}
+    H -->|yes| I["wait until one is returned"] --> B
+    H -->|no| X["PoolTimeoutError"]
+```
+
+**Say while drawing:** Opening a connection is slow, so it happens outside the lock. Reserving the place first is what keeps the pool within its limit.

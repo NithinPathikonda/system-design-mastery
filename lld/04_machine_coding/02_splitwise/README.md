@@ -42,3 +42,65 @@ python3 lld/04_machine_coding/02_splitwise/solution.py
    Do not edit balances directly. Keep every expense as a record, add a reversing entry, then add the corrected one. Balances can always be rebuilt from the records, and there is a history to show.
 4. **How do you handle several currencies?**
    Keep a separate balance per currency and never add them together. Convert only when people settle, and store the rate that was used.
+
+---
+
+## 6. Diagrams
+Draw these yourself first, then compare. [How to draw them](../../../interview_kit/drawing_guide.md).
+
+### Classes
+```mermaid
+classDiagram
+    class ExpenseBook {
+        +add_user(user)
+        +add_expense(expense_id, paid_by, total, split)
+        +settle(settlement_id, payer, receiver, amount)
+        +debts() list
+        +simplify() list
+    }
+    class SplitStrategy {
+        <<interface>>
+        +shares(total) Mapping
+    }
+    class EqualSplit {
+        +shares(total) Mapping
+    }
+    class ExactSplit {
+        +shares(total) Mapping
+    }
+    class PercentSplit {
+        +shares(total) Mapping
+    }
+    class Payment {
+        +str payer
+        +str receiver
+        +int amount
+    }
+    SplitStrategy <|.. EqualSplit
+    SplitStrategy <|.. ExactSplit
+    SplitStrategy <|.. PercentSplit
+    ExpenseBook ..> SplitStrategy : uses
+    ExpenseBook ..> Payment : returns
+```
+
+### Adding an expense
+```mermaid
+sequenceDiagram
+    participant C as Client
+    participant B as ExpenseBook
+    participant S as SplitStrategy
+    C->>B: add_expense(e1, ann, 3000, split)
+    B->>S: shares(3000)
+    S-->>B: who owes how much
+    Note over B: shares must add up to the total
+    Note over B: lock
+    alt unknown user or repeated ID
+        B--xC: error, nothing changed
+    else all checks pass
+        Note over B: save the ID, update each pair
+        B-->>C: done
+    end
+    Note over B: unlock
+```
+
+**Say while drawing:** Every check comes before the first change, so an error can never leave half an expense behind.

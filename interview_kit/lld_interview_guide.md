@@ -29,6 +29,7 @@ For 60 minutes, cut extensions and keep a working main flow.
 - An interface only where you expect a second implementation or need a fake in tests.
 
 ## Class diagram example
+A small sketch like this is enough. See the [drawing guide](./drawing_guide.md) for the other diagrams, and section 6 or 7 of each [coding problem](../lld/04_machine_coding/01_parking_lot/README.md) for one that matches real code.
 
 ```mermaid
 classDiagram

@@ -60,3 +60,84 @@
 ```bash
 python3 lld/04_machine_coding/22_digital_wallet/solution.py
 ```
+
+---
+
+## 7. Diagrams
+Draw these yourself first, then compare. [How to draw them](../../../interview_kit/drawing_guide.md).
+
+### Classes
+```mermaid
+classDiagram
+    class DigitalWalletService {
+        +create_account(account_id, currency) AccountSnapshot
+        +deposit(account_id, amount_minor, idempotency_key) TransactionReceipt
+        +transfer(from_account_id, to_account_id, amount_minor, idempotency_key) TransactionReceipt
+        +withdraw_to_bank(account_id, amount_minor, bank_ref, idempotency_key) TransactionReceipt
+        +reconcile_deposit(tx_id, actually_pulled) TransactionReceipt
+        +reconcile_withdrawal(tx_id, actually_paid) TransactionReceipt
+        +statement(account_id) list
+    }
+    class BankGateway {
+        <<interface>>
+        +pull_funds(tx_id, account_id, amount_minor, currency) BankResult
+        +payout(tx_id, account_id, amount_minor, currency, bank_ref) BankResult
+    }
+    class _Account {
+        +int available_minor
+        +int held_minor
+        +Lock lock
+    }
+    class LedgerEntry {
+        +str tx_id
+        +str account_id
+        +int delta_minor
+    }
+    class _IdemRecord {
+        +tuple fingerprint
+        +IdemStatus status
+    }
+    class _PendingWithdrawal {
+        +str tx_id
+        +int amount_minor
+    }
+    class TransactionReceipt {
+        +str tx_id
+        +TxKind kind
+        +int amount_minor
+    }
+    DigitalWalletService --> BankGateway
+    DigitalWalletService "1" *-- "many" _Account : one lock each
+    DigitalWalletService "1" *-- "many" LedgerEntry : append only
+    DigitalWalletService "1" *-- "many" _IdemRecord : by key
+    DigitalWalletService "1" *-- "many" _PendingWithdrawal
+    DigitalWalletService ..> TransactionReceipt : returns
+```
+
+### Withdrawing to a bank
+```mermaid
+sequenceDiagram
+    actor U as User
+    participant W as DigitalWalletService
+    participant B as BankGateway
+    U->>W: withdraw_to_bank(account, amount, bank_ref, key)
+    Note over W: claim the key
+    Note over W: account lock, move money from available to held
+    W->>B: payout(tx_id, amount)
+    alt paid
+        B-->>W: ok
+        Note over W: remove the held money, write two ledger entries
+        W-->>U: TransactionReceipt
+    else declined
+        B-->>W: refused
+        Note over W: held back to available, free the key
+        W--xU: BankDeclinedError
+    else no answer
+        B--xW: timeout
+        Note over W: the money stays held, the key is UNKNOWN
+        W--xU: BankOutcomeUnknownError
+        Note over W: later, reconcile_withdrawal(tx_id, paid or not)
+    end
+```
+
+**Say while drawing:** Held money cannot be spent twice while the bank decides. Every completed movement writes two ledger entries that add up to zero.

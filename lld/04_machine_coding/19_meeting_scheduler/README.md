@@ -59,3 +59,82 @@
 ```bash
 python3 lld/04_machine_coding/19_meeting_scheduler/solution.py
 ```
+
+---
+
+## 7. Diagrams
+Draw these yourself first, then compare. [How to draw them](../../../interview_kit/drawing_guide.md).
+
+### Classes
+```mermaid
+classDiagram
+    class MeetingScheduler {
+        +add_room(room)
+        +book(title, organizer_id, interval, participants) Meeting
+        +book_recurring(title, organizer_id, first_interval, frequency, count) list
+        +reschedule(meeting_id, actor_id, new_interval) Meeting
+        +cancel(meeting_id, actor_id) Meeting
+        +rsvp(meeting_id, participant_id, status) Meeting
+        +find_common_free_slots(participants, window, duration_s) list
+    }
+    class RoomSelectionStrategy {
+        <<interface>>
+        +select(candidates, attendee_count) Room
+    }
+    class SmallestFitRoomStrategy {
+        +select(candidates, attendee_count) Room
+    }
+    class _RoomCalendar {
+        +is_free(interval) bool
+        +add(interval, meeting_id)
+        +remove(interval, meeting_id)
+    }
+    class _MeetingRecord {
+        +MeetingState state
+        +snapshot() Meeting
+    }
+    class Room {
+        +str room_id
+        +int capacity
+        +frozenset amenities
+    }
+    class TimeInterval {
+        +int start_s
+        +int end_s
+        +overlaps(other) bool
+    }
+    class Meeting {
+        +str meeting_id
+        +str title
+    }
+    MeetingScheduler --> RoomSelectionStrategy
+    RoomSelectionStrategy <|.. SmallestFitRoomStrategy
+    MeetingScheduler "1" *-- "many" _RoomCalendar
+    MeetingScheduler "1" *-- "many" _MeetingRecord
+    _RoomCalendar --> Room
+    _RoomCalendar o-- TimeInterval : sorted by start
+    _MeetingRecord ..> Meeting : read-only copy
+```
+
+### Booking when no room is named
+```mermaid
+sequenceDiagram
+    actor U as Organizer
+    participant S as MeetingScheduler
+    participant R as RoomSelectionStrategy
+    U->>S: book(title, organizer, interval, people)
+    loop until a room is taken
+        Note over S: lock, list free rooms that fit, unlock
+        alt none
+            S--xU: RoomUnavailableError
+        else some
+            S->>R: select(candidates, attendees)
+            R-->>S: Room
+            Note over S: lock, is it still free? If yes, book it
+        end
+    end
+    S-->>U: Meeting
+    Note over S: notifications go out after the lock
+```
+
+**Say while drawing:** The strategy is caller code, so it runs without the lock. That is why the room must be checked again before booking it.

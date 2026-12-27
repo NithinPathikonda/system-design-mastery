@@ -42,3 +42,68 @@ python3 lld/04_machine_coding/05_elevator_system/solution.py
    Not with LOOK once a car owns it: the car finishes one direction, turns, and passes every pending floor. A rule that always serves the nearest call first can starve far floors.
 4. **A car breaks down with calls assigned to it. What happens?**
    `set_in_service(car, False)` moves its hall calls to other cars and refuses new buttons. For a real fault passengers cannot be delivered, so you would also raise an alarm and need a separate stuck state.
+
+---
+
+## 6. Diagrams
+Draw these yourself first, then compare. [How to draw them](../../../interview_kit/drawing_guide.md).
+
+### Classes
+```mermaid
+classDiagram
+    class ElevatorSystem {
+        +call(floor, direction) int
+        +press(car_id, floor)
+        +set_in_service(car_id, in_service)
+        +step() dict
+        +view(car_id) CarView
+    }
+    class _Car {
+        +int floor
+        +Direction direction
+        +bool in_service
+        +set buttons
+        +dict calls
+        +step() int
+    }
+    class Dispatcher {
+        <<interface>>
+        +choose(cars, floor, direction) int
+    }
+    class ShortestTravelDispatcher {
+        +choose(cars, floor, direction) int
+    }
+    class CarView {
+        +int car_id
+        +int floor
+        +Direction direction
+        +frozenset stops
+    }
+    class Direction {
+        <<enumeration>>
+        UP
+        DOWN
+        IDLE
+    }
+    ElevatorSystem "1" *-- "many" _Car
+    ElevatorSystem --> Dispatcher
+    Dispatcher <|.. ShortestTravelDispatcher
+    Dispatcher ..> CarView : reads
+    _Car --> Direction
+```
+
+### Direction of one car (LOOK)
+```mermaid
+stateDiagram-v2
+    [*] --> IDLE
+    IDLE --> UP: work above, or an up call here
+    IDLE --> DOWN: work below, or a down call here
+    UP --> UP: work still above
+    DOWN --> DOWN: work still below
+    UP --> DOWN: nothing left above
+    DOWN --> UP: nothing left below
+    UP --> IDLE: last stop served
+    DOWN --> IDLE: last stop served
+```
+
+**Say while drawing:** A car turns only when nothing is left ahead. Out of service is a separate flag, because such a car still delivers its passengers.

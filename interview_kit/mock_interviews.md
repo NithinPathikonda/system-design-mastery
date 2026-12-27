@@ -48,6 +48,31 @@ Problems: [TinyURL](../hld/03_case_studies/01_tinyurl/README.md), [WhatsApp](../
 
 Problems: [RAG](../ai_ml/hld/01_rag_platform/README.md), [Recommendations](../ai_ml/hld/03_recommendation_system/README.md), [Fraud](../ai_ml/hld/05_fraud_detection/README.md), [Chat Assistant](../ai_ml/hld/07_chat_assistant/README.md), [Content Moderation](../ai_ml/hld/10_content_moderation/README.md).
 
+## Drawing drills
+
+Use paper or a drawing app. Set the timer, draw from memory while talking, then compare. Read the [drawing guide](./drawing_guide.md) first.
+
+| Minutes | Draw | Your drawing must show |
+|---|---|---|
+| 5 | [Class diagram of Parking Lot](../lld/04_machine_coding/01_parking_lot/README.md) | Rules that can change are interfaces |
+| 5 | [States of a BookMyShow booking](../lld/04_machine_coding/07_bookmyshow/README.md) | A state for "payment unknown" |
+| 5 | [Payment flow of BookMyShow](../lld/04_machine_coding/07_bookmyshow/README.md) | Paid, declined, and no answer |
+| 5 | [States of a food order](../lld/04_machine_coding/20_food_delivery/README.md) | Cancelling and refunds |
+| 7 | [Withdrawing cash from an ATM](../lld/04_machine_coding/25_atm/README.md) | The dispenser jams after the debit |
+| 5 | [LRU cache: classes and `put`](../lld/04_machine_coding/04_lru_lfu_cache/README.md) | Map and list updated together |
+| 8 | [TinyURL architecture](../hld/03_case_studies/01_tinyurl/design.md) | Read path and write path |
+| 8 | [WhatsApp architecture](../hld/03_case_studies/03_whatsapp/design.md) | What happens when the receiver is offline |
+| 8 | [Payment gateway architecture](../hld/03_case_studies/06_payment_gateway/design.md) | Reconciliation |
+| 8 | [RAG platform architecture](../ai_ml/hld/01_rag_platform/design.md) | Offline and online paths |
+
+After each drill, check:
+- Could someone follow it without you?
+- Does every arrow have a direction and a meaning?
+- Is there at least one failure on it?
+- Did you talk the whole time?
+
+You can also send Claude a photo and ask: "Review this drawing as an SDE-III interviewer. What is missing or wrong?"
+
 ## Scoring sheet
 
 Score each line 1 to 4. **1** missed it. **2** did it with much help. **3** did it well alone. **4** did it well and saw a trade-off or failure first.

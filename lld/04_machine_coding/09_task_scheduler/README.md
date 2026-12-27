@@ -42,3 +42,61 @@ python3 lld/04_machine_coding/09_task_scheduler/solution.py
    Store jobs in a database. Workers claim due jobs with a lease, renew it while running, and carry a fencing token so a slow worker cannot finish a job that was given to someone else. Make jobs idempotent.
 4. **What is difficult about cron and local time?**
    When clocks change, 02:30 can happen twice or not at all. Run in UTC, as here, or store the time zone and define what happens in both cases.
+
+---
+
+## 6. Diagrams
+Draw these yourself first, then compare. [How to draw them](../../../interview_kit/drawing_guide.md).
+
+### Classes
+```mermaid
+classDiagram
+    class TaskScheduler {
+        +schedule_after(delay_s, task) Job
+        +schedule_every(interval_s, task) Job
+        +schedule_cron(expression, task) Job
+        +shutdown()
+    }
+    class Job {
+        +Task task
+        +Schedule schedule
+        +cancel()
+    }
+    class Schedule {
+        <<interface>>
+        +next_run(after) float
+    }
+    class Once {
+        +next_run(after) float
+    }
+    class Every {
+        +float interval_s
+        +next_run(after) float
+    }
+    class Cron {
+        +next_run(after) float
+    }
+    TaskScheduler "1" o-- "many" Job : heap by due time
+    Job --> Schedule
+    Schedule <|.. Once
+    Schedule <|.. Every
+    Schedule <|.. Cron
+```
+
+### What each worker thread does
+```mermaid
+flowchart TD
+    A["lock, look at the top of the heap"] --> B{"anything there?"}
+    B -->|no| W["wait until notified"] --> A
+    B -->|yes| C{"cancelled?"}
+    C -->|yes| D["remove it"] --> A
+    C -->|no| E{"due now?"}
+    E -->|no| F["wait until it is due, or until notified"] --> A
+    E -->|yes| G["remove it, wake another worker, unlock"]
+    G --> H["run the task"]
+    H --> I{"has a next run?"}
+    I -->|yes| J["put it back in the heap"] --> A
+    I -->|no| A
+```
+
+**Say while drawing:** Workers sleep and never poll. A new earlier task wakes one of them. A job goes back into the heap only after it finishes, so it never overlaps itself.

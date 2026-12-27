@@ -42,3 +42,73 @@ python3 lld/04_machine_coding/15_pub_sub/solution.py
    Only up to 4. The position never passes unfinished work, so a restart repeats 6 and 7 but does not lose 5.
 4. **The log grows for ever. What do you do?**
    Keep messages for a fixed time or size and delete old segments. A group that is further behind than that loses messages, so alert on lag early.
+
+---
+
+## 6. Diagrams
+Draw these yourself first, then compare. [How to draw them](../../../interview_kit/drawing_guide.md).
+
+### Classes
+```mermaid
+classDiagram
+    class Broker {
+        +create_topic(name)
+        +publish(topic_name, payload) int
+        +subscribe(topic_name, group_name, handler, start) Subscription
+        +lag(topic_name) Dict
+        +close()
+    }
+    class _Topic {
+        +List log
+        +Condition cond
+    }
+    class _Group {
+        +int next_offset
+        +int committed
+        +Set finished
+        +complete(offset)
+    }
+    class Subscription {
+        +unsubscribe()
+    }
+    class Message {
+        +str topic
+        +int offset
+        +object payload
+    }
+    class DeadLetter {
+        +Message message
+        +str group
+        +str error
+    }
+    Broker "1" *-- "many" _Topic
+    _Topic "1" *-- "many" Message : append only
+    _Topic "1" *-- "many" _Group
+    Subscription --> _Topic
+    Subscription --> _Group : member of
+    Broker o-- DeadLetter
+```
+
+### Delivering one message
+```mermaid
+sequenceDiagram
+    participant P as Publisher
+    participant T as Topic log
+    participant S as Subscription thread
+    participant H as Handler
+    P->>T: publish(topic, payload)
+    T-->>P: offset
+    T->>S: wake up
+    Note over S,T: lock, claim next_offset, unlock
+    loop until it works or attempts run out
+        S->>H: message
+    end
+    alt handler worked
+        S->>T: complete(offset)
+    else every attempt failed
+        S->>T: save a dead letter, complete(offset)
+    end
+    Note over T: committed moves up to the first unfinished offset
+```
+
+**Say while drawing:** Each group has its own position in the same log. A message counts as done only after the handler, so delivery is at least once.

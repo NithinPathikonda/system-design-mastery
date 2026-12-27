@@ -42,3 +42,94 @@ python3 lld/04_machine_coding/10_logging_framework/solution.py
    Create a request ID at the edge, pass it in headers, keep it in a context variable and add it to every record. Use structured (JSON) logs so it can be searched.
 4. **What must never be logged?**
    Passwords, tokens, card numbers and personal data you do not need. Remove them in one place before the sink, because every caller will not remember.
+
+---
+
+## 6. Diagrams
+Draw these yourself first, then compare. [How to draw them](../../../interview_kit/drawing_guide.md).
+
+### Classes
+```mermaid
+classDiagram
+    class Logger {
+        +info(message)
+        +error(message)
+        +log(level, message)
+    }
+    class LogManager {
+        +int dropped
+        +get_logger(name) Logger
+        +submit(level, name, message, context)
+        +flush(timeout_s) bool
+        +close()
+    }
+    class Handler {
+        +int failures
+        +set_next(handler) Handler
+        +handle(record)
+    }
+    class Formatter {
+        <<interface>>
+        +format(record) str
+    }
+    class TextFormatter {
+        +format(record) str
+    }
+    class JsonFormatter {
+        +format(record) str
+    }
+    class Sink {
+        <<interface>>
+        +write(line)
+        +flush()
+        +close()
+    }
+    class ConsoleSink {
+        +write(line)
+    }
+    class FileSink {
+        +close()
+    }
+    class NetworkSink {
+        -int _batch_size
+        +write(line)
+    }
+    class LogRecord {
+        +Level level
+        +str message
+        +Mapping context
+    }
+    Logger --> LogManager
+    LogManager --> Handler : first in chain
+    Handler --> Handler : next
+    Handler --> Sink
+    Handler --> Formatter
+    Formatter <|.. TextFormatter
+    Formatter <|.. JsonFormatter
+    Sink <|.. ConsoleSink
+    ConsoleSink <|-- FileSink
+    Sink <|.. NetworkSink
+    LogManager ..> LogRecord : queues
+```
+
+### From a log call to the sinks
+```mermaid
+sequenceDiagram
+    participant A as App thread
+    participant M as LogManager
+    participant Q as Bounded queue
+    participant W as Writer thread
+    participant H as Handler chain
+    A->>M: submit(level, name, message)
+    alt queue has room
+        M->>Q: add the record
+    else full or closed
+        Note over M: count it as dropped
+    end
+    M-->>A: returns at once
+    W->>Q: take the next record
+    W->>H: handle(record)
+    Note over H: each handler checks its level, writes, passes it on
+```
+
+**Say while drawing:** The application never waits for a disk or a network. The price is that logs can be dropped, and the count shows it.

@@ -43,3 +43,85 @@ python3 lld/04_machine_coding/01_parking_lot/solution.py
    Write a `PeakHourFee` that implements `FeeStrategy` and splits the stay into peak and normal parts. `ParkingLot` does not change. Decide whether the rate is fixed at entry or read at exit.
 4. **The payment machine fails at the exit. What state should the car be in?**
    Still parked. Add a `PAYING` state, free the spot only after payment is confirmed or an operator opens the gate, and use the ticket ID as the idempotency key so a retry cannot charge twice.
+
+---
+
+## 6. Diagrams
+Draw these yourself first, then compare. [How to draw them](../../../interview_kit/drawing_guide.md).
+
+### Classes
+```mermaid
+classDiagram
+    class ParkingLot {
+        +park(vehicle) Ticket
+        +leave(ticket_id) Receipt
+        +free_spots() Mapping
+    }
+    class SpotPolicy {
+        <<interface>>
+        +allowed(vehicle_type) Sequence
+    }
+    class DefaultSpotPolicy {
+        +allowed(vehicle_type) Sequence
+    }
+    class FeeStrategy {
+        <<interface>>
+        +fee(ticket, left_at) int
+    }
+    class HourlyFee {
+        +fee(ticket, left_at) int
+    }
+    class FlatFee {
+        +fee(ticket, left_at) int
+    }
+    class Ticket {
+        +int ticket_id
+        +float entered_at
+    }
+    class Receipt {
+        +float left_at
+        +int fee
+    }
+    class Spot {
+        +int floor
+        +str spot_id
+    }
+    class Vehicle {
+        +str plate
+    }
+    ParkingLot --> SpotPolicy
+    ParkingLot --> FeeStrategy
+    SpotPolicy <|.. DefaultSpotPolicy
+    FeeStrategy <|.. HourlyFee
+    FeeStrategy <|.. FlatFee
+    ParkingLot "1" o-- "many" Ticket : active
+    ParkingLot "1" *-- "many" Spot : free
+    Ticket --> Vehicle
+    Ticket --> Spot
+    Receipt --> Ticket
+```
+
+### Leaving, with the price worked out outside the lock
+```mermaid
+sequenceDiagram
+    participant G as Exit gate
+    participant L as ParkingLot
+    participant F as FeeStrategy
+    G->>L: leave(ticket_id)
+    Note over L: lock, find the ticket, unlock
+    L->>F: fee(ticket, left_at)
+    alt pricing fails
+        F--xL: error
+        L--xG: error, the vehicle is still parked
+    else priced
+        F-->>L: amount
+        Note over L: lock, remove the ticket, free the spot, unlock
+        alt another gate finished first
+            L--xG: TicketNotFoundError
+        else this gate wins
+            L-->>G: Receipt
+        end
+    end
+```
+
+**Say while drawing:** The fee strategy is caller code, so it never runs inside the lock. The second lock decides which gate wins.

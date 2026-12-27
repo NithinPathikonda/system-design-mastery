@@ -128,6 +128,34 @@ def check_follow_ups() -> List[str]:
     return problems
 
 
+def check_diagrams() -> List[str]:
+    """Diagrams of coding problems may only name classes, methods and states that the code has."""
+    problems = []
+    for page in sorted(p for g in LLD_GLOBS for p in ROOT.glob(g)):
+        blocks = re.findall(r"```mermaid\n(.*?)```", page.read_text(), flags=re.S)
+        if "04_machine_coding" in str(page) and sum(b.startswith("classDiagram") for b in blocks) == 0:
+            problems.append(f"{rel(page)}: missing a class diagram")
+        solution = page.with_name("solution.py")
+        code = solution.read_text() if solution.exists() else ""
+        known = set(re.findall(r"^\s*(?:class|(?:async )?def) (\w+)", code, flags=re.M))
+        known |= set(re.findall(r"^(\w+) = ", code, flags=re.M))
+        for block in blocks:
+            used = set(re.findall(r"\b([a-z_]\w*)\(", block))  # every call must be a real method
+            if block.startswith("classDiagram"):
+                used |= set(re.findall(r"^\s*class (\w+)", block, flags=re.M))
+                for relation in re.findall(r"^\s*(\w+) .*?(?:--|\.\.)\S* (?:\"\w+\" )?(\w+)", block, flags=re.M):
+                    used |= set(relation)
+                for field in re.findall(r"^\s*[+-][^()\n]* (\w+)$", block, flags=re.M):
+                    if not re.search(rf"\b{field}\b", code):
+                        used.add(field)
+            elif block.startswith("stateDiagram"):
+                states = set(re.findall(r"\b[A-Z][A-Z_]{2,}\b", block))
+                used |= {s for s in states if not re.search(rf"^\s+{s} = ", code, flags=re.M)}
+            for name in sorted(used - known):
+                problems.append(f"{rel(page)}: a diagram uses '{name}', which solution.py does not have")
+    return problems
+
+
 def main() -> int:
     strict = "--strict" in sys.argv[1:]
     checks: Tuple[Tuple[str, List[str], bool], ...] = (
@@ -137,6 +165,7 @@ def main() -> int:
         ("Incomplete concept pages", check_sections(), strict),
         ("Incomplete case studies", check_case_studies(), True),
         ("Unanswered follow-ups", check_follow_ups(), True),
+        ("Diagrams that do not match the code", check_diagrams(), True),
     )
     failed = False
     for name, problems, is_fatal in checks:

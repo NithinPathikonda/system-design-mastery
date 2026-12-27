@@ -42,3 +42,84 @@ python3 lld/04_machine_coding/08_cricbuzz/solution.py
    Give each ball a client ID or an expected sequence number, for example "ball 47". Reject or ignore it if that ball is already recorded.
 4. **Why use a table for wides and no-balls?**
    Each extra differs in a few facts: is it a legal ball, does the batter face it, is it charged to the bowler. A table keeps them side by side, and a new kind needs a row and no new branches.
+
+---
+
+## 6. Diagrams
+Draw these yourself first, then compare. [How to draw them](../../../interview_kit/drawing_guide.md).
+
+### Classes
+```mermaid
+classDiagram
+    class Match {
+        +str result
+        +bowl(ball) ScoreEvent
+        +declare()
+        +subscribe(subscriber) Callable
+    }
+    class Innings {
+        +int runs
+        +int wickets
+        +int legal_balls
+        +bool is_closed
+        +bowl(ball) ScoreEvent
+        +declare()
+    }
+    class Delivery {
+        +str bowler
+        +int runs
+        +Extra extra
+        +Wicket wicket
+    }
+    class ExtraRule {
+        +int penalty
+        +bool is_legal
+        +bool is_faced
+    }
+    class MatchFormat {
+        +str name
+        +int overs
+        +int innings_per_side
+    }
+    class BatterStats {
+        +int runs
+        +int balls
+    }
+    class BowlerStats {
+        +int runs
+        +int wickets
+    }
+    class Team {
+        +str name
+        +Sequence players
+    }
+    class ScoreEvent {
+        +str score
+        +str overs
+        +str commentary
+    }
+    Match "1" *-- "many" Innings
+    Match --> MatchFormat
+    Innings --> Team
+    Innings "1" *-- "many" BatterStats
+    Innings "1" *-- "many" BowlerStats
+    Innings ..> Delivery
+    Delivery ..> ExtraRule : by extra type
+    Match ..> ScoreEvent : sends to subscribers
+```
+
+### Life of a match
+```mermaid
+stateDiagram-v2
+    state "Innings open" as Open
+    state "Innings closed" as Closed
+    state "Match over" as Over
+    [*] --> Open
+    Open --> Open: bowl()
+    Open --> Closed: all out, overs done, target reached or declare()
+    Closed --> Open: more innings to play
+    Closed --> Over: last innings done, or won by an innings
+    Over --> [*]
+```
+
+**Say while drawing:** One innings knows nothing about winning. The match decides what comes after it closes.

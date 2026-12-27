@@ -42,3 +42,64 @@ python3 lld/04_machine_coding/14_snake_ladder/solution.py
    Inject the dice. A scripted dice gives exact turns, and a seeded one can replay a game.
 4. **How would you add a rule such as "three sixes lose the turn"?**
    Put turn rules behind an interface that receives the roll history and decides what happens. Keep `Board` unchanged, because it only knows about jumps.
+
+---
+
+## 6. Diagrams
+Draw these yourself first, then compare. [How to draw them](../../../interview_kit/drawing_guide.md).
+
+### Classes
+```mermaid
+classDiagram
+    class Game {
+        +str winner
+        +Dict positions
+        +play_turn() Turn
+        +play(max_turns) str
+    }
+    class Board {
+        +int size
+        +land_on(cell) int
+    }
+    class Dice {
+        <<interface>>
+        +roll() int
+    }
+    class NormalDice {
+        +roll() int
+    }
+    class CrookedDice {
+        +roll() int
+    }
+    class MultiDice {
+        +roll() int
+    }
+    class Turn {
+        +str player
+        +int rolled
+        +int start
+        +int end
+    }
+    Game --> Board
+    Game --> Dice
+    Dice <|.. NormalDice
+    NormalDice <|-- CrookedDice
+    Dice <|.. MultiDice
+    MultiDice o-- Dice : adds up
+    Game ..> Turn : returns
+```
+
+### One turn
+```mermaid
+flowchart TD
+    A["play_turn()"] --> B["first player in the queue rolls"]
+    B --> C{"past the last cell?"}
+    C -->|yes| D["stay where you are"]
+    C -->|no| E["land_on(cell): follow snakes and ladders"]
+    D --> F{"on the last cell?"}
+    E --> F
+    F -->|yes| G["this player wins"]
+    F -->|no| H["move the player to the back of the queue"]
+```
+
+**Say while drawing:** The board resolves chains of jumps once, when it is built, so every turn is a simple lookup.
