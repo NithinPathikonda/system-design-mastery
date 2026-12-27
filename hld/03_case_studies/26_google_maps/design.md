@@ -1,5 +1,14 @@
 # System Design: Maps and Navigation (Google Maps)
 
+## The idea
+- **Hard part**: finding car routes across 200M junctions in under 500 ms while road speeds change every minute from 10M live drivers.
+- **Picture it**: a regional shipping network with border transfer hubs. You search local streets near the start and end, and use pre-timed hub shortcuts in between. When one bridge jams, you re-time crossings only in that region.
+- **Key idea**: *partition-based routing (customizable route planning)* over a ~23 GB in-RAM road graph. Separate slow area partitioning from fast border-cost updates fed by map-matched median speeds, blend live and future usual speeds for ETA, and serve versioned vector tiles via CDN.
+- **Why the simple way fails**: plain Dijkstra at 11,600 peak routes/s can visit much of 200M junctions on a long trip, blowing 500 ms. Serving 58,000 tile requests/s without a CDN (*95%* hit rate -> ~2,900/s) multiplies origin load 20×.
+- **Remember**: "Keep the ~23 GB graph in RAM, separate area partitions from live border costs, and serve versioned tiles via CDN."
+
+---
+
 ## 1. Requirements & Scope
 - **Functional**: show a map that can be moved and zoomed; find routes between two points by car, with alternatives; predict the arrival time (ETA); guide the driver and reroute when needed; use live traffic; work on a downloaded area without a connection.
 - **Non-functional**: route P99 *< 500 ms*; map tiles P99 *< 200 ms*; traffic no older than *2 minutes*; 99.99% availability for tiles and routes; a driver's location history stays private.
