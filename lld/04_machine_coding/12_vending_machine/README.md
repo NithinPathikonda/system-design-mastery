@@ -24,7 +24,35 @@
 
 ---
 
-## 4. Practise, Then Compare
+## 4. Edge Cases to Cover
+- Not enough change: the sale is refused *before* the product drops.
+- Money is not lost after an error. The customer can add more, choose again or cancel.
+- Cancel gives back the same coins that were put in, so it never needs change.
+- Cancel with no money, an unknown code or a coin of 3 is refused.
+- The last item in the whole machine is sold: it says "sold out" and takes no more coins.
+- The change given matches a brute-force search for limited coins.
+
+---
+
+## 5. Build Order and Costs
+A plan for 60 minutes. Get the first three rows running before you add more.
+
+| Minutes | Build | Say or ask |
+|---|---|---|
+| 0–10 | `Product`, coins as a map, questions | Ask: which coins, and does the machine have limited change? |
+| 10–25 | `State` base class that refuses everything | Each state opens only what it allows |
+| 25–40 | `select()` | Stock, money, change: check all three before moving anything |
+| 40–50 | `make_change()` | Largest first works because each coin divides the next one |
+| 50–60 | Restock, cancel, tests | The cash total must be right after every test |
+
+| Operation | Cost | Why |
+|---|---|---|
+| Insert or cancel | O(coin types) | Four coin types here |
+| Select | O(coin types + products) | After a sale it checks if anything is left to sell |
+
+---
+
+## 6. Practise, Then Compare
 1. Start a 60 to 90 minute timer and write your own version in `my_solution.py`, using [the template](../../../templates/lld_template.py).
 2. Only then open [solution.py](./solution.py) and compare. Its checks at the bottom show the edge cases to cover.
 
@@ -34,7 +62,7 @@ python3 lld/04_machine_coding/12_vending_machine/solution.py
 
 ---
 
-## 5. Follow-Up Interview Questions
+## 7. Follow-Up Interview Questions
 1. **When does greedy change fail?**
    When coins do not divide each other. With coins 1, 3 and 4, greedy makes 6 as 4+1+1 but 3+3 is better. Here each coin divides the next, so greedy works even with limited stock. Otherwise use dynamic programming.
 2. **The machine cannot give exact change. What should happen?**
@@ -46,7 +74,7 @@ python3 lld/04_machine_coding/12_vending_machine/solution.py
 
 ---
 
-## 6. Diagrams
+## 8. Diagrams
 Draw these yourself first, then compare. [How to draw them](../../../interview_kit/drawing_guide.md).
 
 ### Classes

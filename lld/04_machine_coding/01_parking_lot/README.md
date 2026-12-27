@@ -24,7 +24,35 @@
 
 ---
 
-## 4. Practise, Then Compare
+## 4. Edge Cases to Cover
+- Ten gates and ten free spots: ten different spots are given, never one twice.
+- The same ticket is scanned at two exits together: one pays, the other gets `TicketNotFoundError`.
+- A vehicle that is already inside cannot enter again, checked by its plate.
+- No compact spot left: a car may take a large one, but a truck never takes a compact one.
+- Pricing raises an error: the car stays parked, because nothing changed yet.
+- The clock fails at entry: no spot is lost, because the time is read before a spot is taken.
+
+---
+
+## 5. Build Order and Costs
+A plan for 60 minutes. Get the first three rows running before you add more.
+
+| Minutes | Build | Say or ask |
+|---|---|---|
+| 0–10 | `VehicleType`, `SpotType`, `Vehicle`, `Spot`, `Ticket` | Ask first: which vehicles fit in which spots, and is payment in scope? |
+| 10–25 | `park()` with one heap per spot type | The heap gives the nearest free spot without a scan |
+| 25–40 | `leave()` and `FeeStrategy` | Price first, free the spot second |
+| 40–50 | The lock, then the ten-gates test | Finding and taking a spot must be one step |
+| 50–60 | A second fee rule, questions | A new price needs a new class only |
+
+| Operation | Cost | Why |
+|---|---|---|
+| Park or leave | O(log s) | A heap operation on the `s` free spots of one type |
+| Count free spots | O(types) | The heap sizes |
+
+---
+
+## 6. Practise, Then Compare
 1. Start a 60 to 90 minute timer and write your own version in `my_solution.py`, using [the template](../../../templates/lld_template.py).
 2. Only then open [solution.py](./solution.py) and compare. Its checks at the bottom show the edge cases to cover.
 
@@ -34,7 +62,7 @@ python3 lld/04_machine_coding/01_parking_lot/solution.py
 
 ---
 
-## 5. Follow-Up Interview Questions
+## 7. Follow-Up Interview Questions
 1. **Why one lock for the whole lot instead of one per spot?**
    "Find a free spot and take it" must be one step. With only per-spot locks, two gates can pick the same spot and one must retry. The locked work here is a heap operation, so one lock is enough for a building. If it ever became a bottleneck, use one lock per spot type.
 2. **Several gates run on different machines. What changes?**
@@ -46,7 +74,7 @@ python3 lld/04_machine_coding/01_parking_lot/solution.py
 
 ---
 
-## 6. Diagrams
+## 8. Diagrams
 Draw these yourself first, then compare. [How to draw them](../../../interview_kit/drawing_guide.md).
 
 ### Classes

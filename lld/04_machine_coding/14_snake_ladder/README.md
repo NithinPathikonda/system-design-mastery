@@ -23,7 +23,35 @@
 
 ---
 
-## 4. Practise, Then Compare
+## 4. Edge Cases to Cover
+- A snake and a ladder that form a loop are refused when the board is built.
+- A ladder that ends at the foot of another one: the player goes all the way in one turn.
+- The roll goes past the last cell: the player stays.
+- Two jumps from one cell, a "snake" that goes up or a jump from the last cell are refused.
+- Even-only dice can leave a player stuck on 99, so a game needs a turn limit.
+- After somebody has won, another turn is refused.
+
+---
+
+## 5. Build Order and Costs
+A plan for 60 minutes. Get the first three rows running before you add more.
+
+| Minutes | Build | Say or ask |
+|---|---|---|
+| 0–10 | `Board` with one map of jumps | A snake and a ladder are the same thing: from, to |
+| 10–20 | Follow chains and find loops at the start | Then each turn is one lookup |
+| 20–35 | `Dice` interface and `Game.play_turn()` | Ask: exact roll to win? Another turn after a six? |
+| 35–45 | `ScriptedDice` and a full test game | Never test with real randomness |
+| 45–60 | New rules, many games at once | Rules go beside the board, not into it |
+
+| Operation | Cost | Why |
+|---|---|---|
+| One turn | O(1) | Chains were resolved before |
+| Build the board | O(j²) at worst | `j` jumps in one long chain. It runs once, and boards are small |
+
+---
+
+## 6. Practise, Then Compare
 1. Start a 60 to 90 minute timer and write your own version in `my_solution.py`, using [the template](../../../templates/lld_template.py).
 2. Only then open [solution.py](./solution.py) and compare. Its checks at the bottom show the edge cases to cover.
 
@@ -33,7 +61,7 @@ python3 lld/04_machine_coding/14_snake_ladder/solution.py
 
 ---
 
-## 5. Follow-Up Interview Questions
+## 7. Follow-Up Interview Questions
 1. **Why reject a loop when the board is built?**
    A snake to a ladder that leads back would trap a player for ever. Checking once at the start gives a clear error and makes every turn O(1).
 2. **Can a game never end even without a loop?**
@@ -45,7 +73,7 @@ python3 lld/04_machine_coding/14_snake_ladder/solution.py
 
 ---
 
-## 6. Diagrams
+## 8. Diagrams
 Draw these yourself first, then compare. [How to draw them](../../../interview_kit/drawing_guide.md).
 
 ### Classes

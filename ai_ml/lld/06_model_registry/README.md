@@ -33,7 +33,25 @@
 
 ---
 
-## 5. Interviewer Follow-ups
+## 5. Build Order and Costs
+A plan for 60 minutes. Get the first three rows running before you add more.
+
+| Minutes | Build | Say or ask |
+|---|---|---|
+| 0–10 | `ModelVersion` that never changes, stages | Draw the allowed moves first |
+| 10–25 | Register, start canary, promote | One lock, so there is never a second production version |
+| 25–35 | `HashBucketSplit` | A user keeps their number, only the border moves |
+| 35–50 | Results of the canary and automatic rollback | Wait for enough requests before judging |
+| 50–60 | Audit events and the two-promotions test | The name of the expected version stops an old click |
+
+| Operation | Cost | Why |
+|---|---|---|
+| Route a user | O(length of the id) | One hash and one comparison |
+| Change a stage | O(1) | Under the lock of the registry |
+
+---
+
+## 6. Interviewer Follow-ups
 1. **Why hash the user id with an experiment-specific salt?**
    With one shared salt, the same users would always be first in every rollout, and experiments would influence each other. A separate salt gives an independent but stable choice for each one.
 2. **How do 200 servers learn about a rollback within seconds?**
@@ -45,7 +63,7 @@
 
 ---
 
-## 6. Solution
+## 7. Solution
 Try it yourself first, then compare with [solution.py](./solution.py).
 
 ```bash
@@ -54,7 +72,7 @@ python3 ai_ml/lld/06_model_registry/solution.py
 
 ---
 
-## 7. Diagrams
+## 8. Diagrams
 Draw these yourself first, then compare. [How to draw them](../../../interview_kit/drawing_guide.md).
 
 ### Classes

@@ -1,5 +1,7 @@
 # Work Split: Claude and Antigravity
 
+> **Finished.** This page records how the first 15 AI/ML topics were shared and checked. The "definition of done" still applies to new topics. For the later work, see the [milestones](../MILESTONES.md).
+
 Each tool owns whole folders, so the two never edit the same file.
 
 | Owner | HLD | LLD | Status |

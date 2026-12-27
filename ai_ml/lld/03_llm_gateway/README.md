@@ -33,7 +33,25 @@
 
 ---
 
-## 5. Interviewer Follow-ups
+## 5. Build Order and Costs
+A plan for 60 minutes. Get the first three rows running before you add more.
+
+| Minutes | Build | Say or ask |
+|---|---|---|
+| 0–10 | Request, response and the provider interface | Ask: which matters most, cost, speed or being online? |
+| 10–25 | Fallback over a list of providers | Separate "try again" errors from "wrong request" errors |
+| 25–35 | `CircuitBreaker` | After the wait, exactly one caller tests the provider |
+| 35–45 | `TokenBudget`: reserve, then settle | Settle in `finally`, so an error gives the tokens back |
+| 45–60 | Cache and the 50-callers test | The tenant is part of the cache key |
+
+| Operation | Cost | Why |
+|---|---|---|
+| A cached answer | O(prompt length) | Only the key has to be hashed |
+| A model call | O(providers × tries) at worst | Limit the total time too, not only the tries |
+
+---
+
+## 6. Interviewer Follow-ups
 1. **Budgets live in one process. How do you share them across 20 gateways?**
    Keep the budget in a shared store and reserve with one atomic operation. Or give each gateway a small slice of the budget at a time: fewer calls, but less exact. Decide what happens when the store is down.
 2. **A stream fails halfway. Can you still fall back?**
@@ -45,7 +63,7 @@
 
 ---
 
-## 6. Solution
+## 7. Solution
 Try it yourself first, then compare with [solution.py](./solution.py).
 
 ```bash
@@ -54,7 +72,7 @@ python3 ai_ml/lld/03_llm_gateway/solution.py
 
 ---
 
-## 7. Diagrams
+## 8. Diagrams
 Draw these yourself first, then compare. [How to draw them](../../../interview_kit/drawing_guide.md).
 
 ### Classes

@@ -23,7 +23,35 @@
 
 ---
 
-## 4. Practise, Then Compare
+## 4. Edge Cases to Cover
+- A car going up passes someone who wants to go down, unless that floor is its last stop.
+- Two people press the same hall button: one car comes, not two.
+- Up on the top floor, down on the ground floor and floor 2.5 are refused.
+- A car leaves service: it still delivers its passengers, and other cars take its hall calls.
+- The dispatcher fails while calls are being moved: no call is lost.
+- The last car in service cannot be switched off while hall calls wait for it.
+
+---
+
+## 5. Build Order and Costs
+A plan for 60 minutes. Get the first three rows running before you add more.
+
+| Minutes | Build | Say or ask |
+|---|---|---|
+| 0–10 | `Direction`, hall call and car button | Ask: how many cars, and what should be shortest, waiting or travel? |
+| 10–30 | One car: `step()` with the LOOK rule | Keep going while there is work ahead, then turn |
+| 30–45 | `Dispatcher` and `call()` | It sees read-only copies, so it cannot change a car |
+| 45–55 | Out of service | Move the calls first, then report success |
+| 55–60 | A test that every call is served once | Simulated steps, no sleeping |
+
+| Operation | Cost | Why |
+|---|---|---|
+| One step of one car | O(stops) | It looks for work ahead |
+| Dispatch a call | O(cars) | One estimate per car |
+
+---
+
+## 6. Practise, Then Compare
 1. Start a 60 to 90 minute timer and write your own version in `my_solution.py`, using [the template](../../../templates/lld_template.py).
 2. Only then open [solution.py](./solution.py) and compare. Its checks at the bottom show the edge cases to cover.
 
@@ -33,7 +61,7 @@ python3 lld/04_machine_coding/05_elevator_system/solution.py
 
 ---
 
-## 5. Follow-Up Interview Questions
+## 7. Follow-Up Interview Questions
 1. **What is the difference between SCAN and LOOK?**
    SCAN always travels to the last floor before turning. LOOK turns as soon as no request is left ahead, so it wastes less travel.
 2. **Why must a hall call carry a direction?**
@@ -45,7 +73,7 @@ python3 lld/04_machine_coding/05_elevator_system/solution.py
 
 ---
 
-## 6. Diagrams
+## 8. Diagrams
 Draw these yourself first, then compare. [How to draw them](../../../interview_kit/drawing_guide.md).
 
 ### Classes

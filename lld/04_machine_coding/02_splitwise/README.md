@@ -23,7 +23,35 @@
 
 ---
 
-## 4. Practise, Then Compare
+## 4. Edge Cases to Cover
+- 100.00 split by three gives 33.34, 33.33 and 33.33, and the sum is exact for any total.
+- Percentages that make 99, a negative share or `NaN` are refused.
+- A custom split rule returns wrong shares: the book checks the sum itself and refuses it.
+- An unknown user in the middle of an expense changes no balance at all.
+- Repeating an expense id is refused, but a *failed* expense does not use up its id.
+- Paying back more than is owed is refused.
+
+---
+
+## 5. Build Order and Costs
+A plan for 60 minutes. Get the first three rows running before you add more.
+
+| Minutes | Build | Say or ask |
+|---|---|---|
+| 0–10 | `Payment`, errors, money as integers | Ask: one group or many? Is simplifying debts required? |
+| 10–25 | `EqualSplit`, `ExactSplit`, `PercentSplit` | Shares must always add up to the total |
+| 25–40 | `add_expense()` and a balance per pair | Check everything, then change |
+| 40–50 | `simplify()` with two heaps | Largest debtor pays largest creditor |
+| 50–60 | `settle()`, retries, questions | The client sends the id, so a retry is safe |
+
+| Operation | Cost | Why |
+|---|---|---|
+| Add an expense | O(p log p) | For `p` people: the leftover cents need a sort |
+| Simplify | O(d + n log n) | Reads `d` debts, then at most `n − 1` payments |
+
+---
+
+## 6. Practise, Then Compare
 1. Start a 60 to 90 minute timer and write your own version in `my_solution.py`, using [the template](../../../templates/lld_template.py).
 2. Only then open [solution.py](./solution.py) and compare. Its checks at the bottom show the edge cases to cover.
 
@@ -33,7 +61,7 @@ python3 lld/04_machine_coding/02_splitwise/solution.py
 
 ---
 
-## 5. Follow-Up Interview Questions
+## 7. Follow-Up Interview Questions
 1. **Does the greedy algorithm give the fewest payments?**
    Not always. It never needs more than `n - 1` payments for `n` people, but finding the true minimum is NP-hard: it needs groups of people whose balances add up to zero.
 2. **Split 100.00 between 3 people. Who pays the extra cent?**
@@ -45,7 +73,7 @@ python3 lld/04_machine_coding/02_splitwise/solution.py
 
 ---
 
-## 6. Diagrams
+## 8. Diagrams
 Draw these yourself first, then compare. [How to draw them](../../../interview_kit/drawing_guide.md).
 
 ### Classes

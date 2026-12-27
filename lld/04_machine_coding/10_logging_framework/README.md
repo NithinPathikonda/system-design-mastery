@@ -23,7 +23,35 @@
 
 ---
 
-## 4. Practise, Then Compare
+## 4. Edge Cases to Cover
+- The queue is full: the call returns at once and the lost record is counted.
+- One output fails: it is counted, and the other outputs still get the record.
+- A user puts a line break in their name: it is escaped, so nobody can forge a log line.
+- `close()` writes everything that is still queued.
+- Records from one thread keep their order.
+- `flush()` waits only for what was logged before it, and gives up after its timeout, even if the queue is full.
+
+---
+
+## 5. Build Order and Costs
+A plan for 60 minutes. Get the first three rows running before you add more.
+
+| Minutes | Build | Say or ask |
+|---|---|---|
+| 0–10 | `Level`, `LogRecord`, `Sink` | Ask: may we lose a record, or must the caller wait? |
+| 10–25 | `Handler` chain with a level each | It passes the record on, whether it writes or not |
+| 25–40 | A bounded queue and one writer thread | The caller never waits for a disk |
+| 40–50 | `flush()` and `close()` | A marker goes through the same queue |
+| 50–60 | Text and JSON formats, tests | Test with a slow and with a broken output |
+
+| Operation | Cost | Why |
+|---|---|---|
+| A log call | O(1) | It adds to a queue and returns |
+| Writing | O(handlers) | On the writer thread. Memory is bounded by the queue size |
+
+---
+
+## 6. Practise, Then Compare
 1. Start a 60 to 90 minute timer and write your own version in `my_solution.py`, using [the template](../../../templates/lld_template.py).
 2. Only then open [solution.py](./solution.py) and compare. Its checks at the bottom show the edge cases to cover.
 
@@ -33,7 +61,7 @@ python3 lld/04_machine_coding/10_logging_framework/solution.py
 
 ---
 
-## 5. Follow-Up Interview Questions
+## 7. Follow-Up Interview Questions
 1. **The queue is full. Block or drop?**
    This code drops and counts, because logging must not stop the application. Audit logs are different: there you block or write directly, because losing one is worse than being slow.
 2. **The process crashes. Which logs are lost?**
@@ -45,7 +73,7 @@ python3 lld/04_machine_coding/10_logging_framework/solution.py
 
 ---
 
-## 6. Diagrams
+## 8. Diagrams
 Draw these yourself first, then compare. [How to draw them](../../../interview_kit/drawing_guide.md).
 
 ### Classes

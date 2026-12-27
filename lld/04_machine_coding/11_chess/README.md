@@ -23,7 +23,35 @@
 
 ---
 
-## 4. Practise, Then Compare
+## 4. Edge Cases to Cover
+- A pinned piece may not move away and open its own king to attack.
+- Castling is refused in check, through an attacked square, or after the king or rook has moved.
+- En passant is possible only directly after the double step.
+- A pawn on the last rank must say what it becomes.
+- No legal move: checkmate if the king is attacked, stalemate if not.
+- Undo restores everything, also the rights lost when a rook was captured.
+
+---
+
+## 5. Build Order and Costs
+A plan for 60 minutes. Get the first three rows running before you add more.
+
+| Minutes | Build | Say or ask |
+|---|---|---|
+| 0–10 | `Square`, `Move`, `Piece`, board as a map | Ask: which special moves are in scope? |
+| 10–25 | Moves of rook, bishop, queen, knight, king | Two kinds: those that slide and those that step |
+| 25–35 | Pawns | Their moves and their attacks are different |
+| 35–45 | `MoveCommand` with undo | Store what changed, not a copy of the board |
+| 45–60 | Check test, then mate and stalemate | Play the move, look at the king, take it back |
+
+| Operation | Cost | Why |
+|---|---|---|
+| Moves of one side | O(m × a) | `m` candidate moves, each with one attack test `a` |
+| Undo or redo | O(1) | A few squares and flags |
+
+---
+
+## 6. Practise, Then Compare
 1. Start a 60 to 90 minute timer and write your own version in `my_solution.py`, using [the template](../../../templates/lld_template.py).
 2. Only then open [solution.py](./solution.py) and compare. Its checks at the bottom show the edge cases to cover.
 
@@ -33,7 +61,7 @@ python3 lld/04_machine_coding/11_chess/solution.py
 
 ---
 
-## 5. Follow-Up Interview Questions
+## 7. Follow-Up Interview Questions
 1. **How do you check that a move does not leave your king in check?**
    Play the move, test whether the king is attacked, then undo it. It is simple and correct, and it covers special cases such as pins and en passant.
 2. **Why does `MoveCommand` store more than the two squares?**
@@ -45,7 +73,7 @@ python3 lld/04_machine_coding/11_chess/solution.py
 
 ---
 
-## 6. Diagrams
+## 8. Diagrams
 Draw these yourself first, then compare. [How to draw them](../../../interview_kit/drawing_guide.md).
 
 ### Classes

@@ -3,9 +3,9 @@
 [![Python 3.15](https://img.shields.io/badge/Python-3.15-blue.svg)](https://www.python.org/)
 [![Track Progress](https://img.shields.io/badge/Interactive%20Tracker-index.html-brightgreen)](./index.html)
 [![Target Role](https://img.shields.io/badge/Level-SDE--III%20%2F%20Staff%20Engineer-purple.svg)](#)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](./LICENSE)
 
-> A personalized, production-grade repository designed to take you from foundational system concepts to **SDE-III / Staff Software Engineer** mastery in both **Low-Level Design (Python)** and **High-Level Distributed Systems Design**.
+> A personalized, production-grade repository designed to take you from foundational system concepts to **SDE-III / Staff Software Engineer** mastery in **Low-Level Design (Python)**, **High-Level Design** and **AI/ML system design**.
 
 ---
 
@@ -52,7 +52,7 @@ Short of time? [P0-only path](./STUDY_PLAN.md#short-path-p0-only). Progress on c
 ---
 
 ## 🧭 Why This Order?
-The study plan above is the one to follow. The [roadmap](./ROADMAP.md) explains what each phase teaches and why it matters, written for engineers with 1–3 years of experience.
+The study plan above is the one to follow. The [roadmap](./ROADMAP.md) explains what each phase teaches and why it matters. It starts from the basics and builds up to SDE-III.
 
 ---
 
@@ -60,10 +60,12 @@ The study plan above is the one to follow. The [roadmap](./ROADMAP.md) explains 
 
 The repository includes a single-page, zero-dependency, dark-mode tracking web app built with modern CSS glassmorphism and local storage persistence.
 
-```bash
-# Launch directly in your browser on macOS
-open index.html
-```
+Open `index.html` in any browser. It needs no server and no internet connection.
+
+- **Computer**: download the repository and double-click `index.html`.
+- **Phone**: GitHub shows the code of the page, not the page itself. Download the file and open it in your browser, or tick topics off in the [study plan](./STUDY_PLAN.md) instead.
+
+Progress is saved only in the browser you use. Export it now and then, and import it on another device.
 
 ### Dashboard Highlights:
 - 📈 **Real-Time SDE-III Readiness Metric**: Automatically computes your overall mastery index across all LLD & HLD modules.

@@ -58,4 +58,4 @@ Run every finished solution's self-check:
 for f in ai_ml/lld/*/solution.py; do python3 "$f" || echo "FAILED: $f"; done
 ```
 
-Work is shared between Claude and Antigravity: see [WORK_SPLIT.md](./WORK_SPLIT.md).
+How the first topics were shared between Claude and Antigravity, and the standard for new ones: [WORK_SPLIT.md](./WORK_SPLIT.md).

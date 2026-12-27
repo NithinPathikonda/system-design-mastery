@@ -23,7 +23,36 @@
 
 ---
 
-## 4. Practise, Then Compare
+## 4. Edge Cases to Cover
+- 50 permits and many threads: exactly 50 calls pass.
+- The clock steps back: nobody loses tokens.
+- A cost of zero, a negative cost or 0.5 is refused. A negative one would *add* tokens.
+- A cost larger than the limit is an error, not a "try later", because it could never pass.
+- A refused call says when to try again, and that time is correct.
+- Idle clients are removed, so memory does not grow with every client ever seen.
+
+---
+
+## 5. Build Order and Costs
+A plan for 60 minutes. Get the first three rows running before you add more.
+
+| Minutes | Build | Say or ask |
+|---|---|---|
+| 0–10 | `Decision` and the `Algorithm` interface | Ask: are bursts allowed, and must the limit be exact? |
+| 10–25 | `TokenBucket`, filled when it is read | No background thread is needed |
+| 25–35 | `RateLimiter` with shards and locks | Read, check and update in one locked step |
+| 35–50 | `SlidingWindowLog` | Exact, but one entry for each unit accepted |
+| 50–60 | `purge_idle()`, tests with a fake clock | Then talk about Redis for many servers |
+
+| Operation | Cost | Why |
+|---|---|---|
+| Token or leaky bucket check | O(1) | Two or three numbers per client |
+| Sliding window check | O(1) on average | Each entry is added and removed once. Memory is O(limit) per client |
+| Remove idle clients | O(clients) | One shard at a time, so others keep working |
+
+---
+
+## 6. Practise, Then Compare
 1. Start a 60 to 90 minute timer and write your own version in `my_solution.py`, using [the template](../../../templates/lld_template.py).
 2. Only then open [solution.py](./solution.py) and compare. Its checks at the bottom show the edge cases to cover.
 
@@ -33,7 +62,7 @@ python3 lld/04_machine_coding/03_rate_limiter/solution.py
 
 ---
 
-## 5. Follow-Up Interview Questions
+## 7. Follow-Up Interview Questions
 1. **Which algorithm would you pick for a public API?**
    Usually a token bucket: it allows short bursts, keeps a steady average, and needs two numbers per client. Use the log when the limit must be exact, and a leaky bucket when the system behind you needs a smooth rate.
 2. **How do you limit across 20 servers?**
@@ -45,7 +74,7 @@ python3 lld/04_machine_coding/03_rate_limiter/solution.py
 
 ---
 
-## 6. Diagrams
+## 8. Diagrams
 Draw these yourself first, then compare. [How to draw them](../../../interview_kit/drawing_guide.md).
 
 ### Classes

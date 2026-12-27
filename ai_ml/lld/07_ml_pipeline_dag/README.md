@@ -33,7 +33,25 @@
 
 ---
 
-## 5. Interviewer Follow-ups
+## 5. Build Order and Costs
+A plan for 60 minutes. Get the first three rows running before you add more.
+
+| Minutes | Build | Say or ask |
+|---|---|---|
+| 0–10 | `StepSpec` and the builder | Ask: may steps run at the same time, and how many? |
+| 10–25 | Sort the steps and find a cycle | Kahn's algorithm. Nothing runs before this passes |
+| 25–40 | Run ready steps in a pool | A step is ready when all its parents are done |
+| 40–50 | Failures: skip what depends on it | Other branches go on |
+| 50–60 | Cache key and the "one parameter changed" test | Code, parameters and inputs all belong in the key |
+
+| Operation | Cost | Why |
+|---|---|---|
+| Check the graph | O(V + E) | `V` steps and `E` dependencies |
+| A fully cached run | O(V + E) plus hashing | It must read and hash the data, but computes nothing |
+
+---
+
+## 6. Interviewer Follow-ups
 1. **Two workers pick up the same step. How do you prevent double execution?**
    Claim the step with a conditional update and a lease. If the first worker was only slow, a fencing token stops it from committing. Write output to a path for that attempt and publish it in one final step.
 2. **What makes a step unsafe to cache?**
@@ -45,7 +63,7 @@
 
 ---
 
-## 6. Solution
+## 7. Solution
 Try it yourself first, then compare with [solution.py](./solution.py).
 
 ```bash
@@ -54,7 +72,7 @@ python3 ai_ml/lld/07_ml_pipeline_dag/solution.py
 
 ---
 
-## 7. Diagrams
+## 8. Diagrams
 Draw these yourself first, then compare. [How to draw them](../../../interview_kit/drawing_guide.md).
 
 ### Classes

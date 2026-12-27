@@ -1,19 +1,18 @@
-# SDE-3 Roadmap: What to Learn in Each Phase (for 2 YoE Engineers)
+# SDE-III Roadmap: Why Each Phase Matters
 
 > **Which plan do I follow?** The [study plan](./STUDY_PLAN.md). It has the dates and every topic, for 28 weeks. This page explains *why* each phase matters and covers weeks 1 to 16 with the same week numbers.
 
-> **Profile**: Software Engineer with ~2 years of experience (SDE-1 / early SDE-2).
-> **Goal**: Solidify fundamental engineering mental models, eliminate superficial knowledge, and bridge the gap to **SDE-III / Staff Software Engineer** in both Low-Level Design (Python) and High-Level Distributed Systems.
+> **Goal**: be ready for **SDE-III** interviews in low-level design (Python), high-level design, and the design of AI and ML systems. It starts from the basics, so you can use it whatever your number of years.
 
 ---
 
-## 🧭 The 2 YoE Trap (and How to Beat It)
+## 🧭 Two Common Traps (and How to Beat Them)
 
-At 2 years of experience, most engineers fall into one of two traps:
+Two habits cost people the SDE-III level:
 1. **In LLD**: Writing functional procedural code inside classes (God objects, tight coupling, hardcoded conditionals) without understanding *why* design patterns exist or how to write extensible, thread-safe software.
 2. **In HLD**: Memorizing architecture diagrams (e.g., "Web server -> Redis -> Postgres") without knowing the underlying mechanics (e.g., *Why did we pick LSM-tree over B-Tree? What happens during network split-brain? Why does Redlock fail without fencing tokens?*).
 
-This roadmap builds your knowledge from **first principles** up to Staff-level trade-offs.
+This roadmap starts with how things work and builds up to the trade-offs an SDE-III has to explain.
 
 ---
 
@@ -30,7 +29,7 @@ This roadmap builds your knowledge from **first principles** up to Staff-level t
   - Read & implement each principle in [`lld/01_solid_principles/`](./lld/01_solid_principles/README.md).
   - Single Responsibility: Separating business logic, persistence, and external APIs.
   - Open/Closed: Eliminating `if/elif/else` type checks via Strategy pattern.
-  - Liskov Substitution: Never raising `NotImplementedError` in a subclass.
+  - Liskov Substitution: a subclass must work wherever its parent does. `NotImplementedError` in a subclass is a warning sign.
 - **Week 2: Concurrency & Thread-Safety in Python**
   - Study [`lld/03_concurrency/`](./lld/03_concurrency/01_locks_and_deadlocks/README.md).
   - The Python GIL (Global Interpreter Lock): When does threading help (I/O) vs multiprocessing (CPU)?
@@ -111,7 +110,7 @@ This roadmap builds your knowledge from **first principles** up to Staff-level t
 
 ---
 
-## 🗓️ Optional Phase 6: AI/ML Systems (Weeks 13 – 16)
+## 🗓️ Phase 6: AI/ML Systems (Weeks 13 – 16)
 
 **Focus**: HLD and LLD for AI and ML systems. Follow the week-by-week order in the [AI/ML track](./ai_ml/README.md).
 

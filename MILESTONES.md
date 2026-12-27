@@ -139,6 +139,16 @@ For M10 only, Antigravity may edit `interview_kit/question_bank.md`.
 
 **Gate 7**: cross-review of M10, same rules as Gate 1. Done, and the problems found were fixed.
 
+#### M11: Finishing pass
+| Claude | Antigravity |
+|---|---|
+| [x] `lld/04_machine_coding` 01–15 and `ai_ml/lld` 01–08: 60-minute build order and costs, plus edge cases for 01–15 | [ ] Review the Claude column of M11 |
+| [x] Fix the LRU/LFU cache and the timeout of `flush()` in the logging framework, with stronger checks | |
+| [x] `question_bank.md`: a short "say this first" for the 35 longest answers | |
+| [x] Update `README.md` and `ROADMAP.md`, add `LICENSE` and automatic checks on GitHub | |
+
+**Gate 8**: cross-review of M11, same rules as Gate 1.
+
 ---
 
 ## 3. Quality standard (both tools)

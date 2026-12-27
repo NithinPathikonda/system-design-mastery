@@ -202,9 +202,13 @@ class LogManager:
         """Wait until everything logged before this call has been written."""
         if self._closed:
             raise LoggerClosedError("log manager is closed")
+        deadline = time.monotonic() + timeout_s
         marker = threading.Event()
-        self._queue.put(marker)
-        return marker.wait(timeout_s)
+        try:
+            self._queue.put(marker, timeout=max(0.0, timeout_s))  # a full queue must not break the timeout
+        except queue.Full:
+            return False
+        return marker.wait(max(0.0, deadline - time.monotonic()))
 
     def close(self) -> None:
         with self._lock:
@@ -309,6 +313,9 @@ if __name__ == "__main__":
         logs.get_logger("x").info("hi")
     assert time.perf_counter() - begin < 1.0
     assert logs.dropped >= 89  # 10 queued, plus at most one in the writer's hands
+    begin = time.perf_counter()
+    assert logs.flush(timeout_s=0.05) is False  # the queue is full: give up on time
+    assert time.perf_counter() - begin < 1.0
     gate.set()
     logs.close()
     print("Logging framework verified!")
