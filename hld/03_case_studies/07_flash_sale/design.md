@@ -47,6 +47,39 @@ graph TD
     Sweep --> R
 ```
 
+### Key flow
+```mermaid
+sequenceDiagram
+    actor U as User
+    participant WR as Waiting room
+    participant API as Claim service
+    participant R as Redis (stock + buyers)
+    participant W as Queue + order workers
+    participant DB as Orders and stock DB
+    U->>WR: wait for a turn
+    WR-->>U: signed, short-lived admission token
+    U->>API: POST /v1/sales/{id}/claim + token
+    API->>R: one Lua script: check buyer, check stock, decrement, add buyer
+    alt sold out or already claimed
+        R-->>API: 0 or -1
+        API-->>U: 409
+    else unit claimed
+        R-->>API: 1
+        API->>W: publish reservation event
+        break publish still fails after retries
+            API->>R: undo: return the unit, remove the buyer
+            API-->>U: error, try again
+        end
+        API-->>U: 202 reservation_id (being confirmed, not promised)
+        W->>DB: one transaction: take 1 from remaining if above 0 + insert HELD
+        U->>API: GET /v1/reservations/{id}
+        API-->>U: held with expires_at, or sold_out
+        Note over U,DB: pay only after held. Expiry job: HELD to EXPIRED, unit back to the DB, then Redis
+    end
+```
+
+**Say while drawing:** The waiting room absorbs the spike and one Lua script makes the claim atomic. Redis is only the gate: the database decides who holds a unit, so the claim returns `202`, not a promise.
+
 ---
 
 ## 5. SDE-III Deep Dives & Bottlenecks

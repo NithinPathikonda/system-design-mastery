@@ -51,3 +51,87 @@ Try it yourself first, then compare with [solution.py](./solution.py).
 ```bash
 python3 ai_ml/lld/08_llm_eval_harness/solution.py
 ```
+
+---
+
+## 7. Diagrams
+Draw these yourself first, then compare. [How to draw them](../../../interview_kit/drawing_guide.md).
+
+### Classes
+```mermaid
+classDiagram
+    class EvalHarness {
+        +run(sut, dataset) EvalReport
+        +compare(baseline, candidate, rules, seed, n_resamples, max_error_rate_increase) ComparisonReport
+    }
+    class SystemUnderTest {
+        <<interface>>
+        +str version
+        +generate(prompt) str
+    }
+    class Scorer {
+        <<interface>>
+        +str name
+        +score(case, output) ScoreResult
+    }
+    class ExactMatchScorer {
+        +score(case, output) ScoreResult
+    }
+    class ContainsScorer {
+        +score(case, output) ScoreResult
+    }
+    class RegexScorer {
+        +score(case, output) ScoreResult
+    }
+    class LLMJudgeScorer {
+        +score(case, output) ScoreResult
+    }
+    class WeightedScorer {
+        +score(case, output) ScoreResult
+    }
+    class JudgeModel {
+        <<interface>>
+        +judge(prompt, expected, output) Tuple
+    }
+    class EvalReport {
+        +str version
+        +int total_cases
+        +int ok_cases
+        +int error_cases
+    }
+    class ComparisonReport {
+        +str baseline_version
+        +str candidate_version
+        +bool gate_passed
+        +Tuple violations
+    }
+    EvalHarness --> SystemUnderTest
+    EvalHarness "1" o-- "many" Scorer
+    Scorer <|.. ExactMatchScorer
+    Scorer <|.. ContainsScorer
+    Scorer <|.. RegexScorer
+    Scorer <|.. LLMJudgeScorer
+    Scorer <|.. WeightedScorer
+    LLMJudgeScorer --> JudgeModel
+    EvalHarness ..> EvalReport : produces
+    EvalHarness ..> ComparisonReport : produces
+```
+
+### Evaluation and regression gate flow
+```mermaid
+flowchart TD
+    In["EvalHarness.run(sut, dataset)"] --> Gen["Worker threads call generate(prompt)"]
+    Gen --> Score["Run every Scorer via score(case, output)"]
+    Err -->|yes| MarkErr["Record CaseStatus ERROR; keep out of mean score"]
+    Err -->|no| Rep["Aggregate overall and by_tag into EvalReport"]
+    Score --> Err{"Did generate() or a scorer raise?"}
+    MarkErr --> Rep
+    Rep --> Cmp["compare(baseline, candidate, rules, seed)"]
+    Cmp --> Boot["Compare cases that are OK in both, with a seeded bootstrap CI"]
+    Boot --> Gate{"Mean drop above a GateRule, more errors, or nothing to compare?"}
+    Gate -->|yes| Fail["ComparisonReport with gate_passed false and violations"]
+    Gate -->|no| Pass["ComparisonReport with gate_passed true"]
+```
+
+**Say while drawing:** Deterministic scorers and `LLMJudgeScorer` share the same `Scorer` protocol, and `WeightedScorer` composes them cleanly. Failed calls stay tracked as `ERROR` cases rather than being silently dropped or zeroed, and `compare()` gates the mean change overall and per tag, so one worse subgroup cannot hide behind a good average. The seeded bootstrap interval is reported next to it to show how sure we are.
+

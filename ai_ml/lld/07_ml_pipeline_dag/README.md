@@ -51,3 +51,74 @@ Try it yourself first, then compare with [solution.py](./solution.py).
 ```bash
 python3 ai_ml/lld/07_ml_pipeline_dag/solution.py
 ```
+
+---
+
+## 7. Diagrams
+Draw these yourself first, then compare. [How to draw them](../../../interview_kit/drawing_guide.md).
+
+### Classes
+```mermaid
+classDiagram
+    class PipelineBuilder {
+        +add_step(name, fn, deps, code_version, params, retry) PipelineBuilder
+        +build() Pipeline
+    }
+    class Pipeline {
+        +Mapping steps
+        +Mapping children
+        +Tuple topological_order
+    }
+    class StepSpec {
+        +str name
+        +Tuple deps
+        +str code_version
+        +RetryPolicy retry
+    }
+    class RetryPolicy {
+        +int max_attempts
+        +float backoff_s
+        +float backoff_multiplier
+    }
+    class DAGRunner {
+        +add_listener(listener)
+        +run(pipeline) PipelineRunResult
+    }
+    class StepCache {
+        <<interface>>
+        +get(key) Optional
+        +put(key, blob)
+    }
+    class InMemoryStepCache {
+        +get(key) Optional
+        +put(key, blob)
+    }
+    class PipelineRunResult {
+        +Mapping results
+        +Tuple execution_order
+        +bool succeeded
+    }
+    PipelineBuilder ..> Pipeline : builds
+    Pipeline "1" *-- "many" StepSpec
+    StepSpec --> RetryPolicy
+    DAGRunner --> StepCache
+    StepCache <|.. InMemoryStepCache
+    DAGRunner ..> PipelineRunResult : returns
+```
+
+### Step execution states
+```mermaid
+stateDiagram-v2
+    [*] --> CACHED: deps done, StepCache hit
+    [*] --> RUNNING: deps done, cache miss
+    [*] --> SKIPPED: an upstream step FAILED
+    RUNNING --> SUCCEEDED: fn returned, output cached
+    RUNNING --> FAILED: every retry failed
+    CACHED --> [*]
+    SUCCEEDED --> [*]
+    FAILED --> [*]
+    SKIPPED --> [*]
+```
+
+**Say while drawing:** `PipelineBuilder.build()` validates cycles and missing dependencies up front before any step executes. At runtime `DAGRunner` hashes each step's `code_version`, `params`, and parent outputs to query `StepCache`, runs independent steps at the same time with no lock held, and marks downstream dependents `SKIPPED` if a parent ends `FAILED`.
+

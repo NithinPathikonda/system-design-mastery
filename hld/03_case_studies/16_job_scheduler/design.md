@@ -60,6 +60,37 @@ graph TD
     W -->|max retries exceeded| DLQ[Dead Letter Queue]
 ```
 
+### Key flow
+```mermaid
+sequenceDiagram
+    participant Poll as Scheduler poller
+    participant DB as Schedule & runs DB
+    participant Q as Task queue
+    participant W as Worker A
+    participant T as Target handler
+    Poll->>DB: one transaction: read due jobs, insert job_runs, advance next_run_at
+    Poll->>Q: enqueue run_id
+    Q->>W: deliver run_id, hold it until scheduled_at
+    W->>DB: claim: RUNNING, 30 s lease, fencing_token = 1
+    W->>T: execute (idempotency_token)
+    alt target answers in time
+        T-->>W: success
+        W->>DB: SUCCEEDED WHERE fencing_token = 1
+        DB-->>W: 1 row
+    else worker A stalls past its lease
+        Note over DB,W: sweeper re-queues the run
+        Note over DB,W: worker B claims it with fencing_token = 2
+        W->>DB: SUCCEEDED WHERE fencing_token = 1
+        DB-->>W: 0 rows, the late write is rejected
+    else no answer from the target
+        T--xW: timeout, outcome unknown
+        W->>DB: TIMED_OUT, retry with the same idempotency_token
+        Note over W,DB: after max_attempts, move it to the dead letter queue
+    end
+```
+
+**Say while drawing:** The unique `(shard_id, job_id, scheduled_at)` means one run per cron slot, even if two pollers overlap. A run can still execute twice after a crash, so the target must honour `idempotency_token`, and `fencing_token` blocks a stalled worker from overwriting a newer attempt.
+
 ---
 
 ## 5. SDE-III Deep Dives & Bottlenecks

@@ -49,3 +49,62 @@ Try it yourself first, then compare with [solution.py](./solution.py).
 ```bash
 python3 ai_ml/lld/01_vector_index/solution.py
 ```
+
+---
+
+## 7. Diagrams
+Draw these yourself first, then compare. [How to draw them](../../../interview_kit/drawing_guide.md).
+
+### Classes
+```mermaid
+classDiagram
+    class VectorIndex {
+        <<interface>>
+        +add(item_id, vector, metadata)
+        +delete(item_id) bool
+        +search(query, k, where) List
+    }
+    class ExactIndex {
+        +add(item_id, vector, metadata)
+        +delete(item_id) bool
+        +search(query, k, where) List
+    }
+    class HNSWIndex {
+        +add(item_id, vector, metadata)
+        +delete(item_id) bool
+        +search(query, k, where) List
+    }
+    class _Node {
+        +str item_id
+        +Vector vector
+        +Metadata metadata
+        +List neighbors
+        +bool deleted
+    }
+    class SearchHit {
+        +str item_id
+        +float score
+    }
+    VectorIndex <|.. ExactIndex
+    VectorIndex <|.. HNSWIndex
+    HNSWIndex "1" *-- "many" _Node : layered graph
+    VectorIndex ..> SearchHit : returns
+```
+
+### Filtered HNSW search
+```mermaid
+flowchart TD
+    Q["search(query, k, where)"] --> N["normalize(query, dim) to unit length"]
+    N --> Top["Upper layers: _beam() of width 1 finds one good entry point"]
+    Top --> L0["Layer 0: _beam() as wide as ef_search or k, whichever is larger"]
+    L0 --> Next{"Can an unvisited neighbor still improve the results?"}
+    Next -->|yes| Skip{"Is it deleted, or does it fail where?"}
+    Skip -->|yes| Hop["Walk through it, but do not return it"]
+    Skip -->|no| Keep["Walk through it and keep it as a result"]
+    Hop --> Next
+    Keep --> Next
+    Next -->|no| Out["Return the best k as SearchHit"]
+```
+
+**Say while drawing:** Both `ExactIndex` and `HNSWIndex` sit behind `VectorIndex` so recall is measured directly against brute force. Deleted `_Node` entries stay in the graph as tombstones so neighbor paths stay connected, and the `where` predicate filters output candidates without halting graph traversal.
+

@@ -58,6 +58,39 @@ graph TD
     MD -->|UDP Multicast + TCP Replay| Brokers
 ```
 
+### Key flow
+```mermaid
+sequenceDiagram
+    participant Br as Broker client
+    participant GW as Order gateway
+    participant Seq as Replicated sequencer
+    participant ME as Primary engine
+    participant SB as Hot standby engine
+    participant MD as Market data publisher
+    Br->>GW: NewOrder (client_order_id, price_ticks, qty)
+    Note over GW: rate limit, credit and position limits, price collar
+    alt fails a risk check
+        GW-->>Br: ExecReport REJECTED
+    else passes
+        GW->>Seq: append the order
+        Note over Seq: assign seq_id, copy to a quorum
+        Seq->>ME: event seq_id
+        Seq->>SB: the same event seq_id
+        Note over ME,SB: same events, same book. Only the primary sends output
+        alt primary is healthy
+            ME-->>GW: ExecReport (exec_id, fill_qty)
+            GW-->>Br: ExecReport
+            ME--)MD: book change, published by UDP multicast
+        else primary crashes
+            Note over SB: takes over under a new epoch
+            SB-->>GW: resend from the last acknowledged report
+            GW-->>Br: ExecReport (broker drops a repeated exec_id)
+        end
+    end
+```
+
+**Say while drawing:** Risk checks stop bad orders before the sequencer. After that, both engines read the same ordered events with one thread, no clock and no database, so the standby already holds the same book when the primary dies. It cannot know which reports arrived, so it resends and brokers drop repeats by `exec_id`.
+
 ---
 
 ## 5. SDE-III Deep Dives & Bottlenecks

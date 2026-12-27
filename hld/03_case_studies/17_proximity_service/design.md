@@ -57,6 +57,35 @@ graph TD
     CacheInv --> BizCache
 ```
 
+### Key flow
+```mermaid
+sequenceDiagram
+    actor U as User app
+    participant S as Location search service
+    participant Geo as Redis cell cache
+    participant Biz as Redis business cache
+    participant DB as Regional read replica (PostGIS)
+    U->>S: GET /v1/search/nearby (lat, lon, radius_m, limit)
+    Note over S: pick a precision whose shorter cell side is at least the radius
+    S->>Geo: read the centre cell + 8 neighbours
+    alt cells are cached
+        Geo-->>S: candidates (business_id, lat, lon, category)
+        Note over S: filter by category and exact distance, then sort
+        opt fewer than limit results
+            Note over S,Geo: zoom out one level and repeat, up to 20 km
+        end
+        S->>Biz: read details of the top results
+        Biz-->>S: business summaries
+    else cache miss or Redis down
+        Geo--xS: miss / error
+        S->>DB: ST_DWithin(location, point, radius_m)
+        DB-->>S: exact nearby businesses
+    end
+    S-->>U: 200, sorted by distance
+```
+
+**Say while drawing:** Two places ten metres apart can sit in different Geohash cells, so I read the centre cell plus its eight neighbours and then filter by exact distance. If Redis is cold or down, search falls back to the regional read replicas.
+
 ---
 
 ## 5. SDE-III Deep Dives & Bottlenecks

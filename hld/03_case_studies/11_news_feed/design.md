@@ -57,6 +57,39 @@ graph TD
     Ranker --> GW
 ```
 
+### Key flow
+```mermaid
+sequenceDiagram
+    actor U as User
+    participant Feed as Feed Service
+    participant Cache as Redis Timelines + Celebrity Cache
+    participant Hyd as Post Cache + Posts / Follow DB
+    participant Rank as Ranking Service
+    U->>Feed: GET /v1/feed?cursor=...
+    par hybrid fan-in
+        Feed->>Cache: ZRANGE timeline:{user_id} from the cursor, BYSCORE REV
+        Feed->>Cache: read followed celebrity outboxes
+    end
+    alt timeline cache miss or shard down
+        Cache--xFeed: miss / error
+        Feed->>Hyd: bounded pull (latest 100 posts), then warm the cache
+    else cache hit
+        Cache-->>Feed: merged candidate post_ids
+    end
+    Feed->>Hyd: batch hydrate post bodies + author info
+    Hyd-->>Feed: posts, with deleted ones dropped
+    Feed->>Rank: score candidates (50 ms timeout)
+    alt ranker slow or down
+        Rank--xFeed: timeout / error
+        Feed-->>U: fallback to chronological order
+    else ranked
+        Rank-->>Feed: ranked posts
+        Feed-->>U: feed page + next_cursor
+    end
+```
+
+**Say while drawing:** Ordinary authors fan out on write into Redis timelines while celebrities are pulled and merged at read time; a ranker timeout degrades gracefully to chronological order.
+
 ---
 
 ## 5. SDE-III Deep Dives & Bottlenecks

@@ -55,3 +55,87 @@ Try it yourself first, then compare with [solution.py](./solution.py).
 ```bash
 python3 ai_ml/lld/11_conversation_memory/solution.py
 ```
+
+---
+
+## 7. Diagrams
+Draw these yourself first, then compare. [How to draw them](../../../interview_kit/drawing_guide.md).
+
+### Classes
+```mermaid
+classDiagram
+    class ConversationMemoryManager {
+        +create_conversation(tenant_id, conversation_id, system_prompt, max_context_tokens, reserved_output_tokens)
+        +append_turn(tenant_id, conversation_id, role, content, message_id) Turn
+        +build_context(tenant_id, conversation_id) ContextWindow
+        +compact_history(tenant_id, conversation_id, keep_recent_turns, idempotency_key) CompactionResult
+        +reconcile_summary(job_id, completed_summary) Optional
+        +unknown_summaries() list
+    }
+    class _Conversation {
+        +str tenant_id
+        +str conversation_id
+        +str system_prompt
+        +int max_context_tokens
+        +bool summarizing
+        +Lock lock
+    }
+    class Turn {
+        +int seq
+        +Role role
+        +str content
+        +int tokens
+    }
+    class ContextWindow {
+        +tuple messages
+        +int total_tokens
+        +int budget_tokens
+        +bool included_summary
+        +int dropped_turn_count
+    }
+    class Summarizer {
+        <<interface>>
+        +summarize(job_id, previous_summary, turns_to_compact) SummaryResponse
+    }
+    class CompactionResult {
+        +str job_id
+        +int compacted_turns
+        +int through_seq
+        +str summary_text
+    }
+    ConversationMemoryManager "1" *-- "many" _Conversation : one lock per conversation
+    _Conversation "1" *-- "many" Turn
+    ConversationMemoryManager --> Summarizer
+    ConversationMemoryManager ..> ContextWindow : builds
+    ConversationMemoryManager ..> CompactionResult : returns
+```
+
+### Non-blocking history compaction and reconciliation
+```mermaid
+sequenceDiagram
+    actor C as Caller
+    participant M as ConversationMemoryManager
+    participant S as Summarizer
+    C->>M: compact_history(tenant_id, conversation_id, keep_recent_turns, idempotency_key)
+    Note over M: under the conversation lock, copy the old turns and set summarizing
+    M->>S: summarize(job_id, previous_summary, turns_to_compact), no lock held
+    Note over M: append_turn() keeps working meanwhile
+    alt answered
+        S-->>M: SummaryResponse ok
+        Note over M: under the lock, store the summary and drop only turns up to through_seq
+        M-->>C: CompactionResult
+    else declined
+        S-->>M: not ok
+        Note over M: clear summarizing, keep every turn
+        M--xC: SummarizationDeclinedError
+    else no answer
+        S--xM: timeout
+        Note over M: clear summarizing, keep every turn, save _UnknownSummary
+        M--xC: SummarizationOutcomeUnknownError
+        C->>M: reconcile_summary(job_id, completed_summary)
+        Note over M: apply it only if no newer summary has won, or drop it
+    end
+```
+
+**Say while drawing:** Each `_Conversation` owns its own `Lock`, and `compact_history()` snapshots turns up to `through_seq` before releasing the lock so new messages from `append_turn()` are never lost or blocked during summarization. If the summarizer times out, original turns stay intact until `reconcile_summary()` confirms or clears the pending job.
+

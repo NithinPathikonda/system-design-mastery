@@ -55,3 +55,88 @@ Try it yourself first, then compare with [solution.py](./solution.py).
 ```bash
 python3 ai_ml/lld/10_semantic_cache/solution.py
 ```
+
+---
+
+## 7. Diagrams
+Draw these yourself first, then compare. [How to draw them](../../../interview_kit/drawing_guide.md).
+
+### Classes
+```mermaid
+classDiagram
+    class SemanticCache {
+        +get_or_compute(tenant_id, model_version, prompt, compute_fn, system_prompt, temperature, wait_timeout_s, idempotency_key) CacheResult
+        +reconcile_computation(request_id, completed_response) Optional
+        +invalidate_partition(tenant_id, model_version, system_prompt) int
+        +unknown_computations() list
+        +size() int
+    }
+    class Embedder {
+        <<interface>>
+        +int dim
+        +embed(text) tuple
+    }
+    class _CacheEntry {
+        +str entry_id
+        +PartitionKey partition
+        +str norm_prompt
+        +str text
+        +float expires_at
+    }
+    class _InFlight {
+        +Event event
+        +CacheResult result
+        +Exception error
+    }
+    class _UnknownComputation {
+        +str request_id
+        +PartitionKey partition
+        +int generation
+    }
+    class CacheResult {
+        +str request_id
+        +str text
+        +LookupSource source
+        +float similarity
+    }
+    SemanticCache --> Embedder
+    SemanticCache "1" *-- "many" _CacheEntry : one shared LRU
+    SemanticCache "1" *-- "many" _InFlight : single-flight coalescing
+    SemanticCache "1" *-- "many" _UnknownComputation
+    SemanticCache ..> CacheResult : returns
+```
+
+### Single-flight lookup and invalidation-safe reconciliation
+```mermaid
+sequenceDiagram
+    actor L as Leader caller
+    actor F as Follower caller
+    participant SC as SemanticCache
+    participant C as Compute callable
+    L->>SC: get_or_compute(tenant_id, model_version, prompt, compute_fn)
+    Note over SC: exact match, then embed outside the lock, then cosine search in the partition
+    Note over SC: miss: create _InFlight
+    F->>SC: same prompt at the same time
+    Note over SC: follower waits on the _InFlight event
+    SC->>C: compute_fn, outside the lock
+    alt answered
+        C-->>SC: ComputeResponse ok
+        Note over SC: store it only if cacheable and the generation has not changed
+        SC-->>L: COMPUTED
+        SC-->>F: COALESCED
+    else declined
+        C-->>SC: not ok
+        SC--xL: ComputeDeclinedError
+        SC--xF: ComputeDeclinedError
+    else no answer
+        C--xSC: timeout
+        Note over SC: save _UnknownComputation with its generation
+        SC--xL: ComputeOutcomeUnknownError
+        SC--xF: ComputeOutcomeUnknownError
+        L->>SC: reconcile_computation(request_id, completed_response)
+        Note over SC: store it only if invalidate_partition() has not run since
+    end
+```
+
+**Say while drawing:** Cache partitions isolate entries by `(tenant_id, model_version, system_prompt)` so one tenant or prompt version can never read another's answer. Concurrent misses on the same normalized prompt coalesce behind one `_InFlight` event, and stamping each computation with its partition `generation` stops a stale `reconcile_computation()` from repopulating an invalidated partition.
+

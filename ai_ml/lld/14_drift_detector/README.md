@@ -52,3 +52,92 @@ Try it yourself first, then compare with [solution.py](./solution.py).
 ```bash
 python3 ai_ml/lld/14_drift_detector/solution.py
 ```
+
+---
+
+## 7. Diagrams
+Draw these yourself first, then compare. [How to draw them](../../../interview_kit/drawing_guide.md).
+
+### Classes
+```mermaid
+classDiagram
+    class DriftDetector {
+        +register_numeric(name, reference_values, num_bins, window_size)
+        +register_categorical(name, reference_values, window_size)
+        +observe(feature_name, value, event_id) bool
+        +evaluate(feature_name) DriftReport
+        +dispatch_alert(report, idempotency_key) AlertReceipt
+        +reconcile_alert(alert_id, provider_alert_id) Optional
+        +unknown_alerts() list
+    }
+    class _FeatureState {
+        +str name
+        +FeatureKind kind
+        +int window_size
+        +Lock lock
+    }
+    class DriftThresholds {
+        +float psi_warning
+        +float psi_critical
+        +float ks_warning
+        +float ks_critical
+        +int min_samples
+    }
+    class DriftReport {
+        +str feature_name
+        +int sample_count
+        +Optional psi
+        +Optional ks_stat
+        +float missing_rate
+        +DriftSeverity severity
+    }
+    class AlertSink {
+        <<interface>>
+        +send(alert_id, report) AlertResponse
+    }
+    class AlertReceipt {
+        +str alert_id
+        +str feature_name
+        +DriftSeverity severity
+        +str provider_alert_id
+    }
+    DriftDetector "1" *-- "many" _FeatureState : one lock per feature
+    DriftDetector --> DriftThresholds
+    DriftDetector --> AlertSink
+    DriftDetector ..> DriftReport : computes
+    DriftDetector ..> AlertReceipt : returns
+```
+
+### Observing samples, evaluating drift and alerting
+```mermaid
+sequenceDiagram
+    actor P as Producer
+    participant D as DriftDetector
+    participant F as _FeatureState
+    participant S as AlertSink
+    P->>D: observe(feature_name, value, event_id)
+    D->>F: under the feature lock: skip a repeated event_id, add to the window
+    P->>D: evaluate(feature_name)
+    D->>F: copy the window under the feature lock
+    Note over D: compute PSI, KS and the missing rate with no lock held
+    D-->>P: DriftReport
+    P->>D: dispatch_alert(report, idempotency_key)
+    Note over D: reserve the key under the lock, then release it
+    D->>S: send(alert_id, report)
+    alt accepted
+        S-->>D: ok + provider_alert_id
+        D-->>P: AlertReceipt
+    else declined
+        S-->>D: not ok
+        D--xP: AlertDeclinedError, key freed
+    else no answer
+        S--xD: timeout
+        Note over D: save _UnknownAlert, key becomes UNKNOWN
+        D--xP: AlertOutcomeUnknownError
+        P->>D: reconcile_alert(alert_id, provider_alert_id)
+        Note over D: store the receipt, or free the key so the caller can retry
+    end
+```
+
+**Say while drawing:** Each `_FeatureState` holds its own `Lock` so high-volume ingestion on one feature never blocks another, and `evaluate()` copies the window snapshot before running PSI and KS math outside the lock. Alert delivery uses idempotency keys and `_UnknownAlert` tracking so a timed-out pager webhook is resolved by `reconcile_alert()` without double-paging.
+

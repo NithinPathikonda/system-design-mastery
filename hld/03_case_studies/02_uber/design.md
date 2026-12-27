@@ -49,6 +49,38 @@ graph TD
     M -->|offer| GW
 ```
 
+### Key flow
+```mermaid
+sequenceDiagram
+    actor R as Rider app
+    participant API as Ride API + Trips DB
+    participant M as Matching service
+    participant Geo as Geo index + ETA service
+    participant S as Driver state
+    actor D as Driver app (via gateway)
+    R->>API: POST /v1/rides (Idempotency-Key)
+    API-->>R: 202 ride_id
+    API->>M: find a driver
+    M->>Geo: nearby drivers, ranked by ETA
+    alt ETA service slow
+        Geo--xM: timeout, rank by straight-line distance
+    else ETA ready
+        Geo-->>M: ranked candidates
+    end
+    M->>S: claim: AVAILABLE to OFFERED (0 rows = try next driver)
+    M->>D: ride.offered over WebSocket
+    alt driver accepts in time
+        D->>API: POST /v1/rides/{id}/accept
+        API->>S: OFFERED to ON_TRIP, only if still offered this trip
+        API-->>R: ride.accepted
+    else driver declines or the offer expires
+        M->>S: OFFERED to AVAILABLE, only if still offered this trip
+        Note over M: offer the next ranked driver
+    end
+```
+
+**Say while drawing:** Claim, accept and release are all conditional updates, so a driver holds one offer at a time. If a driver accepts just as the timer fires, only one of the two updates changes the row.
+
 ---
 
 ## 5. SDE-III Deep Dives & Bottlenecks

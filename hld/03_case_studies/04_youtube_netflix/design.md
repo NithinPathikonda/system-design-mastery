@@ -48,6 +48,34 @@ graph TD
     V --> CDN[CDN edge] --> Shield[Origin shield] --> Out
 ```
 
+### Key flow
+```mermaid
+sequenceDiagram
+    actor U as Uploader
+    participant API as Video API + Metadata DB
+    participant Raw as Raw object storage
+    participant Q as Task queue
+    participant W as Transcode workers
+    participant Out as Segments and manifests
+    U->>API: POST /v1/uploads (title, size)
+    API-->>U: video_id + signed part_urls
+    U->>Raw: upload the parts (resend only missing ones)
+    U->>API: POST /v1/uploads/{id}/complete
+    Raw--)Q: check the file, split it, add one task per segment and rendition
+    Q->>W: lease a task (video_id, segment_no, rendition)
+    alt task succeeds
+        W->>Out: write the segment under a name built from the task
+        W->>API: mark the task done
+        Note over API,Out: when a rendition is complete, publish it (low resolution first)
+    else worker dies
+        Note over Q,W: the lease expires and another worker redoes the task, overwriting the same name
+    else file is corrupt or hostile
+        W->>API: mark the video failed after a few attempts
+    end
+```
+
+**Say while drawing:** Video bytes go straight to object storage through signed URLs. Small leased tasks run in parallel, and because the output name comes from the task, repeating one after a crash is harmless.
+
 ---
 
 ## 5. SDE-III Deep Dives & Bottlenecks

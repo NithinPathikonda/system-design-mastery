@@ -46,6 +46,33 @@ graph TD
     GW --> Auth[(Permissions)]
 ```
 
+### Key flow
+```mermaid
+sequenceDiagram
+    actor A as Editor A
+    participant S as Document server (owner)
+    participant Log as Operation log
+    actor B as Editor B
+    A->>S: op (base_version=10, client_op_id, changes)
+    Note over S: check write permission
+    Note over S: latest is 11, so transform the op against version 11
+    S->>Log: append as version 12, before any ack
+    alt owner crashes or the write fails
+        Log--xS: error / no answer
+        Note over A,S: no ack: reconnect, a new owner replays the log, A resends the same client_op_id
+    else client_op_id is already in the log
+        Log-->>S: version it already has
+        S-->>A: ack (original version)
+    else appended
+        Log-->>S: saved
+        S-->>A: ack (version 12)
+        S->>B: broadcast op version 12
+        Note over B: transform it against own unconfirmed edits, then apply
+    end
+```
+
+**Say while drawing:** One owner per document gives every edit a single order. It writes to the log before acknowledging, and the unique `client_op_id` makes a resend after a crash return the original version instead of applying the edit twice.
+
 ---
 
 ## 5. SDE-III Deep Dives & Bottlenecks

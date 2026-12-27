@@ -52,3 +52,70 @@ Try it yourself first, then compare with [solution.py](./solution.py).
 ```bash
 python3 ai_ml/lld/05_agent_executor/solution.py
 ```
+
+---
+
+## 7. Diagrams
+Draw these yourself first, then compare. [How to draw them](../../../interview_kit/drawing_guide.md).
+
+### Classes
+```mermaid
+classDiagram
+    class AgentExecutor {
+        +run(user_prompt, run_id) RunResult
+        +get_run(run_id) Optional
+    }
+    class AgentModel {
+        <<interface>>
+        +next_step(messages, tools) ModelResponse
+    }
+    class ToolRegistry {
+        +register(spec)
+        +get(name) ToolSpec
+        +list_tools() Tuple
+        +validate_arguments(spec, raw_args) Dict
+    }
+    class ToolSpec {
+        +str name
+        +str description
+        +bool has_side_effects
+    }
+    class IdempotencyStore {
+        +begin(key) Tuple
+        +finish(key, result)
+    }
+    class RunLimits {
+        +int max_steps
+        +int max_tokens
+        +float max_duration_s
+    }
+    class RunResult {
+        +str run_id
+        +RunState state
+        +str answer
+        +int steps_taken
+        +int tokens_used
+    }
+    AgentExecutor --> AgentModel
+    AgentExecutor --> ToolRegistry
+    AgentExecutor --> IdempotencyStore
+    AgentExecutor --> RunLimits
+    ToolRegistry "1" *-- "many" ToolSpec
+    AgentExecutor ..> RunResult : returns
+```
+
+### Run lifecycle states
+```mermaid
+stateDiagram-v2
+    [*] --> RUNNING: run()
+    RUNNING --> COMPLETED: final_answer returned
+    RUNNING --> LIMIT_EXCEEDED: a RunLimits value is reached
+    RUNNING --> FAILED: model call raised
+    COMPLETED --> [*]
+    LIMIT_EXCEEDED --> [*]
+    FAILED --> [*]
+    note right of RUNNING: a failed tool stays RUNNING, the model sees the error
+```
+
+**Say while drawing:** `AgentExecutor` checks `RunLimits` before every `next_step()` and again after it, so no tool runs once a limit is passed. No lock is held during model or tool calls. A failed tool is shown to the model as a result, and only a failed model call ends the run as `FAILED`. Side-effecting tools pass through `IdempotencyStore` via `begin()` and `finish()`, so a repeated key replays the saved `ToolResult` instead of acting twice.
+

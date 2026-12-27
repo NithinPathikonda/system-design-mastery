@@ -47,6 +47,38 @@ graph TD
     S --> CDN[CDN with signed URLs] --> U
 ```
 
+### Key flow
+```mermaid
+sequenceDiagram
+    actor U as User
+    participant API as Job API
+    participant DB as Jobs, credits, outbox DB
+    participant W as GPU worker
+    participant Chk as Image safety check
+    participant S as Object storage + CDN
+    U->>API: POST /v1/jobs (prompt, Idempotency-Key)
+    Note over API: check the prompt before spending GPU time
+    API->>DB: one transaction: job + reserve credits (RESERVED) + outbox
+    API-->>U: 202 job_id
+    DB--)W: outbox relay, then the priority queue
+    W->>DB: claim: raise lease_epoch, renew the lease while running
+    W->>Chk: generated images
+    alt images are safe
+        Chk->>S: upload
+        W->>DB: one transaction: images + CHARGED, only if lease_epoch is still mine
+        U->>API: GET /v1/jobs/{id}
+        API-->>U: done, with signed CDN URLs
+    else safety check does not answer
+        Chk--xW: down
+        Note over DB,Chk: hold the images, never publish unchecked output
+    else worker dies
+        Note over DB,W: lease expires, the job is queued again with a higher lease_epoch
+        Note over DB: final failure or cancel: REFUNDED, only if still RESERVED
+    end
+```
+
+**Say while drawing:** Credit reservation, job creation, and the outbox row happen in one database transaction so concurrent requests cannot double-spend and no job is lost before queueing. Monotonic `lease_epoch` makes billing strictly once even if a stalled worker wakes up late, and we check safety both before burning GPU time and before publishing any image.
+
 ---
 
 ## 5. SDE-III Deep Dives & Bottlenecks

@@ -102,11 +102,11 @@ Priority: **P0** = asked very often, **P1** = common, **P2** = nice to have.
 #### M7: Diagrams
 | Claude | Antigravity |
 |---|---|
-| [x] `interview_kit/drawing_guide.md` and drawing drills | [ ] A `### Key flow` sequence diagram in all 20 HLD case studies |
-| [x] Class diagram plus a state, sequence or flow diagram in all 25 LLD problems | [ ] The same in all 12 AI/ML system designs |
-| [x] `tools/check.py` fails when a diagram names something the code does not have | [ ] Class diagram plus one more in all 16 AI/ML LLD problems |
+| [x] `interview_kit/drawing_guide.md` and drawing drills | [x] A `### Key flow` sequence diagram in all 20 HLD case studies |
+| [x] Class diagram plus a state, sequence or flow diagram in all 25 LLD problems | [x] The same in all 12 AI/ML system designs |
+| [x] `tools/check.py` fails when a diagram names something the code does not have | [x] Class diagram plus one more in all 16 AI/ML LLD problems |
 
-**Gate 4**: cross-review of M7, same rules as Gate 1.
+**Gate 4**: cross-review of M7, same rules as Gate 1. Claude reviewed the Antigravity column; the 25 LLD diagrams still need a review by Antigravity.
 
 ---
 

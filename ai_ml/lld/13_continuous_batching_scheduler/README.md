@@ -55,3 +55,80 @@ Try it yourself first, then compare with [solution.py](./solution.py).
 ```bash
 python3 ai_ml/lld/13_continuous_batching_scheduler/solution.py
 ```
+
+---
+
+## 7. Diagrams
+Draw these yourself first, then compare. [How to draw them](../../../interview_kit/drawing_guide.md).
+
+### Classes
+```mermaid
+classDiagram
+    class ContinuousBatchingScheduler {
+        +submit(prompt_tokens, max_output_tokens, priority, idempotency_key) SequenceSnapshot
+        +cancel(request_id) SequenceSnapshot
+        +step() StepSummary
+        +reconcile_step(step_id, completed_response) Optional
+        +free_kv_blocks() int
+        +verify_kv_invariant() bool
+        +add_completion_listener(listener)
+    }
+    class _SeqRecord {
+        +str request_id
+        +int prompt_tokens
+        +int max_output_tokens
+        +int priority
+        +SeqState state
+        +int allocated_blocks
+        +int preemptions
+        +snapshot() SequenceSnapshot
+    }
+    class _InFlightStep {
+        +str step_id
+        +tuple items
+        +tuple preempted_ids
+    }
+    class StepExecutor {
+        <<interface>>
+        +run_step(step_id, batch) StepResponse
+    }
+    class ScheduledItem {
+        +str request_id
+        +bool is_prefill
+        +int tokens_this_step
+        +int generated_so_far
+    }
+    class StepSummary {
+        +str step_id
+        +tuple scheduled_ids
+        +tuple finished_ids
+        +tuple preempted_ids
+        +int free_kv_blocks
+    }
+    ContinuousBatchingScheduler "1" *-- "many" _SeqRecord
+    ContinuousBatchingScheduler "1" o-- "0..1" _InFlightStep
+    ContinuousBatchingScheduler --> StepExecutor
+    StepExecutor ..> ScheduledItem : executes
+    ContinuousBatchingScheduler ..> StepSummary : returns
+```
+
+### Sequence lifecycle states
+```mermaid
+stateDiagram-v2
+    [*] --> WAITING: submit()
+    WAITING --> RUNNING: admitted in step()
+    RUNNING --> PREEMPTED: its KV blocks are needed by another sequence
+    PREEMPTED --> RUNNING: admitted again, prefill from the start
+    RUNNING --> WAITING: its first step was declined
+    RUNNING --> FINISHED: eos or max_output_tokens
+    RUNNING --> FAILED: no output for this sequence
+    WAITING --> CANCELLED: cancel()
+    PREEMPTED --> CANCELLED: cancel()
+    RUNNING --> CANCELLED: cancel(), after any step in flight
+    FINISHED --> [*]
+    CANCELLED --> [*]
+    FAILED --> [*]
+```
+
+**Say while drawing:** `ContinuousBatchingScheduler` keeps `verify_kv_invariant()` true at every step: it grows running sequences first, takes blocks from the lowest-priority one if the pool is empty, then admits waiting requests. It releases the lock before `StepExecutor.run_step()`. If an executor step times out, blocks stay allocated and the `_InFlightStep` is kept, so no new step can start, until `reconcile_step()` commits outputs or rolls back cleanly.
+

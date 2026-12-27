@@ -55,3 +55,97 @@ Try it yourself first, then compare with [solution.py](./solution.py).
 ```bash
 python3 ai_ml/lld/09_rag_pipeline/solution.py
 ```
+
+---
+
+## 7. Diagrams
+Draw these yourself first, then compare. [How to draw them](../../../interview_kit/drawing_guide.md).
+
+### Classes
+```mermaid
+classDiagram
+    class RAGPipeline {
+        +ingest_document(doc) list
+        +delete_document(tenant_id, doc_id) bool
+        +retrieve(tenant_id, user_id, query, top_k) list
+        +query(tenant_id, user_id, query, top_k, idempotency_key) RAGAnswer
+        +reconcile_generation(request_id, completed_response) Optional
+    }
+    class Chunker {
+        <<interface>>
+        +chunk(doc) list
+    }
+    class OverlappingWordChunker {
+        +chunk(doc) list
+    }
+    class Embedder {
+        <<interface>>
+        +int dim
+        +embed(texts) list
+    }
+    class ACLAuthorizer {
+        <<interface>>
+        +allowed_docs(tenant_id, user_id, doc_ids) set
+    }
+    class LLMGenerator {
+        <<interface>>
+        +generate(request_id, query, context) GenerationResponse
+    }
+    class RetrievedChunk {
+        +Chunk chunk
+        +float rrf_score
+        +int bm25_rank
+        +int vector_rank
+    }
+    class RAGAnswer {
+        +str request_id
+        +str answer
+        +tuple citations
+        +tuple retrieved
+    }
+    RAGPipeline --> Chunker
+    Chunker <|.. OverlappingWordChunker
+    RAGPipeline --> Embedder
+    RAGPipeline --> ACLAuthorizer
+    RAGPipeline --> LLMGenerator
+    RAGPipeline ..> RetrievedChunk : ranks
+    RAGPipeline ..> RAGAnswer : returns
+```
+
+### Querying with ACL enforcement and timeout reconciliation
+```mermaid
+sequenceDiagram
+    actor C as Caller
+    participant P as RAGPipeline
+    participant A as ACLAuthorizer
+    participant G as LLMGenerator
+    C->>P: query(tenant_id, user_id, query, top_k, idempotency_key)
+    Note over P: reserve the key under the lock, then release it
+    Note over P: rank only this tenant's chunks: BM25 + cosine, fused by RRF
+    loop until top_k allowed chunks are found
+        P->>A: allowed_docs(tenant_id, user_id, doc_ids)
+        A-->>P: allowed doc ids
+    end
+    break authorizer fails
+        A--xP: error
+        P--xC: ACLVerificationError, nothing leaks and the key is freed
+    end
+    P->>G: generate(request_id, query, context)
+    alt answered
+        G-->>P: ok
+        Note over P: every cited chunk must be one we retrieved, else InvalidCitationError
+        P-->>C: RAGAnswer
+    else declined
+        G-->>P: not ok
+        P--xC: GenerationDeclinedError, key freed
+    else no answer
+        G--xP: timeout
+        Note over P: save _UnknownGeneration, key becomes UNKNOWN
+        P--xC: GenerationOutcomeUnknownError
+        C->>P: reconcile_generation(request_id, completed_response)
+        Note over P: store the answer, or free the key so the caller can retry
+    end
+```
+
+**Say while drawing:** Only the tenant's own chunks are ranked, and `ACLAuthorizer.allowed_docs()` then walks that ranking until `top_k` allowed chunks are found. Restricted documents never reach `LLMGenerator`, and an authorizer error fails closed. External embedding and generation calls happen outside locks, and a generator timeout moves the idempotency slot to `UNKNOWN` until `reconcile_generation()` resolves it.
+

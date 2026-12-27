@@ -42,6 +42,38 @@ graph TD
     Log --> J[Label join with wait window] --> Tr[Training] --> Reg[Model registry] --> H
 ```
 
+### Key flow
+```mermaid
+sequenceDiagram
+    participant Req as Ad request
+    participant T as Targeting + budget filter
+    participant L as Light ranker
+    participant FS as Online features
+    participant H as Heavy click model
+    participant A as Auction
+    Req->>T: POST /v1/ads:select (user_context, slot)
+    T->>L: ads that match the targeting and have budget
+    L->>H: best ~100 candidates
+    H->>FS: read features
+    alt features arrive
+        FS-->>H: feature values
+    else feature store slow
+        FS--xH: timeout, use defaults and count it
+    end
+    alt heavy model finishes in time
+        Note over H: correct for downsampling, then calibrate
+        H->>A: p_click for each ad
+    else heavy model times out
+        H--xA: no scores
+        L->>A: use the light ranker's scores
+    end
+    Note over A: rank by bid x p_click, with a little exploration for new ads
+    A-->>Req: ad_id, prediction_id
+    A--)A: log features_used, p_click and position
+```
+
+**Say while drawing:** Because the auction ranks by `bid × p(click)`, miscalibrated probabilities misprice ads, so we apply downsampling correction and per-segment calibration on top of the heavy model. Inside the 100 ms budget, a slow feature store falls back to defaults and a heavy-model timeout falls back to the light ranker.
+
 ---
 
 ## 5. SDE-III Deep Dives & Bottlenecks

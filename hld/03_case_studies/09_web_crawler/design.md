@@ -43,6 +43,36 @@ graph TD
     P --> Dup[Content duplicate check]
 ```
 
+### Key flow
+```mermaid
+sequenceDiagram
+    participant F as URL frontier (per-host)
+    participant Fe as Fetcher
+    participant Rob as DNS + robots.txt cache
+    participant Web as Target host
+    participant P as Content store + Parser
+    F->>Fe: lease next ready URL (respects per-host crawl delay)
+    Fe->>Rob: resolve IP + check robots.txt
+    alt disallowed by robots.txt
+        Rob-->>Fe: disallowed
+        Fe-->>F: mark skipped (do not fetch)
+    else allowed
+        Fe->>Web: HTTP GET (timeout, User-Agent)
+        alt 200 OK
+            Web-->>Fe: HTML body
+            Fe->>P: store content + parse + normalise outlinks
+            P->>F: enqueue unseen URLs (seen-set check)
+        else 429 / 5xx / timeout
+            Web--xFe: slow / error / timeout
+            Fe-->>F: backoff host + lower priority (retry later)
+        else fetcher crashes mid-fetch
+            Note over F: item lease expires and another fetcher retries
+        end
+    end
+```
+
+**Say while drawing:** Per-host queues in the frontier enforce politeness so one slow or hostile domain never stalls the rest of the fetcher fleet.
+
 ---
 
 ## 5. SDE-III Deep Dives & Bottlenecks

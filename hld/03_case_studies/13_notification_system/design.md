@@ -66,6 +66,40 @@ graph TD
     WSMS -->|exhausted| DLQ[Dead Letter Queue]
 ```
 
+### Key flow
+```mermaid
+sequenceDiagram
+    actor Prod as Upstream service
+    participant API as Notification API
+    participant DB as Notifications + Outbox DB
+    participant K as Outbox relay + Kafka
+    participant W as Channel worker
+    participant Ven as SMS / email / push provider
+    Prod->>API: POST /v1/notifications (Idempotency-Key)
+    API->>DB: one transaction: notification + deliveries QUEUED + outbox
+    API-->>Prod: 202 notification_id (a repeat gets the same id)
+    DB--)K: relay to the topic for this priority and channel
+    K->>W: deliver the event
+    Note over W: check opt-out, quiet hours, frequency cap
+    W->>DB: QUEUED to SENDING (0 rows = someone else has it)
+    W->>Ven: send (delivery_id as the dedup key)
+    alt accepted
+        Ven-->>W: ok
+        W->>DB: mark sent (a webhook reports delivery later)
+    else permanent error (bad template)
+        Ven-->>W: 4xx
+        W->>DB: mark failed, message goes to the DLQ
+    else no answer
+        Ven--xW: timeout
+        W->>DB: UNKNOWN
+        Note over DB,Ven: a webhook or status query settles it
+        Note over DB,Ven: policy may allow one fallback send for a critical OTP
+    end
+    Note over DB,W: worker died: a sweeper moves old SENDING rows to UNKNOWN
+```
+
+**Say while drawing:** Separate lanes keep a marketing burst away from OTPs. Marking `SENDING` before the call means a redelivered message does not send again, and a timeout becomes `UNKNOWN`, not failed.
+
 ---
 
 ## 5. SDE-III Deep Dives & Bottlenecks

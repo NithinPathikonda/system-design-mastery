@@ -49,3 +49,65 @@ Try it yourself first, then compare with [solution.py](./solution.py).
 ```bash
 python3 ai_ml/lld/02_inference_batcher/solution.py
 ```
+
+---
+
+## 7. Diagrams
+Draw these yourself first, then compare. [How to draw them](../../../interview_kit/drawing_guide.md).
+
+### Classes
+```mermaid
+classDiagram
+    class DynamicBatcher {
+        +submit(payload, timeout_s) Future
+        +close()
+    }
+    class BatchConfig {
+        +int max_batch_size
+        +float max_wait_s
+        +int max_queue_size
+    }
+    class _Request {
+        +In payload
+        +float enqueued_at
+        +Optional expires_at
+        +Future future
+    }
+    DynamicBatcher --> BatchConfig
+    DynamicBatcher "1" *-- "many" _Request : bounded queue
+```
+
+### Submitting and executing a batch
+```mermaid
+sequenceDiagram
+    actor C as Caller
+    participant B as DynamicBatcher
+    participant W as Worker thread
+    participant M as Batch model
+    C->>B: submit(payload, timeout_s)
+    alt closed or queue full
+        B--xC: ServerClosedError or QueueFullError
+    else accepted
+        Note over B: append _Request under the Condition and notify
+        B-->>C: Future
+    end
+    W->>B: _next_batch()
+    Note over B: wait for max_batch_size, or max_wait_s after the oldest request arrived
+    B-->>W: batch, lock released
+    Note over W: skip cancelled requests, fail expired ones with RequestExpiredError
+    W->>M: run the model outside the lock
+    alt one output per input
+        M-->>W: outputs
+        W-->>C: set each Future
+    else wrong number of outputs
+        M-->>W: too few or too many
+        W--xC: ModelContractError for the whole batch
+    else model raises
+        M--xW: error
+        Note over W: split the batch in half and run each half again
+        W--xC: only the bad request gets the error
+    end
+```
+
+**Say while drawing:** Callers block only on their own `Future`, while the worker holds the `Condition` just long enough to pull a batch. Expired items are dropped after that, before the model runs. The model always runs outside the lock so new requests keep queuing during inference, and if the model raises, the batch is split in half until only the bad request fails. A wrong number of outputs fails the whole batch, because nobody can tell which answer belongs to whom.
+

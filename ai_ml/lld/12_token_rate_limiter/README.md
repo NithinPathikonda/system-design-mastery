@@ -55,3 +55,93 @@ Try it yourself first, then compare with [solution.py](./solution.py).
 ```bash
 python3 ai_ml/lld/12_token_rate_limiter/solution.py
 ```
+
+---
+
+## 7. Diagrams
+Draw these yourself first, then compare. [How to draw them](../../../interview_kit/drawing_guide.md).
+
+### Classes
+```mermaid
+classDiagram
+    class TokenRateLimiter {
+        +configure_tenant(tenant_id, quota)
+        +reserve(tenant_id, estimated_tokens) TokenReservation
+        +settle(reservation_id, actual_tokens)
+        +execute_with_limit(tenant_id, input_tokens, max_output_tokens, call_fn, idempotency_key) LLMCallResult
+        +reconcile_reservation(reservation_id, actual_tokens, completed_result) Optional
+        +snapshot(tenant_id) TenantUsageSnapshot
+        +unknown_reservations(tenant_id) list
+    }
+    class _TenantBucket {
+        +TenantQuota quota
+        +float rpm_tokens
+        +float tpm_tokens
+        +Lock lock
+        +refill_locked(now)
+    }
+    class TenantQuota {
+        +int rpm
+        +int tpm
+        +int max_concurrent
+        +float lease_ttl_s
+    }
+    class TokenReservation {
+        +str reservation_id
+        +str tenant_id
+        +int reserved_tokens
+        +float expires_at
+    }
+    class _UnknownReservation {
+        +str reservation_id
+        +str tenant_id
+        +int reserved_tokens
+    }
+    class LLMCallResult {
+        +bool ok
+        +int actual_tokens
+        +str output
+        +str reason
+    }
+    TokenRateLimiter "1" *-- "many" _TenantBucket : one lock per tenant
+    _TenantBucket --> TenantQuota
+    _TenantBucket "1" *-- "many" _UnknownReservation
+    TokenRateLimiter ..> TokenReservation : issues
+    TokenRateLimiter ..> LLMCallResult : returns
+```
+
+### Two-phase token reservation, settlement and reconciliation
+```mermaid
+sequenceDiagram
+    actor C as Caller
+    participant RL as TokenRateLimiter
+    participant B as _TenantBucket
+    participant M as Model callable
+    C->>RL: execute_with_limit(tenant_id, input_tokens, max_output_tokens, call_fn, idempotency_key)
+    RL->>B: under the tenant lock: refill_locked(now), check all three limits
+    alt a limit is reached
+        B-->>RL: nothing taken
+        RL--xC: RateLimitExceededError with a retry time
+    else room for all three
+        B-->>RL: 1 request + worst-case tokens + 1 slot taken
+        RL->>M: call_fn with the reservation_id, no lock held
+        alt answered
+            M-->>RL: LLMCallResult ok
+            RL->>B: free the slot, return unused tokens
+            RL-->>C: LLMCallResult
+        else declined
+            M-->>RL: not ok
+            RL->>B: free the slot, return unused tokens
+            RL--xC: UpstreamDeclinedError
+        else no answer
+            M--xRL: timeout
+            RL->>B: free the slot, keep the tokens taken in _UnknownReservation
+            RL--xC: CallOutcomeUnknownError
+            C->>RL: reconcile_reservation(reservation_id, actual_tokens, completed_result)
+            RL->>B: correct the tokens to the real usage
+        end
+    end
+```
+
+**Say while drawing:** Each tenant has its own `_TenantBucket` lock so one noisy tenant never blocks another, and RPM, TPM, and concurrency checks happen in one atomic reservation before releasing the lock. On timeout the concurrency slot is freed while worst-case tokens stay held in `_UnknownReservation` until `reconcile_reservation()` settles actual usage.
+

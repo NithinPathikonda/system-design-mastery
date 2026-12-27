@@ -55,6 +55,36 @@ graph TD
     Obj --> Trie2
 ```
 
+### Key flow
+```mermaid
+sequenceDiagram
+    actor C as Client (debounce)
+    participant CDN as CDN edge cache
+    participant API as Suggest API
+    participant Trie as Trie shard (read-only snapshot)
+    participant Blk as Live blocklist cache
+    C->>CDN: GET /v1/suggest?q=sys
+    alt edge hit (short popular prefix)
+        CDN-->>C: cached suggestions
+    else edge miss
+        CDN->>API: forward the request
+        API->>Trie: walk to node "sys"
+        alt shard too slow
+            Trie--xAPI: timeout
+            API-->>C: empty list, never cached
+        else found
+            Trie-->>API: precomputed top 10
+            API->>Blk: filter blocked terms
+            Blk-->>API: allowed terms
+            API-->>CDN: best 5 (max-age=300)
+            CDN-->>C: best 5
+        end
+    end
+    Note over CDN,Blk: a takedown updates the blocklist and purges the cached entries
+```
+
+**Say while drawing:** Trie shards serve precomputed answers from memory, so lookups never wait for writes. I read 10 and show 5, so filtering blocked terms after the lookup still leaves enough, and a timeout returns an empty list.
+
 ---
 
 ## 5. SDE-III Deep Dives & Bottlenecks

@@ -69,6 +69,38 @@ graph TD
 
 **Latency budget (P95)**: rewrite 300 ms, search 100 ms, permission check 20 ms, re-rank 150 ms, LLM first token 1,000 ms = ~1.6 s, leaving ~0.4 s of slack.
 
+### Key flow
+```mermaid
+sequenceDiagram
+    participant U as User
+    participant API as Answer API
+    participant Search as Vector & Keyword Search
+    participant ACL as ACL Store
+    participant LLM as LLM Gateway
+
+    U->>API: POST /v1/answers (question, conversation_id)
+    Note over API: Rewrite question with conversation context
+    API->>Search: Hybrid search (vector + keyword) with coarse group filter
+    Search-->>API: Top candidates merged via RRF (1 / (60 + rank))
+    API->>ACL: Late permission verify on surviving chunk doc_ids
+    alt ACL store unavailable
+        ACL--xAPI: Timeout / error
+        API-->>U: 503 Fail closed (never leak unauthorized chunks)
+    else Permissions verified
+        ACL-->>API: Allowed chunks only (revocation effective < 1 min)
+        Note over API: Cross-encoder re-rank ~50 -> ~8 (skip to fusion order if slow)
+        alt Weak or empty evidence
+            API-->>U: "I could not find this" (no hallucinated guess)
+        else Grounded evidence found
+            API->>LLM: Prompt with untrusted-data delimiters + allowed chunks
+            LLM-->>U: SSE stream of tokens + citations
+            Note over API: Log answer_id, chunk_ids, prompt_version, model_version
+        end
+    end
+```
+
+**Say while drawing:** I enforce permissions twice: coarse group filtering inside retrieval so top-k isn't filled with inaccessible docs, and a live ACL check right before the prompt so revocations take effect in under a minute—failing closed if the ACL store is unreachable. If the re-ranker is slow I fall back to fusion order, and if evidence is weak I abstain instead of guessing.
+
 ---
 
 ## 5. SDE-III Deep Dives & Bottlenecks

@@ -51,6 +51,38 @@ graph TD
     A -.->|media| Obj[(Object storage)]
 ```
 
+### Key flow
+```mermaid
+sequenceDiagram
+    actor A as Sender
+    participant C as Chat service
+    participant DB as Message store
+    participant G2 as Gateway 2
+    participant P as Push service
+    actor B as Recipient
+    A->>C: send (client_msg_id, conversation_id, ciphertexts)
+    C->>DB: reserve client_msg_id and seq in send_dedup (if not exists)
+    C->>DB: write the message at that seq
+    alt store fails or does not answer
+        DB--xC: error / timeout
+        Note over A,C: no "sent" reply, so the client retries with the same client_msg_id
+    else stored
+        DB-->>C: ok
+        C-->>A: sent (client_msg_id, seq)
+        alt recipient is connected
+            C->>G2: message (seq, ciphertext)
+            G2->>B: message over WebSocket
+            B-->>C: ack (upto_seq, delivered)
+            C-->>A: receipt: delivered
+        else recipient is offline
+            C--)P: send a push notification
+            Note over B: on reconnect, fetch messages after the last seq
+        end
+    end
+```
+
+**Say while drawing:** Never reply `sent` before the message is stored. A retry finds the `seq` already reserved for its `client_msg_id`, so it writes the same rows again, and offline users catch up by `seq`.
+
 ---
 
 ## 5. SDE-III Deep Dives & Bottlenecks

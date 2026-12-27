@@ -54,6 +54,33 @@ graph TD
     Advertiser[Advertiser Dashboard] --> QueryAPI[Query API] --> OLAP
 ```
 
+### Key flow
+```mermaid
+sequenceDiagram
+    participant I as Click collector
+    participant K as Kafka raw_clicks
+    participant F as Stream processor (Flink)
+    participant O as OLAP store
+    participant B as Raw archive + batch job
+    participant Bill as Billing ledger
+    I->>K: publish click (key: ad_id, plus hash(click_id) % K if hot)
+    K->>B: archive every raw click
+    K->>F: consume click
+    Note over F: drop repeated click_id, count in 1-minute event-time windows
+    alt on time, or within the allowed lateness
+        F->>O: overwrite the full total for (ad_id, minute, country, device)
+    else later than that
+        F->>B: late events topic
+    end
+    opt Flink worker crashes
+        Note over K,O: restore the checkpoint, replay Kafka, overwrite the same totals
+    end
+    B->>O: batch pass: dedup the day, remove bots, replace the partitions
+    B->>Bill: write the authoritative totals
+```
+
+**Say while drawing:** A hot ad is split by `hash(click_id)`, so repeats of one click still meet on the same shard. Flink overwrites whole totals instead of adding, so a replay cannot count twice, and billing uses the batch totals, not the live ones.
+
 ---
 
 ## 5. SDE-III Deep Dives & Bottlenecks

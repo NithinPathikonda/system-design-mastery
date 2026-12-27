@@ -51,6 +51,37 @@ graph TD
     end
 ```
 
+### Key flow
+```mermaid
+sequenceDiagram
+    actor C as Client SDK
+    participant Coord as Coordinator Node
+    participant R1 as Replica 1 (Rack A)
+    participant R2 as Replica 2 (Rack B)
+    participant R3 as Replica 3 (Rack C)
+    C->>Coord: PUT /v1/kv/{key} (value, context_vector), QUORUM
+    Note over Coord: hash key -> preference list [R1, R2, R3] across racks
+    par replicate to N=3 nodes
+        Coord->>R1: write to WAL + memtable
+        Coord->>R2: write to WAL + memtable
+        Coord->>R3: write to WAL + memtable
+    end
+    alt at least W=2 replicas ack
+        R1-->>Coord: ack
+        R2-->>Coord: ack
+        R3--xCoord: no answer (a hint or Merkle repair catches it up)
+        Coord-->>C: 200 (version_vector)
+    else fewer than W=2 ack before timeout
+        R1-->>Coord: ack
+        R2--xCoord: timeout
+        R3--xCoord: timeout
+        Coord--xC: error, outcome unknown
+        Note over C,R1: R1 kept the write, so a later read may still return it
+    end
+```
+
+**Say while drawing:** With `N=3, W=2, R=2`, a single replica or rack failure still meets quorum, while an error after a write timeout means "unknown", not "failed": one replica may have kept the value, and read repair can spread it.
+
 ---
 
 ## 5. SDE-III Deep Dives & Bottlenecks

@@ -51,6 +51,42 @@ graph TD
     Recon --> Bank
 ```
 
+### Key flow
+```mermaid
+sequenceDiagram
+    actor M as Merchant
+    participant API as Payment API
+    participant DB as Payments + ledger + outbox DB
+    participant O as Payment orchestrator
+    participant Bank as Provider / bank
+    M->>API: POST /v1/payments (Idempotency-Key)
+    API->>DB: one transaction: idempotency row + payment CREATED
+    alt key already used
+        Note over API,DB: finished: saved response. Processing: 409. Different body: reject
+        API-->>M: answer for the first request
+    else new payment
+        API->>O: process the payment
+        O->>DB: CREATED to PROCESSING (before the network call)
+        O->>Bank: charge (our reference + provider idempotency key)
+        alt approved
+            Bank-->>O: approved
+            O->>DB: one transaction: SUCCEEDED + ledger entries + outbox
+            O-->>M: succeeded
+        else declined
+            Bank-->>O: declined
+            O->>DB: one transaction: FAILED + outbox
+            O-->>M: declined
+        else no answer
+            Bank--xO: timeout
+            O->>DB: PENDING (the outcome is unknown)
+            O-->>M: pending
+            Note over O,Bank: status query, callback or reconciliation decides. Never a fresh charge
+        end
+    end
+```
+
+**Say while drawing:** Record the payment and its key before calling the bank. A timeout is not a decline: the payment becomes `PENDING` and we ask the provider what happened, never charging again on a guess.
+
 ---
 
 ## 5. SDE-III Deep Dives & Bottlenecks

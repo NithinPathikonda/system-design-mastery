@@ -68,6 +68,38 @@ graph TD
     M[Autoscaler] -.-> W2
 ```
 
+### Key flow
+```mermaid
+sequenceDiagram
+    actor C as Client
+    participant GW as API gateway
+    participant R as Prefix-aware router
+    participant N as Model node (scheduler)
+    participant KV as KV cache blocks
+    C->>GW: POST /v1/chat/completions (stream, priority)
+    alt over quota or fleet overloaded
+        GW-->>C: 429 + Retry-After (batch traffic is shed first)
+    else admitted
+        GW->>R: forward
+        Note over R: hash the tenant and leading tokens, spill to the least-loaded node if busy
+        R->>N: send to the chosen node
+        N->>KV: reuse prefix blocks, allocate more on demand
+        Note over N: prefill in chunks, then join the running batch
+        N-->>C: SSE tokens
+        alt client disconnects
+            C--xGW: connection closed
+            GW->>N: cancel
+            N->>KV: free the blocks
+        else node dies mid-stream
+            N--xR: node lost, its KV cache is gone
+            R->>N: healthy node: prefill the prompt + tokens already sent
+            Note over R,C: or return a clear error
+        end
+    end
+```
+
+**Say while drawing:** Routing hashes the tenant-scoped prompt prefix for KV reuse while spilling to the least-loaded node when a popular prefix gets hot. Inside the node, chunked prefill and paged KV blocks keep one long prompt from stalling interactive decode streams, and disconnects cancel immediately so KV memory is freed right away.
+
 ---
 
 ## 5. SDE-III Deep Dives & Bottlenecks
