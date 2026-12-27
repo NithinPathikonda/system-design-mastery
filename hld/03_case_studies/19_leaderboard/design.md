@@ -1,5 +1,14 @@
 # System Design: Real-Time Gaming Leaderboard
 
+## The idea
+- **Hard part**: returning any player's exact rank among 50M players in under 50 ms without double-counting retried match scores or losing data if RAM fails.
+- **Picture it**: a golf tournament board with movable name tiles kept in rank order. After a round, a clerk moves only that tile to its new total instead of re-sorting 50M names, while the official scorecard stays in the club ledger.
+- **Key idea**: *PostgreSQL as source of truth* plus a *Redis Sorted Set (`ZSET`)* serving index. Scores commit once via a unique `(season_id, match_id, user_id)` key and outbox, then write absolute 53-bit tie-broken totals with `ZADD ... GT`.
+- **Why the simple way fails**: counting higher SQL scores across 50M rows at 5,800 peak reads/s scans up to 290 billion rows/s, blowing the 50 ms budget. Using `ZINCRBY` on Kafka replay double-adds points.
+- **Remember**: "Commit scores once in SQL, serve `O(log N)` ranks from a ~4 GB Redis ZSET, and write absolute scores via `ZADD`."
+
+---
+
 ## 1. Requirements & Scope
 - **Functional**: update a player's score when a match ends; fetch top-*100* players (with avatar/display name); fetch a player's exact global rank and *±4* surrounding neighbors; support monthly/seasonal resets and friends-only leaderboards.
 - **Non-functional**: rank/top-K read P99 < 50 ms; score update reflected within *1 second*; zero duplicate points on retried match results; fast rebuild if cache fails.
