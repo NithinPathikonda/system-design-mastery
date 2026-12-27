@@ -3,6 +3,15 @@
 
 ---
 
+## The idea
+- **Hard part**: finding nearby drivers fast without double-booking a driver when an offer acceptance races with its expiry timer.
+- **Picture it**: a taxi-stand radio dispatcher giving one driver a 15-second offer. If the timer fires a split second after the driver says yes, the dispatcher checks the board before calling the driver free again.
+- **Key idea**: bucket drivers in a *2D spatial grid*, pick candidates outside the lock, and protect offer release with a *compound guard* (`status == OFFERED` and `current_ride_id == ride_id`) while keeping trip and payment states separate.
+- **Why the simple way fails**: scanning 50,000 drivers across a city checks every driver per ride, and a blind timeout that sets `driver = AVAILABLE` frees a driver already driving ride 1 so ride 2 books them too.
+- **Remember**: "Index drivers in a grid, guard offer expiry on both status and ride ID, and keep fare payment separate from freeing the driver."
+
+---
+
 ## 1. Functional Requirements (FR)
 - Register drivers with vehicle types (`SEDAN`, `SUV`, `AUTO`), ratings, and live `(x, y)` coordinates indexed in a 2D spatial grid.
 - Request a ride with pickup/dropoff locations, vehicle type, and integer minor-unit fare estimate computed by a pluggable `PricingStrategy`.
@@ -41,7 +50,28 @@
 
 ---
 
-## 5. Follow-Up Interview Questions
+## 5. Build Order and Costs
+A plan for 60 minutes. Get the first three rows running before you add more.
+
+| Minutes | Build | Say or ask |
+|---|---|---|
+| 0–10 | `Location`, `DriverStatus`, `RideState`, `PaymentState` | Ask: what happens if a driver accepts right as the offer expires? |
+| 10–25 | `_SpatialGrid`, `register_driver()`, `update_driver_location()` | Bucket coordinates into grid cells to avoid scanning the whole fleet |
+| 25–40 | `request_ride()` and `offer_to_driver()` with strategy outside lock | Re-check `AVAILABLE` under the lock before reserving the driver |
+| 40–50 | `accept_offer()` and `release_offer()` with compound guard | Check both `status == OFFERED` and `current_ride_id == ride_id` |
+| 50–60 | `start_ride()`, `complete_ride()`, `reconcile_fare()`, race tests | Free the driver on trip end even if fare payment times out |
+
+| Operation | Cost | Why |
+|---|---|---|
+| Update driver location | O(1) | Moves the driver id between grid cells if the cell changed |
+| Request a ride | O(1 + listeners) | Runs `PricingStrategy` outside lock, saves ride, notifies listeners |
+| Offer to a driver | O(cells + nearby_drivers + listeners) per attempt | Checks `(2 × ring + 1)²` grid cells, ranks candidates outside lock, re-checks under lock |
+| Accept, release, start, complete, or reconcile | O(1 + listeners) | `complete_ride()` also calls the external payment gateway outside lock |
+| Memory | O(drivers + rides + idempotency_keys) | Grid holds one entry per driver; rides and idempotency keys stay in memory |
+
+---
+
+## 6. Follow-Up Interview Questions
 1. **Why must offer release check `status == OFFERED AND current_ride_id == ride_id` instead of only `current_ride_id == ride_id`?**
    If a driver accepts right as the offer timer expires, `current_ride_id` is still `ride_id` while `status` is now `ON_TRIP`. Omitting the `status == OFFERED` check would reset an `ON_TRIP` driver back to `AVAILABLE`, causing immediate double booking.
 2. **Why run `MatchingStrategy` outside the lock instead of inside?**
@@ -53,7 +83,7 @@
 
 ---
 
-## 6. Practise, Then Compare
+## 7. Practise, Then Compare
 1. Start a 60 to 90 minute timer and write your own version in `my_solution.py`, using [the template](../../../templates/lld_template.py).
 2. Only then open [solution.py](./solution.py) and compare. Its checks at the bottom show the edge cases to cover.
 
@@ -63,7 +93,7 @@ python3 lld/04_machine_coding/21_ride_matching/solution.py
 
 ---
 
-## 7. Diagrams
+## 8. Diagrams
 Draw these yourself first, then compare. [How to draw them](../../../interview_kit/drawing_guide.md).
 
 ### Classes

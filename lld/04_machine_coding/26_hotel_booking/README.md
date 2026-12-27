@@ -3,6 +3,15 @@
 
 ---
 
+## The idea
+- **Hard part**: preventing two guests from booking overlapping nights for the same room when a hold can expire mid-payment or a payment gateway can time out.
+- **Picture it**: a small inn's reservation book with one page per room. A guest pencils in a 3-night hold while paying at the desk; if their card times out, those nights stay penciled until the bank confirms.
+- **Key idea**: represent stays as *half-open date ranges* `[check_in, check_out)`, freeze expiry via `HELD -> PAYING` before calling the payment gateway outside the lock, and hold dates in `PAYMENT_UNKNOWN` until reconciled.
+- **Why the simple way fails**: freeing a room after a 5-second payment timeout lets guest B book Friday–Sunday while guest A's first 400-dollar charge actually settles, double-booking the room.
+- **Remember**: "Use half-open stay intervals, freeze TTL with a `PAYING` state before charging outside the lock, and block rooms during `PAYMENT_UNKNOWN`."
+
+---
+
 ## 1. Functional Requirements (FR)
 - Register rooms by floor, `RoomType` (`STANDARD`, `DELUXE`, `SUITE`), and base nightly rate in integer minor units.
 - Search available rooms for a half-open stay `[check_in, check_out)` where back-to-back stays (`check_out == next.check_in`) are allowed.
@@ -40,7 +49,28 @@
 
 ---
 
-## 5. Follow-Up Interview Questions
+## 5. Build Order and Costs
+A plan for 60 minutes. Get the first three rows running before you add more.
+
+| Minutes | Build | Say or ask |
+|---|---|---|
+| 0–10 | `DateRange` (`[check_in, check_out)`), `Room`, `ReservationState` | Ask: can a guest check in on the same morning another checks out? |
+| 10–25 | `available_rooms()` and `hold_room()` with lazy TTL expiry | Quote `PricingStrategy` outside lock, then re-verify room free under lock |
+| 25–40 | `confirm()` (`HELD -> PAYING -> CONFIRMED`) and `reconcile_payment()` | Freeze expiry during payment and keep dates blocked on timeout |
+| 40–50 | `check_in()`, `check_out()`, `cancel()`, `retry_refund()` | Compute `CancellationPolicy` and call `refund()` outside lock |
+| 50–60 | Idempotency keys, fault-isolated listeners, concurrency tests | Test racing holds, expired holds, and payment timeouts |
+
+| Operation | Cost | Why |
+|---|---|---|
+| `available_rooms()` | O(R log R + B) | Sorts all `R` room IDs and scans historical bookings `B` across matching rooms for overlap |
+| `hold_room()` | O(R log R + B + N + listeners) per attempt | When auto-picking a room, sorts `R` rooms and scans bookings `B`; `WeekendPremiumPricing` loops over `N` stay nights; with explicit `room_id`, `O(B_r + N + listeners)` |
+| `confirm()`, `reconcile_payment()`, `check_out()`, `cancel()`, `retry_refund()` | O(1 + listeners) | Direct reservation lookup plus external policy/gateway calls and listener dispatch outside lock |
+| `check_in()` | O(B_r + listeners) | Scans room `r`'s booking list to ensure no other stay is currently `CHECKED_IN` |
+| Memory | O(R + B + listeners) | Reservations, per-room booking histories, and idempotency keys stay in memory |
+
+---
+
+## 6. Follow-Up Interview Questions
 1. **Why use half-open intervals `[check_in, check_out)` instead of storing every calendar night separately in memory?**
    Half-open intervals represent any stay in O(1) space and make overlap checks a single comparison (`a.check_in < b.check_out and b.check_in < a.check_out`), so checkout morning never conflicts with the next guest's check-in. In a SQL database, you still often materialize one row per `(room_id, night_date)` with a `UNIQUE` constraint or use a PostgreSQL `EXCLUDE USING gist (room_id WITH =, daterange(check_in, check_out) WITH &&)` constraint (this needs the `btree_gist` extension) so the database enforces non-overlap across servers.
 2. **Why transition `HELD -> PAYING` before releasing the lock to charge the gateway?**
@@ -52,7 +82,7 @@
 
 ---
 
-## 6. Practise, Then Compare
+## 7. Practise, Then Compare
 Try implementing the service yourself first, then compare with [solution.py](./solution.py).
 
 ```bash
@@ -61,7 +91,7 @@ python3 lld/04_machine_coding/26_hotel_booking/solution.py
 
 ---
 
-## 7. Diagrams
+## 8. Diagrams
 Draw these yourself first, then compare. [How to draw them](../../../interview_kit/drawing_guide.md).
 
 ### Classes

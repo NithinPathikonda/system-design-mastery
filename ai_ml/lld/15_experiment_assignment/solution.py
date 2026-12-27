@@ -269,6 +269,8 @@ class ExperimentEngine:
                 raise ExperimentNotFoundError(f"experiment '{experiment_id}' not found")
             layer = self._layers[layer_id]
             cfg = layer.experiments[experiment_id]
+            if cfg.state is ExperimentState.CONCLUDED:
+                raise InvalidStateError(f"experiment '{experiment_id}' is concluded")
             for oid, other in layer.experiments.items():
                 if oid != experiment_id and other.state is ExperimentState.RUNNING and other.layer_range.overlaps(new_range):
                     raise BucketOverlapError(
@@ -613,6 +615,7 @@ if __name__ == "__main__":
     eng.conclude_experiment("exp_in", "treatment")
     concluded = eng.assign("exp_in", UserContext("u999"))
     assert concluded is not None and concluded.variant == "treatment" and concluded.reason == "concluded"
+    rejects(InvalidStateError, lambda: eng.update_traffic_range("exp_in", BucketRange(0, 1000)))
 
     print("=== 4. External ExposureLogger: decline, timeout -> UNKNOWN -> reconcile, retry, & 2 at once ===")
     sample = eng.assign("exp_rank", UserContext("u42"))

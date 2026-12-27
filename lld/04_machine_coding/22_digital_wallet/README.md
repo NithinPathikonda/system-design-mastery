@@ -3,6 +3,15 @@
 
 ---
 
+## The idea
+- **Hard part**: moving money between accounts under concurrency without deadlocks, double charges, or lost funds when an external bank call times out.
+- **Picture it**: a double-entry accounting book. Every transfer writes one debit line and one matching credit line under a receipt number, so the book always sums to zero and a duplicate form never pays twice.
+- **Key idea**: acquire per-account locks in *sorted account-ID order* to avoid deadlocks, write balanced *double-entry ledger* rows, and hold payout funds while calling the bank outside all locks until reconciliation confirms timeouts.
+- **Why the simple way fails**: locking source then destination lets `A -> B` and `B -> A` deadlock on 2 threads, and refunding a timed-out 50-dollar bank payout lets the user spend money the bank already sent.
+- **Remember**: "Lock accounts in sorted ID order, record balanced double-entry rows in integer minor units, and hold funds on bank timeouts until reconciled."
+
+---
+
 ## 1. Functional Requirements (FR)
 - Create multi-currency user wallets storing balances strictly in integer minor units (cents/paise).
 - Support `deposit()` (top-up from bank), atomic peer-to-peer `transfer()` between same-currency wallets, and `withdraw_to_bank()` with hold-then-settle semantics.
@@ -41,7 +50,27 @@
 
 ---
 
-## 5. Follow-Up Interview Questions
+## 5. Build Order and Costs
+A plan for 60 minutes. Get the first three rows running before you add more.
+
+| Minutes | Build | Say or ask |
+|---|---|---|
+| 0–10 | `_Account` (`available_minor`, `held_minor`, `lock`), `LedgerEntry`, exceptions | Ask: how should we handle bank timeouts and concurrent A→B / B→A transfers? |
+| 10–25 | `create_account()`, `deposit()`, `transfer()` with sorted per-account locks | Lock accounts in sorted ID order so opposite transfers can never deadlock |
+| 25–40 | `_append_double_entry()`, `statement()`, `verify_ledger_invariant()` | Every transaction writes a balanced debit and credit summing to zero |
+| 40–50 | `withdraw_to_bank()` (hold-then-settle), `reconcile_withdrawal()`, `reconcile_deposit()` | Keep funds in `held_minor` across external bank calls and timeouts |
+| 50–60 | Idempotency keys, fault-isolated listeners, deadlock and timeout tests | Run 20 opposite transfers concurrently and assert ledger sums to zero |
+
+| Operation | Cost | Why |
+|---|---|---|
+| `create_account()`, `get_account()` | O(1) | Direct dictionary lookup and per-account lock |
+| `deposit()`, `transfer()`, `withdraw_to_bank()`, `reconcile_*()` | O(1 + listeners) | Lock-ordered balance update, 2 ledger appends, external bank call outside locks, and copying/notifying listeners |
+| `statement()` or `verify_ledger_invariant()` | O(E) | Linear scan over all `E` ledger entries under `_ledger_lock` |
+| Memory | O(accounts + E + idempotency_keys + listeners) | Append-only `_ledger` and `_idem` grow with every transaction |
+
+---
+
+## 6. Follow-Up Interview Questions
 1. **Why use double-entry ledger rows instead of just updating a `balance` column?**
    A single mutable `balance` column cannot prove *why* a balance changed or detect silent corruption. An append-only double-entry ledger provides a complete audit trail where the sum of all entries in a currency must always equal zero, making discrepancies immediately detectable during reconciliation.
 2. **Why move withdrawal funds into `held_minor` before calling the bank gateway outside the lock?**
@@ -53,7 +82,7 @@
 
 ---
 
-## 6. Practise, Then Compare
+## 7. Practise, Then Compare
 1. Start a 60 to 90 minute timer and write your own version in `my_solution.py`, using [the template](../../../templates/lld_template.py).
 2. Only then open [solution.py](./solution.py) and compare. Its checks at the bottom show the edge cases to cover.
 
@@ -63,7 +92,7 @@ python3 lld/04_machine_coding/22_digital_wallet/solution.py
 
 ---
 
-## 7. Diagrams
+## 8. Diagrams
 Draw these yourself first, then compare. [How to draw them](../../../interview_kit/drawing_guide.md).
 
 ### Classes

@@ -3,6 +3,15 @@
 
 ---
 
+## The idea
+- **Hard part**: reusing answers for differently worded questions without leaking across tenants, returning stale entries after invalidation, or letting 50 identical misses stampede the LLM at once.
+- **Picture it**: a help desk keeping a binder of answered questions per customer, grouped by meaning. If a colleague is already asking the specialist the exact same question, everyone else waits for that one answer instead of calling the specialist 50 times.
+- **Key idea**: partition by `(tenant, model, system_prompt)`, run *two-tier lookup* (exact prompt then cosine similarity), coalesce concurrent misses via *single-flight* `Event`s outside the lock, and bump a partition *generation* counter on invalidation.
+- **Why the simple way fails**: caching across tenants or without a generation check lets an in-flight call started before invalidation write a 2024 price back into the cache after the 2025 price was deployed.
+- **Remember**: "Partition by tenant, model, and system prompt, coalesce concurrent misses with single-flight, and guard cache writes with a generation counter."
+
+---
+
 ## 1. Functional Requirements (FR)
 - Cache LLM responses by both **exact normalized prompt** (zero embedding cost) and **cosine vector similarity** (`>= similarity_threshold`) over prompt embeddings.
 - Strictly scope every cache partition by `(tenant_id, model_version, system_prompt_hash)` so responses never leak across tenants, model upgrades, or system prompt changes.
@@ -37,7 +46,28 @@
 
 ---
 
-## 5. Interviewer Follow-ups
+## 5. Build Order and Costs
+A plan for 60 minutes. Get the first three rows running before you add more.
+
+| Minutes | Build | Say or ask |
+|---|---|---|
+| 0–10 | Partition key `(tenant, model, system_prompt_hash)`, `_CacheEntry`, `OrderedDict` LRU | Ask: should non-zero `temperature` bypass caching, and should embedder errors fail open? |
+| 10–25 | Exact normalized lookup + external embed + cosine similarity scan with TTL expiry | Skip embedding completely on an exact prompt hit |
+| 25–40 | Single-flight `_InFlight` coalescing with `threading.Event` and `wait_timeout_s` | Only one leader runs `compute_fn()` outside the lock; followers wait |
+| 40–50 | `invalidate_partition()` bumping `_generation` + `reconcile_computation()` | Discard stale writes if `_generation` advanced while the LLM ran |
+| 50–60 | Idempotency keys, fault-isolated `on_metric`, stampede and invalidation tests | Test 20 concurrent identical misses and invalidation mid-flight |
+
+| Operation | Cost | Why |
+|---|---|---|
+| Exact cache hit | O(len(prompt) + len(system_prompt) + M) | Hashes system prompt and runs `_evict_expired_locked()` over all `M <= max_entries` entries under lock; skips embedder and LLM |
+| Semantic cache hit | O(len(prompt) + len(system_prompt) + M + P × d) + embed I/O | Sweeps `M` entries for TTL and runs a cosine dot-product scan over `P` partition entries of dim `d` under lock |
+| Cache miss (leader) | Same as semantic lookup + LLM I/O + O(M) | Calls `compute_fn()` outside lock, then inserts via `_put_entry_locked()` (which sweeps `M` entries and evicts LRU) |
+| `invalidate_partition()` | O(len(system_prompt) + P) | Deletes all `P` entries in the partition and increments its generation counter |
+| Memory | O(max_entries × (d + len(text)) + idempotency_keys + invalidated_partitions) | Cache entries are bounded by `max_entries`; `_idem` and `_generation` stay in memory |
+
+---
+
+## 6. Interviewer Follow-ups
 1. **Why is a semantic cache dangerous when a prompt includes subtle negation ("approve" vs. "do not approve") or entity IDs?**
    The two sentences use almost the same words, so their vectors are close, but the right answers are opposite. Use a strict threshold, require numbers, IDs and negations to match exactly, and skip the cache for actions.
 2. **Why must `model_version` and `system_prompt_hash` be part of the partition key?**
@@ -49,7 +79,7 @@
 
 ---
 
-## 6. Solution
+## 7. Solution
 Try it yourself first, then compare with [solution.py](./solution.py).
 
 ```bash
@@ -58,7 +88,7 @@ python3 ai_ml/lld/10_semantic_cache/solution.py
 
 ---
 
-## 7. Diagrams
+## 8. Diagrams
 Draw these yourself first, then compare. [How to draw them](../../../interview_kit/drawing_guide.md).
 
 ### Classes

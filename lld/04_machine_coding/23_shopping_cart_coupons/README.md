@@ -3,6 +3,15 @@
 
 ---
 
+## The idea
+- **Hard part**: applying stacked coupon rules accurately while stopping two checkouts from grabbing the last coupon use or charging stale prices after a cart edit.
+- **Picture it**: a supermarket checkout lane with one paper discount voucher left. The cashier holds the voucher while the card terminal runs, puts it back only on a clear decline, and keeps it held if the terminal times out.
+- **Key idea**: run *ordered coupon tiers* (`ITEM -> CATEGORY -> CART`) lock-free against a *cart version*, re-check that version and reserve coupon uses atomically before payment, and move items out of the cart while charging.
+- **Why the simple way fails**: applying a 20% discount before a 10-dollar flat coupon instead of after changes a 100-dollar cart from 72 to 70 dollars, and two shoppers racing for the final 1-use coupon both pass an unlocked check.
+- **Remember**: "Price lock-free with a cart version check, reserve coupon uses atomically in tier order, and keep uses held on payment timeouts."
+
+---
+
 ## 1. Functional Requirements (FR)
 - Manage a product catalog with SKUs, categories, and integer minor-unit prices (no floating-point currency).
 - Per-user shopping cart supporting `add_item()`, `update_quantity()`, `remove_item()`, `apply_coupon()`, `remove_coupon()`, and `quote()` returning an itemized `PriceBreakdown`.
@@ -46,7 +55,29 @@
 
 ---
 
-## 5. Follow-Up Interview Questions
+## 5. Build Order and Costs
+A plan for 60 minutes. Get the first three rows running before you add more.
+
+| Minutes | Build | Say or ask |
+|---|---|---|
+| 0–10 | `Product`, `CartLine`, `CouponTier`, `CouponRule` protocol | Ask: in what order do percentage and flat coupons apply, and can they stack? |
+| 10–25 | Cart mutations with `cart.version`, `FlatOffRule`, `PercentageRule`, `BuyXGetYRule`, `NthItemPercentRule` | Sort lines and coupons by `(tier, code)` so pricing is deterministic |
+| 25–40 | `quote()` and optimistic `checkout()` (price outside lock, verify version under lock) | Move items out of the cart before calling payment so a second checkout cannot double-charge |
+| 40–50 | Atomic coupon usage caps, `PaymentOutcomeUnknownError`, `reconcile_checkout()` | Restore cart and release coupons only on clear decline, never on timeout |
+| 50–60 | Idempotency keys, fault-isolated listeners, concurrency tests | Test 20 shoppers racing for a 1-use coupon and cart edits mid-checkout |
+
+| Operation | Cost | Why |
+|---|---|---|
+| `add_item()`, `update_quantity()`, `remove_item()`, `remove_coupon()` | O(1) | Dict/list updates on the user's cart plus bumping `cart.version` |
+| `apply_coupon()` | O(C) | Scans `C` coupons already on the cart for stackability conflicts |
+| `quote()` | O(I log I + C log C + rules) | Sorts `I` distinct items and `C` coupons; `NthItemPercentRule` takes `O(I + U log U)` where `U` is units in category |
+| `checkout()` | O(I log I + C log C + rules + listeners) per retry | Runs pricing outside lock, validates version and coupons under lock, calls payment outside lock; decline restore is `O(I + C²)` |
+| `reconcile_checkout()` | O(listeners) or O(I + C²) | Notifies listeners on success; restores cart and releases coupons on failure |
+| Memory | O(catalog + coupons + carts + idempotency_keys) | `_idem` and per-user coupon usage maps stay in memory |
+
+---
+
+## 6. Follow-Up Interview Questions
 1. **Why must coupon redemption order be deterministic (item -> category -> cart)?**
    Percentage and flat discounts do not commute (`(100 - 20) * 0.9 = 72` vs `100 * 0.9 - 20 = 70`). Sorting applied coupons by explicit priority tier and code guarantees identical totals regardless of the order the user typed codes in.
 2. **Why validate and decrement coupon budgets at `checkout()` instead of `apply_coupon()`?**
@@ -58,7 +89,7 @@
 
 ---
 
-## 6. Practise, Then Compare
+## 7. Practise, Then Compare
 1. Start a 60 to 90 minute timer and write your own version in `my_solution.py`, using [the template](../../../templates/lld_template.py).
 2. Only then open [solution.py](./solution.py) and compare. Its checks at the bottom show the edge cases to cover.
 
@@ -68,7 +99,7 @@ python3 lld/04_machine_coding/23_shopping_cart_coupons/solution.py
 
 ---
 
-## 7. Diagrams
+## 8. Diagrams
 Draw these yourself first, then compare. [How to draw them](../../../interview_kit/drawing_guide.md).
 
 ### Classes

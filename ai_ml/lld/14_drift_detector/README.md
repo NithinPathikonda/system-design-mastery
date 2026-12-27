@@ -3,6 +3,15 @@
 
 ---
 
+## The idea
+- **Hard part**: catching shifts in live feature distributions accurately over rolling windows without choking on `NaN` values, duplicate events, tiny samples, or noisy alert storms.
+- **Picture it**: a factory quality inspector comparing today's rolling tray of widget widths against last month's baseline histogram, counting broken gauges separately so empty readings never distort the chart.
+- **Key idea**: bin numeric features by reference *quantiles* for *PSI*, run exact two-sample *KS* over sorted arrays, keep a bounded per-feature window and dedup set under per-feature locks, and send alerts lock-free with idempotency and timeout reconciliation.
+- **Why the simple way fails**: equal-width bins put 95% of skewed values into 1 of 10 bins, `NaN` breaks `<` and sorting silently, and alerting on 3 samples triggers false alarms from normal noise.
+- **Remember**: "Separate missing/`NaN` rates first, combine quantile-binned PSI with KS over a bounded window, suppress tiny samples, and reconcile timed-out alerts."
+
+---
+
 ## 1. Functional Requirements (FR)
 - Register baseline reference distributions for **numeric** features (quantile-bucketed PSI + exact two-sample Kolmogorov-Smirnov statistic `D`) and **categorical** features (categorical PSI + unseen-category rate).
 - Ingest live serving observations into a thread-safe bounded sliding window (`observe`), with optional `event_id` deduplication so retried inference logs are not double-counted.
@@ -34,7 +43,30 @@
 
 ---
 
-## 5. Interviewer Follow-ups
+## 5. Build Order and Costs
+A plan for 60 minutes. Get the first three rows running before you add more.
+
+| Minutes | Build | Say or ask |
+|---|---|---|
+| 0–10 | `DriftThresholds`, `DriftReport`, `_FeatureState` with bounded `deque(maxlen)` + per-feature `lock` | Ask: how should `None`, `NaN`, and `Inf` be treated, and what is the minimum sample count? |
+| 10–25 | `register_numeric()` (quantile bin edges + sorted ref) and `register_categorical()` | Pre-sort reference values once on registration for fast KS merges |
+| 25–40 | `observe()` with bounded FIFO dedup set + `evaluate()` running stats outside locks | Snapshot `list(st.window)` under `st.lock`, then compute PSI and two-sample KS lock-free |
+| 40–50 | `dispatch_alert()` calling `AlertSink` outside lock + `reconcile_alert()` | Hold idempotency key in `UNKNOWN` on timeout so alerts never duplicate |
+| 50–60 | Missing-rate spikes, unseen categories, concurrency and timeout tests | Verify `NaN`/`Inf` isolation, `INSUFFICIENT_DATA` guard, and dedup bounds |
+
+| Operation | Cost | Why |
+|---|---|---|
+| `register_numeric()` | O(R log R + R log B) | Sorts `R` valid reference values outside lock and bins them into `B` quantile buckets via `bisect_right` |
+| `register_categorical()` | O(R) | Counts `R` reference observations outside lock |
+| `observe()` | O(1) amortized | Lookup under registry lock, then bounded `deque`/`set` dedup and `deque(maxlen)` append under `st.lock` |
+| `evaluate()` (numeric) | O(n log n + n log B + R) | Copies `n <= window_size` samples under lock, then sorts `n`, bins into `B` buckets, and runs two-pointer KS over `R` + `n` outside lock |
+| `evaluate()` (categorical) | O(n + C_ref log C_ref) | Counts `n` samples and sorts `C_ref` reference categories for deterministic PSI |
+| `dispatch_alert()` / `reconcile_alert()` | O(1) + alert sink I/O | Idempotency check under lock; `AlertSink.send()` runs outside lock |
+| Memory | O(sum(R + W + dedup_capacity) + alert_idem) | Per-feature windows and dedup sets are bounded; `ref_sorted` keeps `R` floats and `_alert_idem` stays in memory |
+
+---
+
+## 6. Interviewer Follow-ups
 1. **Why use quantile bins from the reference distribution for PSI instead of equal-width bins?**
    Real data is often uneven. With equal widths, most values land in one bin and the others are nearly empty and noisy. Quantile bins start with about the same share each.
 2. **What kind of shift can KS detect that a coarse 10-bin PSI might miss (and vice versa)?**
@@ -46,7 +78,7 @@
 
 ---
 
-## 6. Solution
+## 7. Solution
 Try it yourself first, then compare with [solution.py](./solution.py).
 
 ```bash
@@ -55,7 +87,7 @@ python3 ai_ml/lld/14_drift_detector/solution.py
 
 ---
 
-## 7. Diagrams
+## 8. Diagrams
 Draw these yourself first, then compare. [How to draw them](../../../interview_kit/drawing_guide.md).
 
 ### Classes

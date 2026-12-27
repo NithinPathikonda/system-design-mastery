@@ -3,6 +3,15 @@
 
 ---
 
+## The idea
+- **Hard part**: supporting fast edits, unlimited-style undo/redo, grouped `replace_all()`, and immutable snapshots without copying the whole document string on every keystroke.
+- **Picture it**: two stacks of index cards on a desk ("done" and "undone") pointing into one sealed original page plus a fresh notepad of typed additions. Undo flips the top card across and reverses it; any new edit clears the undone stack.
+- **Key idea**: store text in a *Piece Table* (immutable original + append-only add buffer + piece list), wrap edits in *Command* objects with keystroke coalescing and `CompositeCommand` groups, and notify listeners only after releasing the outermost `RLock`.
+- **Why the simple way fails**: slicing a plain 10 MB string on every keystroke copies 10,000,000 bytes per character, and storing 50 full-text snapshots for undo burns 500 MB of memory.
+- **Remember**: "Use a Piece Table plus Command undo/redo stacks with coalescing, apply `replace_all()` right-to-left inside one group, and notify outside `RLock`."
+
+---
+
 ## 1. Functional Requirements (FR)
 - Store and edit document text using a `PieceTable` (immutable `original` buffer + append-only `add` buffer + `Piece` descriptors) supporting insert, backspace (`delete_left`), forward delete (`delete_right`), cursor movement, and `substring()`.
 - Support multi-step `undo()` and `redo()` that restore both document content and cursor position, clearing the redo stack on any new edit.
@@ -38,7 +47,29 @@
 
 ---
 
-## 5. Follow-Up Interview Questions
+## 5. Build Order and Costs
+A plan for 60 minutes. Get the first three rows running before you add more.
+
+| Minutes | Build | Say or ask |
+|---|---|---|
+| 0–10 | `Piece`, `BufferKind`, `PieceTable` (`insert`, `delete`, `substring`, `text`) | Ask: how large can documents get, and should adjacent keystrokes coalesce into one undo? |
+| 10–25 | `InsertCommand`, `DeleteCommand`, `CompositeCommand`, bounded `_undo_stack` + `_redo_stack` | Any new edit clears `_redo_stack`; undo/redo restore cursor too |
+| 25–40 | `TextEditor` with `RLock`, `EditorSnapshot` (lazy `.text`), and keystroke coalescing | Snapshots copy `tuple(pieces)` instead of the full text string |
+| 40–50 | `group()` context manager (revert on exception) and right-to-left `replace_all()` | Notify listeners only after the outermost `RLock` releases |
+| 50–60 | Fault-isolated listeners, concurrency tests, and rollback tests | Verify failed groups revert every sub-edit and restore cursor position |
+
+| Operation | Cost | Why |
+|---|---|---|
+| `move_cursor()` | O(1) | Bounds check and cursor update under `RLock` |
+| `snapshot()` | O(P) | Copies `P` piece descriptors into a tuple without materializing text (`snap.text` is `O(P log A_chunks + A_spanned + N)`) |
+| `insert_text()` | O(P + len(word) + listeners) | `PieceTable.insert()` is `O(1)` at end or `O(P)` mid-doc; snapshot copies `P` pieces, coalescing concatenates the active word, then notifies listeners |
+| `delete_left()`, `delete_right()`, `undo()`, `redo()` | O(P + K_pieces log A_chunks + k + listeners) | Reads `k` deleted characters across `K_pieces` chunks via `bisect_right`, rebuilds the `P`-piece list; `CompositeCommand` scales with its `G` sub-commands |
+| `replace_all()` | O(P log A_chunks + N + G × (P + G + len(old) + len(new)) + listeners) | Materializes `N` chars to locate `G` matches, then runs `G` right-to-left delete+insert pairs inside one group |
+| Memory | O(N_0 + A_chars + A_chunks + P + H_chars) | Undo/redo stacks cap at `max_history` commands; append-only `_add_parts` grows with edits so old snapshots stay valid |
+
+---
+
+## 6. Follow-Up Interview Questions
 1. **Why use a Piece Table instead of a plain string or a Gap Buffer?**
    A plain string copies O(N) bytes on every edit. A Gap Buffer gives O(1) edits near one cursor but degrades to O(N) when jumping across a large file or supporting multiple cursors. A Piece Table never mutates the original file buffer (great for loading huge files read-only via `mmap`), keeps undo metadata tiny (pointing into the append-only add buffer), and extends naturally to balanced-tree piece tables (like VS Code's Red-Black Piece Tree) for O(log P) indexing across millions of lines.
 2. **Why does `replace_all()` apply matches from right to left inside a `group()`?**
@@ -50,7 +81,7 @@
 
 ---
 
-## 6. Practise, Then Compare
+## 7. Practise, Then Compare
 Try implementing the editor yourself first, then compare with [solution.py](./solution.py).
 
 ```bash
@@ -59,7 +90,7 @@ python3 lld/04_machine_coding/30_text_editor_undo/solution.py
 
 ---
 
-## 7. Diagrams
+## 8. Diagrams
 Draw these yourself first, then compare. [How to draw them](../../../interview_kit/drawing_guide.md).
 
 ### Classes
